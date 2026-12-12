@@ -1,40 +1,57 @@
 #pragma once
 
-#include <string>
-#include <vector>
+#include <cstdint>
+#include <functional>
+#include <string_view>
 
-struct SDL_Window; // Forward declaration in global scope
+#include "Runtime/Core/Types.h"
 
 namespace Rvelent {
 
+    class Scene;
+
     struct RenderInitParams {
-        void* windowHandle;
-        struct SDL_Window* sdlWindow; // For ImGui_ImplSDL3
-        int width;
-        int height;
-        bool fullscreen;
+        void* nativeWindowHandle = nullptr; // HWND, NSWindow*, X11 Window, etc.
+        uint32_t width = 1600;
+        uint32_t height = 900;
+        bool vsync = true;
     };
 
+    /**
+     * @brief Abstract Renderer Hardware/Pipeline Interface.
+     *
+     * Keeps Diligent, Wicked, Filament, or SDL_GPU completely isolated
+     * behind a single runtime contract.
+     */
     class IRenderer {
     public:
+        using UIOverlayCallback = std::function<void()>;
+
         virtual ~IRenderer() = default;
 
-        // Lifecycle
-        virtual bool Initialize(const RenderInitParams& params) = 0;
+        virtual Result<void> Initialize(const RenderInitParams& params) = 0;
         virtual void Shutdown() = 0;
 
-        // Frame
         virtual void BeginFrame() = 0;
+        virtual void RenderScene(const Scene& scene) = 0;
         virtual void EndFrame() = 0;
 
-        // Scene Management (Placeholder for now)
-        virtual void Update() = 0;
-        virtual void Resize(int width, int height) = 0;
-        
-        // Debug/Editor
-        virtual void DrawImgui() = 0;
+        virtual void Resize(uint32_t width, uint32_t height) = 0;
+        virtual void ResizeViewport(uint32_t width, uint32_t height) = 0;
+        virtual void SetGridVisible(bool visible) = 0;
+        virtual void SetScenePaused(bool paused) = 0;
+        virtual std::string_view GetBackendName() const = 0;
 
-        // Texture Retrieval for Viewport
-        virtual void* GetSceneTexture() const = 0;
+        // Optional hook for Editor/Runtime UI overlays (e.g. ImGui or Tether)
+        virtual void SetUIOverlayCallback(UIOverlayCallback callback) = 0;
+
+        // Opaque backend handles for external UI/plugin integration
+        virtual void* GetNativeDevice() const = 0;
+        virtual void* GetNativeContext() const = 0;
+        virtual void* GetNativeSwapChain() const = 0;
+        virtual void* GetViewportTexture() const = 0;
+
+        static Scope<IRenderer> CreateDefault();
     };
+
 }
