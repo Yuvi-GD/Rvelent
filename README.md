@@ -1,98 +1,72 @@
-# Rvelent
+<div align="center">
 
-> [!WARNING]
-> **Project Status: Initial Pre-Alpha Work-in-Progress (WIP)**
-> Rvelent is currently in its infancy. This repository contains the initial core architecture, subsystem abstraction layer, and editor layout. It is an active work-in-progress, and contributions are highly welcome as we lay down the foundation.
+# Rvelent Engine
+### **RVELENT** : Modular C++23 3D Game Engine & Editor
 
-Rvelent is an open-source, modular C++20 3D game engine platform designed with a highly flexible, backend-agnostic architecture.
+[![License](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
+![Language](https://img.shields.io/badge/language-C%2B%2B23-blue)
+![Renderer](https://img.shields.io/badge/renderer-Diligent%20Engine-orange)
+![Platform HAL](https://img.shields.io/badge/HAL-SDL3-informational)
 
-Inspired by the structural paradigms and unified workspace design of Unreal Engine, Rvelent is architected for clean separation of concerns. While heavy-lifting components like 3D rendering and physics solvers are decoupled into plug-and-play modules, the engine sits on a rock-solid, cross-platform platform abstraction layer powered by SDL3.
+**Target Platforms:**
+![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)
+![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
+![WebGPU](https://img.shields.io/badge/WebGPU-654FF0?logo=webassembly&logoColor=white)
 
-## Core Design Pillars
+*Rvelent is in early active development. Built as a clean, modular C++23 runtime with pluggable rendering and a dedicated editor.*
 
-* **Decoupled Plug-and-Play Modules:** Systems like 3D Rendering and Physics are completely isolated. Developers can swap out backends, such as migrating from a DirectX 12 renderer to a custom Vulkan pipeline, or swapping physics solvers, without changing a single line of gameplay code.
-* **SDL3 Platform Backbone:** Rather than just windowing, SDL3 serves as Rvelent's Hardware Abstraction Layer (HAL). It handles OS event loops, low-latency audio pipelines, high-performance input mapping, display/monitor queries, and cross-platform GPU surface integration.
-* **Workspace & Editor Environment:** Features a dedicated, docking-based developer editor workspace built using Dear ImGui, providing a unified level design, scene graph hierarchy, property inspector, and console suite.
+[**Quick Start**](#quick-start) &nbsp;|&nbsp;
+[**Architecture**](docs/ARCHITECTURE.md) &nbsp;|&nbsp;
+[**Core Systems**](#core-systems) &nbsp;|&nbsp;
+[**License**](#license)
 
-```mermaid
-flowchart TD
-    Core[Rvelent Engine Core]
-    HAL[SDL3 Platform HAL]
-    RenderModule[Plug-and-Play Rendering]
-    PhysicsModule[Plug-and-Play Physics]
+</div>
 
-    Core --> HAL
-    Core --> RenderModule
-    Core --> PhysicsModule
+---
 
-    HAL -->|Core Subsystem| OS[OS Windowing, Input, Audio & GPU Surfaces]
-    RenderModule -->|Graphics Module| Wicked[Wicked Engine DX12]
-    PhysicsModule -->|Physics Module| Jolt[Jolt Physics Solver]
-```
+Rvelent is an open-source, modular **C++23** 3D game engine designed around strict separation between `RvelentRuntime`, backend modules, and `RvelentEditor`. Gameplay and scene logic run on an **EnTT** Entity Component System, platform services are abstracted through **SDL3**, and 3D rendering is powered by **Diligent Engine** behind a backend-agnostic `IRenderer` interface.
 
-## Subsystems & Modules
+---
 
-### 1. The SDL3 Platform Foundation (HAL)
-The backbone of Rvelent's platform portability and hardware communication. SDL3 manages:
-* **OS Interoperability:** Seamless cross-platform window management, screen resolution modes, and hardware handles.
-* **Input Routing:** High-performance, low-latency APIs for keyboard, mouse, controllers, and custom peripherals.
-* **Audio Pipeline:** Clean, multi-channel audio context generation.
-* **Graphics Context Setup:** Handling the raw surface creation and integration between the operating system and modern graphics APIs (DirectX 12 / Vulkan).
+## Core Systems
 
-### 2. Plug-and-Play Rendering (Wicked Engine)
-Abstracted rendering pipelines that handle 3D visualization and viewport drawing.
-* **Graphics Module:** Currently backed by a DirectX 12 implementation using Wicked Engine.
-* **Capabilities:** Advanced PBR, real-time global illumination, dynamic post-processing, volumetric atmospheric rendering, and full live scene viewport integration.
+### 1. Decoupled Runtime & Pluggable Rendering
+- **`RvelentRuntime`** is a standalone C++23 static library with zero dependency on `RvelentEditor` or `Dear ImGui`.
+- **`IRenderer`** isolates the graphics backend (`Render_Diligent` using Direct3D 12 on Windows by default), supporting offscreen viewport rendering, live camera/light queries, and swappable backends.
+- **`MeshGenerator`** provides `Static`, `Dynamic`, and `Skeletal` mesh abstractions alongside built-in procedural presets (`Cube`, `Sphere`, `Torus`, `Cone`, `Plane`).
 
-### 3. Modular Physics Solver (Jolt Physics)
-Built as a swappable first-class subsystem alongside rendering.
-* **Physics Module:** Integrated with Jolt Physics for fast, highly parallel rigid-body dynamics, contact listeners, and spatial collision queries.
+### 2. Data-Oriented ECS (`EnTT`)
+- Entities are lightweight IDs with composable components: `TagComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, and `RotatorComponent`.
+- `SceneSystem` drives runtime component updates each frame, while `DiligentRenderer` renders directly from the active `entt::registry`.
 
-### 4. Developer Workspace (Dear ImGui)
-A clean, docking-based editor workspace designed to unify game testing, scene hierarchy organization, component property editing, and runtime system logs.
+### 3. Dual UI Architecture
+- **Editor Workspace (`Dear ImGui` docking):** Dockable **Outliner** (with actor search & entity creation), **Details** (with live component inspection and `+ Add Component`), **Output Log**, **Viewport**, and status bars.
+- **Runtime / In-Game UI (`Tether UI`):** Integrated via `TetherHost` for ECS-driven runtime UI layouts and interactive viewport controls.
 
-## Build & Setup
+---
 
-Rvelent uses CMake's `FetchContent` pipeline to automatically fetch, configure, and compile all necessary third-party dependencies (`SDL3`, `Dear ImGui`, `Wicked Engine`) directly from source.
+## Quick Start
 
 ### Prerequisites
-* **Compiler:** Modern compiler supporting C++20 (MSVC 2022 / GCC 11 / Clang 13 or newer).
-* **Build System:** CMake 3.20 or higher.
-* **Graphics Pipeline:** Windows SDK installed (required for the DirectX Shader Compiler `dxc.exe` to compile HLSL shaders).
+- **Compiler:** C++23-capable compiler (**Visual Studio 2026** / MSVC `v145` on Windows)
+- **Build System:** CMake **3.30+**
+- **Dependencies:** Submodules in `ThirdParty/` (`SDL3`, `EnTT`, `glm`, `spdlog`, `Tether`, `imgui`, `DiligentCore`, `DiligentTools`)
 
-### Getting Started
+### Build & Run (Windows)
 
-1. **Clone the Repository:**
-   ```bash
-   git clone https://github.com/Yuvi-GD/Rvelent.git
-   cd Rvelent
-   ```
+```bash
+git clone --recursive https://github.com/Yuvi-GD/Rvelent.git
+cd Rvelent
+cmake --preset windows-x64
+cmake --build --preset windows-x64-debug --target RvelentEditor -j
+./Bin/Debug/RvelentEditor.exe
+```
 
-2. **Configure the Project:**
-   ```bash
-   cmake -B build
-   ```
+You can also open `build/Rvelent.slnx` directly in **Visual Studio 2026** (`RvelentEditor` is configured as the startup project).
 
-3. **Build the Engine:**
-   ```bash
-   cmake --build build --config Debug -j 8
-   ```
-
-4. **Launch:**
-   ```bash
-   ./Bin/Debug/RvelentEditor.exe
-   ```
-
-## Contributing
-
-We are looking for engine developers, rendering programmers, and physics engineers to help shape Rvelent in its early stages.
-
-1. Fork the repository.
-2. Create your branch (`git checkout -b feature/AmazingFeature`).
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`).
-4. Push to the branch (`git push origin feature/AmazingFeature`).
-5. Open a Pull Request.
+---
 
 ## License
 
-This project is open-source and licensed under the [**MIT License**](LICENSE), giving you full personal and commercial freedom to use, modify, and distribute the engine. See the `LICENSE` file for details.
+This project is licensed under the [**MIT License**](LICENSE).
