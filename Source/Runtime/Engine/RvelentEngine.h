@@ -1,9 +1,14 @@
 #pragma once
-#include <iostream>
-#include <memory>
-#include "Runtime/Platform/Window.h"
+
+#include <vector>
+
+#include "Runtime/Core/Types.h"
+#include "Runtime/Engine/Layer.h"
+#include "Runtime/Interfaces/IAudioSystem.h"
+#include "Runtime/Interfaces/IPhysicsSystem.h"
 #include "Runtime/Interfaces/IRenderer.h"
-#include "Editor/EditorLayer.h"
+#include "Runtime/Interfaces/IWindow.h"
+#include "Runtime/Scene/Scene.h"
 
 namespace Rvelent {
 
@@ -12,16 +17,26 @@ namespace Rvelent {
         RvelentEngine();
         ~RvelentEngine();
 
-        bool Init();
+        Result<void> Initialize(const WindowProps& windowProps = {});
         void Run();
         void Shutdown();
 
-    private:
-        std::unique_ptr<Window> m_Window;
-        std::unique_ptr<IRenderer> m_Renderer; // Abstract Interface
-        std::unique_ptr<EditorLayer> m_Editor;
+        void PushLayer(Scope<Layer> layer);
 
-        bool m_IsRunning = false;
-        bool m_RendererInitialized = false;
+        IWindow& GetWindow() { return *m_Window; }
+        IRenderer& GetRenderer() { return *m_Renderer; }
+        Scene& GetActiveScene() { return *m_ActiveScene; }
+
+    private:
+        Scope<IWindow> m_Window;
+        Scope<IRenderer> m_Renderer;
+        Scope<IPhysicsSystem> m_Physics;
+        Scope<IAudioSystem> m_Audio;
+        Scope<Scene> m_ActiveScene;
+        std::vector<Scope<Layer>> m_Layers;
+
+        bool m_Initialized = false;
+        bool m_Running = false;
     };
+
 }

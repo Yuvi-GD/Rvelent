@@ -1,38 +1,41 @@
 #pragma once
-#include "Runtime/Platform/Window.h"
-#include "Runtime/Interfaces/IRenderer.h"
+
+#include <memory>
+#include <entt/entt.hpp>
+#include "Runtime/Engine/Layer.h"
+
+namespace Diligent {
+    class ImGuiImplDiligent;
+}
 
 namespace Rvelent {
 
-    class EditorLayer {
+    class EditorLayer final : public Layer {
     public:
-        EditorLayer(Window* window, IRenderer* renderer);
-        ~EditorLayer();
+        EditorLayer();
+        ~EditorLayer() override;
 
-        void Init();
-        void Begin();
-        void End();
-        
-        void DrawTitleBar();
-        void DrawTabBar();
-        void DrawToolbar();
-        void DrawBottomBar();
-        void DrawLayout();
-        void SetupDockingLayout();
+        void OnAttach(RvelentEngine& engine) override;
+        void OnDetach() override;
+        void OnUIRender() override;
+        void OnRawEvent(const void* nativeEvent) override;
 
     private:
-        Window* m_Window;
-        IRenderer* m_Renderer;
-        
-        // Panel States
-        bool m_ShowViewport = true;
-        bool m_ShowOutliner = true;
-        bool m_ShowProperties = true;
-        bool m_ShowConsole = true;
-        bool m_DockingLayoutInitialized = false;
+        void ApplyEditorTheme();
+        void BuildDefaultDockLayout(unsigned int dockspaceId);
+        void DrawMainMenuBar();
+        void DrawBottomStatusBar();
+        void DrawOutliner();
+        void DrawDetails();
+        void DrawOutputLog();
+        void DrawViewport();
 
-        // Viewport State
-        uint32_t m_ViewportWidth = 0;
-        uint32_t m_ViewportHeight = 0;
+        RvelentEngine* m_Engine = nullptr;
+        std::unique_ptr<Diligent::ImGuiImplDiligent> m_ImGuiDiligent;
+        entt::entity m_SelectedEntity = entt::null;
+        char m_OutlinerFilter[128]{};
+        bool m_LockLayout = true;
+        bool m_ResetLayout = true;
     };
+
 }
