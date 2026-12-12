@@ -5,6 +5,7 @@
 # --- Compilation & Build Artifacts ---
 build/
 Bin/
+ThirdParty/
 out/
 x64/
 x86/
