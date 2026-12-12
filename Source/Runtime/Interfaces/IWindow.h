@@ -1,50 +1,44 @@
 #pragma once
-#include <string>
-#include <functional>
-#include <cstdint>
 
-struct SDL_Window;
-union SDL_Event;
+#include <cstdint>
+#include <functional>
+#include <string>
+
+#include "Runtime/Core/Types.h"
 
 namespace Rvelent {
 
     struct WindowProps {
-        std::string Title;
-        uint32_t Width;
-        uint32_t Height;
-
-        WindowProps(const std::string& title = "Rvelent Engine",
-                    uint32_t width = 1600,
-                    uint32_t height = 900)
-            : Title(title), Width(width), Height(height) {}
+        std::string title = "Rvelent Engine";
+        uint32_t width = 1600;
+        uint32_t height = 900;
+        bool vsync = true;
     };
 
     /**
-     * @brief Abstract Window Interface
-     * 
-     * Abstracts the platform-specific window creation and management.
-     * Currently implemented by SDL3, but allows for future GLFW/Win32/Cocoa backends.
+     * @brief Abstract platform window interface (backend-agnostic).
      */
     class IWindow {
     public:
+        using RawEventHook = std::function<void(const void* nativeEvent)>;
+
         virtual ~IWindow() = default;
 
-        virtual void OnUpdate(const std::function<void(const SDL_Event&)>& eventCallback) = 0;
+        virtual void PollEvents(const RawEventHook& hook = nullptr) = 0;
 
         virtual uint32_t GetWidth() const = 0;
         virtual uint32_t GetHeight() const = 0;
 
-        // Platform-specific handle (void* to keep it generic)
-        virtual void* GetNativeWindow() const = 0; // Returns SDL_Window* or framework window
-        virtual void* GetNativeHandle() const = 0; // Returns HWND, NSWindow, X11 Window, etc.
-        
-        // Window attributes
+        virtual void* GetNativeWindow() const = 0; // Framework handle (e.g. SDL_Window*)
+        virtual void* GetNativeHandle() const = 0; // OS handle (HWND, NSWindow*, X11 Window)
+
         virtual void SetVSync(bool enabled) = 0;
         virtual bool IsVSync() const = 0;
         virtual bool IsCloseRequested() const = 0;
+        virtual bool WasResized() const = 0;
+        virtual void ClearResizedFlag() = 0;
 
-        // Factory method to create a platform-specific window
-        static IWindow* Create(const WindowProps& props = WindowProps());
+        static Scope<IWindow> Create(const WindowProps& props = {});
     };
 
 }
