@@ -10,6 +10,9 @@ namespace Diligent {
 
 namespace Rvelent {
 
+    struct KeyPressedEvent;
+    struct EntitySelectedEvent;
+
     class EditorLayer final : public Layer {
     public:
         EditorLayer();
@@ -17,6 +20,7 @@ namespace Rvelent {
 
         void OnAttach(RvelentEngine& engine) override;
         void OnDetach() override;
+        void OnUpdate(float deltaTime) override;
         void OnUIRender() override;
         void OnRawEvent(const void* nativeEvent) override;
 
@@ -30,12 +34,16 @@ namespace Rvelent {
         void DrawOutputLog();
         void DrawViewport();
 
+        void OnKeyPressed(const KeyPressedEvent& e);
+        void OnEntitySelected(const EntitySelectedEvent& e);
+
         RvelentEngine* m_Engine = nullptr;
         std::unique_ptr<Diligent::ImGuiImplDiligent> m_ImGuiDiligent;
         entt::entity m_SelectedEntity = entt::null;
         char m_OutlinerFilter[128]{};
         bool m_LockLayout = true;
         bool m_ResetLayout = true;
+        bool m_ViewportHovered = false;
     };
 
 }

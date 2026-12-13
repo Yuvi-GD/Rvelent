@@ -522,7 +522,8 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
 
         const auto& registry = scene.GetRegistry();
 
-        glm::vec3 camPos{0.0f, 3.0f, 6.2f};
+        glm::vec3 camPos{0.0f, 2.8f, 6.2f};
+        glm::vec3 camRot{-16.0f, -90.0f, 0.0f};
         float fovDeg = 45.0f;
         float nearClip = 0.1f;
         float farClip = 200.0f;
@@ -530,7 +531,9 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         for (auto e : camView) {
             const auto& cam = camView.get<CameraComponent>(e);
             if (cam.primary) {
-                camPos = camView.get<TransformComponent>(e).position;
+                const auto& tr = camView.get<TransformComponent>(e);
+                camPos = tr.position;
+                camRot = tr.rotationEuler;
                 fovDeg = cam.fovDegrees;
                 nearClip = cam.nearClip;
                 farClip = cam.farClip;
@@ -538,8 +541,16 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             }
         }
 
+        const float pitchRad = glm::radians(camRot.x);
+        const float yawRad = glm::radians(camRot.y);
+        const glm::vec3 camForward = glm::normalize(glm::vec3{
+            std::cos(pitchRad) * std::cos(yawRad),
+            std::sin(pitchRad),
+            std::cos(pitchRad) * std::sin(yawRad)
+        });
+
         const float aspect = static_cast<float>(m_ViewportWidth) / static_cast<float>(m_ViewportHeight > 0 ? m_ViewportHeight : 1);
-        const glm::mat4 view = glm::lookAt(camPos, glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        const glm::mat4 view = glm::lookAt(camPos, camPos + camForward, glm::vec3(0.0f, 1.0f, 0.0f));
         const glm::mat4 proj = glm::perspective(glm::radians(fovDeg), aspect, nearClip, farClip);
         const glm::mat4 vp = proj * view;
 
