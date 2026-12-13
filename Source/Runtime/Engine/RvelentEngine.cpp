@@ -17,12 +17,14 @@ namespace Rvelent {
 
     Result<void> RvelentEngine::Initialize(const WindowProps& windowProps) {
         Log::Init();
-        RV_CORE_INFO("Initializing Rvelent Engine (C++23)...");
+        RV_CORE_INFO("Initializing Rvelent Engine...");
 
         m_Window = IWindow::Create(windowProps);
         if (!m_Window || !m_Window->GetNativeHandle()) {
             return std::unexpected(Error{"Failed to create platform window"});
         }
+
+        m_Input = IInputSystem::Create();
 
         m_Renderer = IRenderer::CreateDefault();
         if (!m_Renderer) {
@@ -43,7 +45,6 @@ namespace Rvelent {
         m_ActiveScene = CreateScope<Scene>();
         TetherHost::Initialize();
 
-        // Hook layer UI rendering into the renderer's overlay pass
         m_Renderer->SetUIOverlayCallback([this]() {
             for (const auto& layer : m_Layers) {
                 layer->OnUIRender();
@@ -77,11 +78,16 @@ namespace Rvelent {
             const float dt = std::chrono::duration<float>(now - lastTime).count();
             lastTime = now;
 
+            m_Input->BeginFrame();
+
             m_Window->PollEvents([this](const void* nativeEvent) {
+                m_Input->ProcessNativeEvent(nativeEvent, m_EventBus);
                 for (const auto& layer : m_Layers) {
                     layer->OnRawEvent(nativeEvent);
                 }
             });
+
+            m_EventBus.Dispatch();
 
             if (m_Window->WasResized()) {
                 m_Renderer->Resize(m_Window->GetWidth(), m_Window->GetHeight());
@@ -138,6 +144,7 @@ namespace Rvelent {
 
         m_ActiveScene.reset();
         TetherHost::Shutdown();
+        m_Input.reset();
         m_Window.reset();
 
         RV_CORE_INFO("Rvelent Engine shutdown complete");

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <imgui.h>
@@ -14,9 +15,11 @@
 #include <Graphics/GraphicsEngine/interface/RenderDevice.h>
 #include <Graphics/GraphicsEngine/interface/SwapChain.h>
 
+#include "Runtime/Core/Events.h"
 #include "Runtime/Core/Log.h"
 #include "Runtime/Engine/RvelentEngine.h"
 #include "Runtime/Graphics/Mesh.h"
+#include "Runtime/Interfaces/IInputSystem.h"
 #include "Runtime/Scene/Components.h"
 #include "Runtime/UI/TetherHost.h"
 
@@ -84,14 +87,14 @@ namespace Rvelent {
         const float dpiScale = std::max(1.0f, SDL_GetWindowDisplayScale(sdlWindow));
 
 #if defined(_WIN32)
-        constexpr const char* kFontPath = "C:/Windows/Fonts/segoeui.ttf";
+        constexpr const char* kFontPath = "C:/Windows/Fonts/verdana.ttf";
         if (std::filesystem::exists(kFontPath)) {
             ImFontConfig fontCfg;
             fontCfg.OversampleH = 4;
             fontCfg.OversampleV = 4;
             fontCfg.PixelSnapH = false;
-            fontCfg.RasterizerMultiply = 1.15f;
-            io.Fonts->AddFontFromFileTTF(kFontPath, 18.0f * dpiScale, &fontCfg);
+            fontCfg.RasterizerMultiply = 1.1f;
+            io.Fonts->AddFontFromFileTTF(kFontPath, 16.5f * dpiScale, &fontCfg);
             io.FontGlobalScale = 1.0f / dpiScale;
         }
 #endif
@@ -111,7 +114,8 @@ namespace Rvelent {
         auto& reg = scene.GetRegistry();
 
         auto cam = scene.CreateEntity("Main Camera");
-        reg.get<TransformComponent>(cam).position = {0.0f, 3.0f, 6.2f};
+        reg.get<TransformComponent>(cam).position = {0.0f, 2.8f, 6.2f};
+        reg.get<TransformComponent>(cam).rotationEuler = {-16.0f, -90.0f, 0.0f};
         reg.emplace<CameraComponent>(cam);
 
         auto sun = scene.CreateEntity("Directional Light");
@@ -140,16 +144,100 @@ namespace Rvelent {
         m_SelectedEntity = torus;
         m_ResetLayout = !std::filesystem::exists("imgui.ini");
 
+        engine.GetEventBus().Sink<KeyPressedEvent>().connect<&EditorLayer::OnKeyPressed>(this);
+        engine.GetEventBus().Sink<EntitySelectedEvent>().connect<&EditorLayer::OnEntitySelected>(this);
+
         RV_INFO("EditorLayer attached (DPI scale: {:.2f})", dpiScale);
     }
 
     void EditorLayer::OnDetach() {
+        if (m_Engine) {
+            m_Engine->GetEventBus().Sink<KeyPressedEvent>().disconnect<&EditorLayer::OnKeyPressed>(this);
+            m_Engine->GetEventBus().Sink<EntitySelectedEvent>().disconnect<&EditorLayer::OnEntitySelected>(this);
+        }
         ImGui_ImplSDL3_Shutdown();
         m_ImGuiDiligent.reset();
         if (ImGui::GetCurrentContext()) {
             ImGui::DestroyContext();
         }
         m_Engine = nullptr;
+    }
+
+    void EditorLayer::OnKeyPressed(const KeyPressedEvent& e) {
+        if (e.repeat || !m_Engine || !m_ViewportHovered) {
+            return;
+        }
+        if (e.key == KeyCode::F && m_SelectedEntity != entt::null) {
+            auto& reg = m_Engine->GetActiveScene().GetRegistry();
+            if (auto* targetTr = reg.try_get<TransformComponent>(m_SelectedEntity)) {
+                auto camView = reg.view<TransformComponent, CameraComponent>();
+                for (auto c : camView) {
+                    if (camView.get<CameraComponent>(c).primary) {
+                        auto& camTr = camView.get<TransformComponent>(c);
+                        camTr.position = targetTr->position + glm::vec3{0.0f, 1.4f, 4.2f};
+                        camTr.rotationEuler = {-18.0f, -90.0f, 0.0f};
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    void EditorLayer::OnEntitySelected(const EntitySelectedEvent& e) {
+        m_SelectedEntity = e.entity;
+    }
+
+    void EditorLayer::OnUpdate(float deltaTime) {
+        if (!m_Engine || !m_ViewportHovered) {
+            return;
+        }
+
+        const auto& input = m_Engine->GetInput();
+        auto& reg = m_Engine->GetActiveScene().GetRegistry();
+
+        TransformComponent* camTr = nullptr;
+        auto camView = reg.view<TransformComponent, CameraComponent>();
+        for (auto e : camView) {
+            if (camView.get<CameraComponent>(e).primary) {
+                camTr = &camView.get<TransformComponent>(e);
+                break;
+            }
+        }
+        if (!camTr) {
+            return;
+        }
+
+        const float pitchRad = glm::radians(camTr->rotationEuler.x);
+        const float yawRad = glm::radians(camTr->rotationEuler.y);
+        const glm::vec3 forward = glm::normalize(glm::vec3{
+            std::cos(pitchRad) * std::cos(yawRad),
+            std::sin(pitchRad),
+            std::cos(pitchRad) * std::sin(yawRad)
+        });
+        const glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3{0.0f, 1.0f, 0.0f}));
+        const glm::vec3 up{0.0f, 1.0f, 0.0f};
+
+        // Scroll wheel dolly along camera forward
+        const float scrollY = input.GetScrollDelta().y;
+        if (std::abs(scrollY) > 0.001f) {
+            camTr->position += forward * (scrollY * 0.65f);
+        }
+
+        // Right-click + drag to look, plus WASD/QE fly navigation
+        if (input.IsMouseButtonDown(MouseButton::Right)) {
+            const glm::vec2 delta = input.GetMouseDelta();
+            constexpr float sensitivity = 0.18f;
+            camTr->rotationEuler.y += delta.x * sensitivity;
+            camTr->rotationEuler.x = std::clamp(camTr->rotationEuler.x - delta.y * sensitivity, -89.0f, 89.0f);
+
+            const float speed = (input.IsKeyDown(KeyCode::LeftShift) ? 10.0f : 4.0f) * deltaTime;
+            if (input.IsKeyDown(KeyCode::W)) camTr->position += forward * speed;
+            if (input.IsKeyDown(KeyCode::S)) camTr->position -= forward * speed;
+            if (input.IsKeyDown(KeyCode::D)) camTr->position += right * speed;
+            if (input.IsKeyDown(KeyCode::A)) camTr->position -= right * speed;
+            if (input.IsKeyDown(KeyCode::E)) camTr->position += up * speed;
+            if (input.IsKeyDown(KeyCode::Q)) camTr->position -= up * speed;
+        }
     }
 
     void EditorLayer::OnRawEvent(const void* nativeEvent) {
@@ -377,7 +465,7 @@ namespace Rvelent {
             ImGui::PushID(static_cast<int>(entt::to_integral(entity)));
             const bool selected = (m_SelectedEntity == entity);
             if (ImGui::Selectable(rowLabel, selected)) {
-                m_SelectedEntity = entity;
+                m_Engine->GetEventBus().Trigger(EntitySelectedEvent{entity});
             }
             ImGui::PopID();
         }
@@ -553,7 +641,12 @@ namespace Rvelent {
         if (void* vpTex = m_Engine->GetRenderer().GetViewportTexture()) {
             if (sceneAvail.x > 0.0f && sceneAvail.y > 0.0f) {
                 ImGui::Image(reinterpret_cast<ImTextureID>(vpTex), sceneAvail);
+                m_ViewportHovered = ImGui::IsItemHovered();
+            } else {
+                m_ViewportHovered = false;
             }
+        } else {
+            m_ViewportHovered = false;
         }
 
         ImGui::End();
