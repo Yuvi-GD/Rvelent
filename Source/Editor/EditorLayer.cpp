@@ -15,13 +15,13 @@
 #include <Graphics/GraphicsEngine/interface/RenderDevice.h>
 #include <Graphics/GraphicsEngine/interface/SwapChain.h>
 
-#include "Runtime/Core/Events.h"
-#include "Runtime/Core/Log.h"
-#include "Runtime/Engine/RvelentEngine.h"
-#include "Runtime/Graphics/Mesh.h"
-#include "Runtime/Interfaces/IInputSystem.h"
-#include "Runtime/Scene/Components.h"
-#include "Runtime/UI/TetherHost.h"
+#include "Base/Core/Events.h"
+#include "Base/Core/Log.h"
+#include "Engine/Core/RvelentEngine.h"
+#include "Engine/Render/Mesh.h"
+#include "Base/Platform/IInputSystem.h"
+#include "Engine/Scene/Components.h"
+#include "Engine/UI/TetherHost.h"
 
 namespace Rvelent {
 

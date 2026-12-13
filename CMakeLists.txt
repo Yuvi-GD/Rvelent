@@ -17,6 +17,7 @@ set(RVELENT_RENDERER "Diligent" CACHE STRING "Active renderer backend (Diligent)
 set_property(CACHE RVELENT_RENDERER PROPERTY STRINGS "Diligent")
 
 option(RVELENT_BUILD_EDITOR "Build RvelentEditor executable" ON)
+option(RVELENT_BUILD_GAME   "Build standalone RvelentGame executable" ON)
 option(RVELENT_ENABLE_TETHER "Integrate Tether UI for runtime UI" ON)
 
 # --- 3. THIRD-PARTY DEPENDENCIES (Submodules in ThirdParty/, intermediates in build/deps/) ---
@@ -46,7 +47,6 @@ if(RVELENT_RENDERER STREQUAL "Diligent")
     set(DILIGENT_NO_NVAPI ON CACHE BOOL "" FORCE)
 
     if(WIN32)
-        # Fast Windows dev build: D3D12 only (skip OpenGL, D3D11, Vulkan, glslang, SPIRV-Tools)
         set(DILIGENT_NO_OPENGL ON CACHE BOOL "" FORCE)
         set(DILIGENT_NO_DIRECT3D11 ON CACHE BOOL "" FORCE)
         set(DILIGENT_NO_VULKAN ON CACHE BOOL "" FORCE)
@@ -58,32 +58,21 @@ if(RVELENT_RENDERER STREQUAL "Diligent")
 endif()
 unset(CMAKE_FOLDER)
 
-# --- 4. RVELENT RUNTIME LIBRARY ---
-file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/Source/Runtime/*.cpp"
-    "${CMAKE_SOURCE_DIR}/Source/Runtime/*.h"
+# --- 4. RVELENT BASE LIBRARY (Core, Platform HAL, Resource/VFS) ---
+file(GLOB_RECURSE BASE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Base/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Base/*.h"
 )
 
-if(RVELENT_RENDERER STREQUAL "Diligent")
-    file(GLOB_RECURSE RENDERER_SOURCES CONFIGURE_DEPENDS
-        "${CMAKE_SOURCE_DIR}/Source/Modules/Render_Diligent/*.cpp"
-        "${CMAKE_SOURCE_DIR}/Source/Modules/Render_Diligent/*.h"
-    )
-endif()
+add_library(RvelentBase STATIC ${BASE_SOURCES})
+set_target_properties(RvelentBase PROPERTIES FOLDER "Rvelent")
 
-add_library(RvelentRuntime STATIC
-    ${RUNTIME_SOURCES}
-    ${RENDERER_SOURCES}
-)
-
-set_target_properties(RvelentRuntime PROPERTIES FOLDER "Rvelent")
-
-target_include_directories(RvelentRuntime
+target_include_directories(RvelentBase
     PUBLIC
         ${CMAKE_SOURCE_DIR}/Source
 )
 
-target_link_libraries(RvelentRuntime
+target_link_libraries(RvelentBase
     PUBLIC
         SDL3::SDL3
         EnTT::EnTT
@@ -91,36 +80,63 @@ target_link_libraries(RvelentRuntime
         spdlog::spdlog
 )
 
+# --- 5. RVELENT ENGINE LIBRARY (Scene, ECS, Render, Physics, Audio, Runtime UI) ---
+file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Engine/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Engine/*.h"
+)
+
+if(NOT RVELENT_RENDERER STREQUAL "Diligent")
+    list(FILTER ENGINE_SOURCES EXCLUDE REGEX ".*/Render/Diligent/.*")
+endif()
+
+add_library(RvelentEngineLib STATIC ${ENGINE_SOURCES})
+set_target_properties(RvelentEngineLib PROPERTIES FOLDER "Rvelent")
+
+target_link_libraries(RvelentEngineLib PUBLIC RvelentBase)
+
 if(RVELENT_ENABLE_TETHER)
-    target_compile_definitions(RvelentRuntime PUBLIC RVELENT_HAS_TETHER=1)
-    target_link_libraries(RvelentRuntime PUBLIC Tether::tether)
+    target_compile_definitions(RvelentEngineLib PUBLIC RVELENT_HAS_TETHER=1)
+    target_link_libraries(RvelentEngineLib PUBLIC Tether::tether)
 endif()
 
 if(RVELENT_RENDERER STREQUAL "Diligent")
-    target_compile_definitions(RvelentRuntime PUBLIC RVELENT_RENDERER_DILIGENT=1)
-    target_include_directories(RvelentRuntime
+    target_compile_definitions(RvelentEngineLib PUBLIC RVELENT_RENDERER_DILIGENT=1)
+    target_include_directories(RvelentEngineLib
         PRIVATE
             "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentCore"
     )
-    target_link_libraries(RvelentRuntime
+    target_link_libraries(RvelentEngineLib
         PUBLIC
             Diligent-Common
             Diligent-GraphicsTools
     )
     if(WIN32)
-        target_link_libraries(RvelentRuntime PUBLIC Diligent-GraphicsEngineD3D12-static)
+        target_link_libraries(RvelentEngineLib PUBLIC Diligent-GraphicsEngineD3D12-static)
     elseif(APPLE)
-        target_link_libraries(RvelentRuntime PUBLIC Diligent-GraphicsEngineMetal-static)
+        target_link_libraries(RvelentEngineLib PUBLIC Diligent-GraphicsEngineMetal-static)
     else()
-        target_link_libraries(RvelentRuntime PUBLIC Diligent-GraphicsEngineVk-static)
+        target_link_libraries(RvelentEngineLib PUBLIC Diligent-GraphicsEngineVk-static)
     endif()
 endif()
 
-# --- 5. RVELENT EDITOR EXECUTABLE ---
+# --- 6. RVELENT GAME LIBRARY ---
+file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Game/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Game/*.h"
+)
+
+add_library(RvelentGameLib STATIC ${GAME_SOURCES})
+set_target_properties(RvelentGameLib PROPERTIES FOLDER "Rvelent")
+target_link_libraries(RvelentGameLib PUBLIC RvelentEngineLib)
+
+# --- 7. APPLICATIONS: RVELENT EDITOR ---
 if(RVELENT_BUILD_EDITOR)
     file(GLOB_RECURSE EDITOR_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/Source/Editor/*.cpp"
         "${CMAKE_SOURCE_DIR}/Source/Editor/*.h"
+        "${CMAKE_SOURCE_DIR}/Source/Applications/Editor/*.cpp"
+        "${CMAKE_SOURCE_DIR}/Source/Applications/Editor/*.h"
     )
 
     add_executable(RvelentEditor
@@ -144,9 +160,25 @@ if(RVELENT_BUILD_EDITOR)
 
     target_link_libraries(RvelentEditor
         PRIVATE
-            RvelentRuntime
+            RvelentEngineLib
             Diligent-Imgui
     )
 
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT RvelentEditor)
+endif()
+
+# --- 8. APPLICATIONS: RVELENT GAME (Standalone Runtime, zero Editor/ImGui) ---
+if(RVELENT_BUILD_GAME)
+    file(GLOB_RECURSE RUNTIME_APP_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/Source/Applications/Runtime/*.cpp"
+        "${CMAKE_SOURCE_DIR}/Source/Applications/Runtime/*.h"
+    )
+
+    add_executable(RvelentGame ${RUNTIME_APP_SOURCES})
+    set_target_properties(RvelentGame PROPERTIES
+        FOLDER "Rvelent"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
+        VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:RvelentGame>"
+    )
+    target_link_libraries(RvelentGame PRIVATE RvelentGameLib)
 endif()
