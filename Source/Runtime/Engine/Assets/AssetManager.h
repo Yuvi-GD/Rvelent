@@ -3,8 +3,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
-#include <unordered_map>
 #include <vector>
+
+#include "Runtime/Core/Export.h"
 
 namespace Rvelent {
 
@@ -27,15 +28,11 @@ namespace Rvelent {
 
     class AssetManager {
     public:
-        static void Refresh();
-        static const std::vector<AssetMetadata>& GetAllAssets();
-        static const AssetMetadata* FindById(uint64_t id);
-        static AssetType ClassifyExtension(const std::filesystem::path& path);
-        static uint64_t HashPath(const std::string& virtualPath);
-
-    private:
-        static std::vector<AssetMetadata> s_Assets;
-        static std::unordered_map<uint64_t, size_t> s_IndexById;
+        static RV_API void Refresh();
+        static RV_API const std::vector<AssetMetadata>& GetAllAssets();
+        static RV_API const AssetMetadata* FindById(uint64_t id);
+        static RV_API AssetType ClassifyExtension(const std::filesystem::path& path);
+        static RV_API uint64_t HashPath(const std::string& virtualPath);
     };
 
 }

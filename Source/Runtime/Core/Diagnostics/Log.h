@@ -5,6 +5,8 @@
 #include <vector>
 #include <spdlog/spdlog.h>
 
+#include "Runtime/Core/Export.h"
+
 namespace Rvelent {
 
     struct LogEntry {
@@ -14,18 +16,14 @@ namespace Rvelent {
 
     class Log {
     public:
-        static void Init();
-        static void Shutdown();
+        static RV_API void Init();
+        static RV_API void Shutdown();
 
-        static std::shared_ptr<spdlog::logger>& GetCoreLogger() { return s_CoreLogger; }
-        static std::shared_ptr<spdlog::logger>& GetClientLogger() { return s_ClientLogger; }
+        static RV_API std::shared_ptr<spdlog::logger>& GetCoreLogger();
+        static RV_API std::shared_ptr<spdlog::logger>& GetClientLogger();
 
-        static std::vector<LogEntry> GetEntriesSnapshot();
-        static void ClearEntries();
-
-    private:
-        static std::shared_ptr<spdlog::logger> s_CoreLogger;
-        static std::shared_ptr<spdlog::logger> s_ClientLogger;
+        static RV_API std::vector<LogEntry> GetEntriesSnapshot();
+        static RV_API void ClearEntries();
     };
 
 }
