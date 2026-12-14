@@ -20,7 +20,7 @@ namespace Rvelent {
         std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
         if (ext == ".rlevel") return AssetType::Level;
-        if (ext == ".gltf" || ext == ".glb" || ext == ".obj" || ext == ".fbx") return AssetType::Mesh;
+        if (ext == ".rmesh" || ext == ".gltf" || ext == ".glb" || ext == ".obj" || ext == ".fbx") return AssetType::Mesh;
         if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga") return AssetType::Texture;
         if (ext == ".hlsl" || ext == ".glsl") return AssetType::Shader;
         return AssetType::Unknown;

@@ -61,10 +61,9 @@ namespace Rvelent {
     };
 
     struct MeshComponent {
-        MeshPreset preset = MeshPreset::Cube;
+        std::string assetPath = "engine://Meshes/Cube.rmesh";
         MeshType type = MeshType::Static;
         glm::vec4 color{0.20f, 0.62f, 0.96f, 1.0f};
-        std::string assetPath;
         bool visible = true;
     };
 

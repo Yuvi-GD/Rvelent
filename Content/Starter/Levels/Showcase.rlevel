@@ -50,10 +50,9 @@
         "scale": [4.0, 4.0, 1.0]
       },
       "mesh": {
-        "preset": 4,
         "type": 0,
         "color": [0.22, 0.24, 0.28, 1.0],
-        "assetPath": "",
+        "assetPath": "engine://Meshes/Plane.rmesh",
         "visible": true
       }
     },
@@ -65,10 +64,9 @@
         "scale": [1.0, 1.0, 1.0]
       },
       "mesh": {
-        "preset": 0,
         "type": 0,
         "color": [0.20, 0.62, 0.96, 1.0],
-        "assetPath": "",
+        "assetPath": "engine://Meshes/Cube.rmesh",
         "visible": true
       },
       "rotator": {
@@ -84,10 +82,9 @@
         "scale": [1.0, 1.0, 1.0]
       },
       "mesh": {
-        "preset": 2,
         "type": 0,
         "color": [0.92, 0.44, 0.26, 1.0],
-        "assetPath": "",
+        "assetPath": "engine://Meshes/Torus.rmesh",
         "visible": true
       }
     }

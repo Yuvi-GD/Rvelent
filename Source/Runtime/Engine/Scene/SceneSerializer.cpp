@@ -60,7 +60,7 @@ namespace Rvelent {
         auto& floorTr = reg.get<TransformComponent>(floor);
         floorTr.position = {0.0f, 0.0f, 0.0f};
         floorTr.scale = {4.0f, 4.0f, 1.0f};
-        reg.emplace<MeshComponent>(floor, MeshPreset::Plane, MeshType::Static, glm::vec4{0.22f, 0.24f, 0.28f, 1.0f});
+        reg.emplace<MeshComponent>(floor, std::string{"engine://Meshes/Plane.rmesh"}, MeshType::Static, glm::vec4{0.22f, 0.24f, 0.28f, 1.0f});
 
         if (kind == LevelTemplateKind::BasicLit) {
             settings.description = "Basic lit scene with camera, light, and ground";
@@ -70,12 +70,12 @@ namespace Rvelent {
         settings.description = "Showcase scene with sample primitives";
         auto hero = scene.CreateEntity("Showcase Cube");
         reg.get<TransformComponent>(hero).position = {0.0f, 0.0f, 0.85f};
-        reg.emplace<MeshComponent>(hero, MeshPreset::Cube, MeshType::Static, glm::vec4{0.20f, 0.62f, 0.96f, 1.0f});
+        reg.emplace<MeshComponent>(hero, std::string{"engine://Meshes/Cube.rmesh"}, MeshType::Static, glm::vec4{0.20f, 0.62f, 0.96f, 1.0f});
         reg.emplace<RotatorComponent>(hero, glm::vec3{0.0f, 0.0f, 35.0f}, true);
 
         auto orb = scene.CreateEntity("Showcase Sphere");
         reg.get<TransformComponent>(orb).position = {-2.2f, 0.0f, 0.75f};
-        reg.emplace<MeshComponent>(orb, MeshPreset::Sphere, MeshType::Static, glm::vec4{0.92f, 0.44f, 0.26f, 1.0f});
+        reg.emplace<MeshComponent>(orb, std::string{"engine://Meshes/Sphere.rmesh"}, MeshType::Static, glm::vec4{0.92f, 0.44f, 0.26f, 1.0f});
     }
 
     std::string SceneSerializer::SerializeToString(const Scene& scene) {
@@ -144,7 +144,6 @@ namespace Rvelent {
 
             if (const auto* mesh = reg.try_get<MeshComponent>(e)) {
                 entJson["mesh"] = {
-                    {"preset", static_cast<int>(mesh->preset)},
                     {"type", static_cast<int>(mesh->type)},
                     {"color", Vec4ToJson(mesh->color)},
                     {"assetPath", mesh->assetPath},
@@ -194,7 +193,7 @@ namespace Rvelent {
                 auto& sc = reg.emplace<SceneSettingsComponent>(e);
                 sc.controllerName = s.value("controllerName", "DefaultSceneController");
                 sc.skyClearColor = JsonToVec3(s.value("skyClearColor", nlohmann::json{}), {0.085f, 0.095f, 0.125f});
-                sc.gravity = JsonToVec3(s.value("gravity", nlohmann::json{}), {0.0f, -9.81f, 0.0f});
+                sc.gravity = JsonToVec3(s.value("gravity", nlohmann::json{}), {0.0f, 0.0f, -9.81f});
                 sc.description = s.value("description", "");
             }
 
@@ -226,10 +225,22 @@ namespace Rvelent {
             if (entJson.contains("mesh")) {
                 const auto& m = entJson["mesh"];
                 auto& mesh = reg.emplace<MeshComponent>(e);
-                mesh.preset = static_cast<MeshPreset>(m.value("preset", 0));
                 mesh.type = static_cast<MeshType>(m.value("type", 0));
                 mesh.color = JsonToVec4(m.value("color", nlohmann::json{}), {0.20f, 0.62f, 0.96f, 1.0f});
                 mesh.assetPath = m.value("assetPath", "");
+                if (mesh.assetPath.empty() && m.contains("preset")) {
+                    constexpr const char* kLegacyPresetPaths[] = {
+                        "engine://Meshes/Cube.rmesh",
+                        "engine://Meshes/Sphere.rmesh",
+                        "engine://Meshes/Torus.rmesh",
+                        "engine://Meshes/Cone.rmesh",
+                        "engine://Meshes/Plane.rmesh"
+                    };
+                    const int pIdx = m.value("preset", 0);
+                    if (pIdx >= 0 && pIdx < 5) {
+                        mesh.assetPath = kLegacyPresetPaths[pIdx];
+                    }
+                }
                 mesh.visible = m.value("visible", true);
             }
 

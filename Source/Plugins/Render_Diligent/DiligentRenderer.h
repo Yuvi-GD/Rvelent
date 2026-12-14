@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <filesystem>
 #include <string>
 #include <unordered_map>
 #include "Runtime/Engine/Assets/Mesh.h"
@@ -50,6 +51,7 @@ namespace Rvelent {
             Diligent::RefCntAutoPtr<Diligent::IBuffer> vertexBuffer;
             Diligent::RefCntAutoPtr<Diligent::IBuffer> indexBuffer;
             uint32_t indexCount = 0;
+            std::filesystem::file_time_type lastWriteTime{};
         };
 
         void CreateMeshPipeline();
