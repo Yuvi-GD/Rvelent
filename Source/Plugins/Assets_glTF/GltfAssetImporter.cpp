@@ -4,7 +4,11 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <nlohmann/json.hpp>
 #define TINYGLTF_IMPLEMENTATION
@@ -28,7 +32,7 @@ namespace Rvelent {
             return ext;
         }
 
-        // Convert glTF Right-Handed Y-Up (x, y, z) to Rvelent Right-Handed Z-Up (x, -z, y)
+        // Convert glTF/OBJ Right-Handed Y-Up (x, y, z) to Rvelent Right-Handed Z-Up (x, -z, y)
         glm::vec3 ToZUp(float x, float y, float z) {
             return {x, -z, y};
         }
@@ -39,40 +43,47 @@ namespace Rvelent {
             std::memcpy(&val, ptr, sizeof(T));
             return val;
         }
-    }
 
-    bool GltfAssetImporter::CanImport(const std::filesystem::path& filePath) const {
-        const auto ext = LowerExt(filePath);
-        return ext == ".gltf" || ext == ".glb";
-    }
-
-    Result<std::vector<ImportedSceneMesh>> GltfAssetImporter::ImportMeshes(const std::filesystem::path& filePath) {
-        if (!CanImport(filePath)) {
-            return std::unexpected(Error{"Unsupported mesh extension: " + filePath.extension().string()});
+        glm::mat4 ComputeNodeLocalMatrix(const tinygltf::Node& node) {
+            if (node.matrix.size() == 16) {
+                glm::mat4 m(1.0f);
+                for (int c = 0; c < 4; ++c) {
+                    for (int r = 0; r < 4; ++r) {
+                        m[c][r] = static_cast<float>(node.matrix[c * 4 + r]);
+                    }
+                }
+                return m;
+            }
+            glm::mat4 m(1.0f);
+            if (node.translation.size() == 3) {
+                m = glm::translate(m, glm::vec3(
+                    static_cast<float>(node.translation[0]),
+                    static_cast<float>(node.translation[1]),
+                    static_cast<float>(node.translation[2])));
+            }
+            if (node.rotation.size() == 4) {
+                const glm::quat q(
+                    static_cast<float>(node.rotation[3]),
+                    static_cast<float>(node.rotation[0]),
+                    static_cast<float>(node.rotation[1]),
+                    static_cast<float>(node.rotation[2]));
+                m *= glm::mat4_cast(q);
+            }
+            if (node.scale.size() == 3) {
+                m = glm::scale(m, glm::vec3(
+                    static_cast<float>(node.scale[0]),
+                    static_cast<float>(node.scale[1]),
+                    static_cast<float>(node.scale[2])));
+            }
+            return m;
         }
 
-        tinygltf::Model model;
-        tinygltf::TinyGLTF loader;
-        std::string err;
-        std::string warn;
-
-        const std::string pathStr = filePath.string();
-        const bool isBinary = (LowerExt(filePath) == ".glb");
-        const bool ok = isBinary
-            ? loader.LoadBinaryFromFile(&model, &err, &warn, pathStr)
-            : loader.LoadASCIIFromFile(&model, &err, &warn, pathStr);
-
-        if (!warn.empty()) {
-            RV_CORE_WARN("glTF import warning ({}): {}", filePath.filename().string(), warn);
-        }
-        if (!ok) {
-            return std::unexpected(Error{"glTF load failed: " + err});
-        }
-
-        std::vector<ImportedSceneMesh> output;
-        for (size_t meshIdx = 0; meshIdx < model.meshes.size(); ++meshIdx) {
-            const auto& mesh = model.meshes[meshIdx];
-            MeshData combined;
+        void AppendGltfMesh(const tinygltf::Model& model, int meshIndex, const glm::mat4& worldYUp, MeshData& combined) {
+            if (meshIndex < 0 || meshIndex >= static_cast<int>(model.meshes.size())) {
+                return;
+            }
+            const auto& mesh = model.meshes[meshIndex];
+            const glm::mat3 normalMat = glm::transpose(glm::inverse(glm::mat3(worldYUp)));
 
             for (const auto& prim : mesh.primitives) {
                 if (prim.mode != TINYGLTF_MODE_TRIANGLES && prim.mode != -1) {
@@ -107,11 +118,15 @@ namespace Rvelent {
                 const uint32_t baseVertex = static_cast<uint32_t>(combined.vertices.size());
                 for (size_t v = 0; v < posAcc.count; ++v) {
                     const float* p = reinterpret_cast<const float*>(posBase + v * posStride);
+                    const glm::vec4 wp = worldYUp * glm::vec4(p[0], p[1], p[2], 1.0f);
                     Vertex vert;
-                    vert.position = ToZUp(p[0], p[1], p[2]);
+                    vert.position = ToZUp(wp.x, wp.y, wp.z);
                     if (normBase) {
                         const float* n = reinterpret_cast<const float*>(normBase + v * normStride);
-                        vert.normal = glm::normalize(ToZUp(n[0], n[1], n[2]));
+                        const glm::vec3 wn = normalMat * glm::vec3(n[0], n[1], n[2]);
+                        const float len = glm::length(wn);
+                        const glm::vec3 unit = len > 1e-6f ? (wn / len) : glm::vec3(0.0f, 1.0f, 0.0f);
+                        vert.normal = glm::normalize(ToZUp(unit.x, unit.y, unit.z));
                     } else {
                         vert.normal = {0.0f, 0.0f, 1.0f};
                     }
@@ -119,6 +134,7 @@ namespace Rvelent {
                     combined.vertices.push_back(vert);
                 }
 
+                const size_t startIndex = combined.indices.size();
                 if (prim.indices >= 0) {
                     const auto& idxAcc = model.accessors[prim.indices];
                     if (idxAcc.bufferView >= 0) {
@@ -146,21 +162,199 @@ namespace Rvelent {
                         combined.indices.push_back(baseVertex + i);
                     }
                 }
-            }
 
-            if (!combined.vertices.empty() && !combined.indices.empty()) {
-                output.push_back(ImportedSceneMesh{
-                    .name = mesh.name.empty() ? (filePath.stem().string() + "_" + std::to_string(meshIdx)) : mesh.name,
-                    .mesh = std::move(combined),
-                });
+                // Synthesize flat normals when source mesh omitted them
+                if (!normBase) {
+                    for (size_t i = startIndex; i + 2 < combined.indices.size(); i += 3) {
+                        Vertex& v0 = combined.vertices[combined.indices[i]];
+                        Vertex& v1 = combined.vertices[combined.indices[i + 1]];
+                        Vertex& v2 = combined.vertices[combined.indices[i + 2]];
+                        const glm::vec3 n = glm::cross(v1.position - v0.position, v2.position - v0.position);
+                        const float len = glm::length(n);
+                        if (len > 1e-6f) {
+                            const glm::vec3 un = n / len;
+                            v0.normal = un;
+                            v1.normal = un;
+                            v2.normal = un;
+                        }
+                    }
+                }
             }
         }
 
-        if (output.empty()) {
+        void TraverseNode(const tinygltf::Model& model, int nodeIdx, const glm::mat4& parentWorld, MeshData& combined) {
+            if (nodeIdx < 0 || nodeIdx >= static_cast<int>(model.nodes.size())) {
+                return;
+            }
+            const auto& node = model.nodes[nodeIdx];
+            const glm::mat4 world = parentWorld * ComputeNodeLocalMatrix(node);
+            if (node.mesh >= 0) {
+                AppendGltfMesh(model, node.mesh, world, combined);
+            }
+            for (int child : node.children) {
+                TraverseNode(model, child, world, combined);
+            }
+        }
+
+        Result<std::vector<ImportedSceneMesh>> ImportObjFile(const std::filesystem::path& filePath) {
+            std::ifstream in(filePath);
+            if (!in) {
+                return std::unexpected(Error{"Cannot open OBJ file: " + filePath.string()});
+            }
+
+            std::vector<glm::vec3> positions;
+            std::vector<glm::vec3> normals;
+            MeshData mesh;
+
+            std::string line;
+            while (std::getline(in, line)) {
+                if (line.empty() || line[0] == '#') {
+                    continue;
+                }
+                std::istringstream ss(line);
+                std::string tok;
+                ss >> tok;
+                if (tok == "v") {
+                    float x = 0.0f, y = 0.0f, z = 0.0f;
+                    ss >> x >> y >> z;
+                    positions.push_back(ToZUp(x, y, z));
+                } else if (tok == "vn") {
+                    float x = 0.0f, y = 1.0f, z = 0.0f;
+                    ss >> x >> y >> z;
+                    const glm::vec3 n = ToZUp(x, y, z);
+                    const float len = glm::length(n);
+                    normals.push_back(len > 1e-6f ? (n / len) : glm::vec3(0.0f, 0.0f, 1.0f));
+                } else if (tok == "f") {
+                    std::vector<Vertex> poly;
+                    std::string corner;
+                    bool hadNormals = true;
+                    while (ss >> corner) {
+                        int vIdx = 0;
+                        int vnIdx = 0;
+                        const size_t s1 = corner.find('/');
+                        if (s1 == std::string::npos) {
+                            vIdx = std::stoi(corner);
+                        } else {
+                            vIdx = std::stoi(corner.substr(0, s1));
+                            const size_t s2 = corner.find('/', s1 + 1);
+                            if (s2 != std::string::npos && s2 + 1 < corner.size()) {
+                                vnIdx = std::stoi(corner.substr(s2 + 1));
+                            }
+                        }
+                        if (vIdx < 0) vIdx = static_cast<int>(positions.size()) + vIdx + 1;
+                        if (vnIdx < 0) vnIdx = static_cast<int>(normals.size()) + vnIdx + 1;
+                        if (vIdx < 1 || vIdx > static_cast<int>(positions.size())) {
+                            continue;
+                        }
+                        Vertex vert;
+                        vert.position = positions[vIdx - 1];
+                        if (vnIdx >= 1 && vnIdx <= static_cast<int>(normals.size())) {
+                            vert.normal = normals[vnIdx - 1];
+                        } else {
+                            hadNormals = false;
+                            vert.normal = {0.0f, 0.0f, 1.0f};
+                        }
+                        vert.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                        poly.push_back(vert);
+                    }
+                    if (poly.size() >= 3) {
+                        for (size_t i = 1; i + 1 < poly.size(); ++i) {
+                            Vertex a = poly[0];
+                            Vertex b = poly[i];
+                            Vertex c = poly[i + 1];
+                            if (!hadNormals) {
+                                const glm::vec3 n = glm::cross(b.position - a.position, c.position - a.position);
+                                const float len = glm::length(n);
+                                const glm::vec3 un = len > 1e-6f ? (n / len) : glm::vec3(0.0f, 0.0f, 1.0f);
+                                a.normal = b.normal = c.normal = un;
+                            }
+                            const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
+                            mesh.vertices.push_back(a);
+                            mesh.vertices.push_back(b);
+                            mesh.vertices.push_back(c);
+                            mesh.indices.push_back(base);
+                            mesh.indices.push_back(base + 1);
+                            mesh.indices.push_back(base + 2);
+                        }
+                    }
+                }
+            }
+
+            if (mesh.vertices.empty() || mesh.indices.empty()) {
+                return std::unexpected(Error{"No valid triangles found in OBJ: " + filePath.filename().string()});
+            }
+
+            std::vector<ImportedSceneMesh> output;
+            output.push_back(ImportedSceneMesh{
+                .name = filePath.stem().string(),
+                .mesh = std::move(mesh),
+            });
+            RV_CORE_INFO("Imported OBJ mesh '{}' ({} vertices)", filePath.filename().string(), output[0].mesh.vertices.size());
+            return output;
+        }
+    }
+
+    bool GltfAssetImporter::CanImport(const std::filesystem::path& filePath) const {
+        const auto ext = LowerExt(filePath);
+        return ext == ".gltf" || ext == ".glb" || ext == ".obj";
+    }
+
+    Result<std::vector<ImportedSceneMesh>> GltfAssetImporter::ImportMeshes(const std::filesystem::path& filePath) {
+        if (!CanImport(filePath)) {
+            return std::unexpected(Error{"Unsupported mesh extension: " + filePath.extension().string()});
+        }
+
+        const auto ext = LowerExt(filePath);
+        if (ext == ".obj") {
+            return ImportObjFile(filePath);
+        }
+
+        tinygltf::Model model;
+        tinygltf::TinyGLTF loader;
+        std::string err;
+        std::string warn;
+
+        const std::string pathStr = filePath.string();
+        const bool isBinary = (ext == ".glb");
+        const bool ok = isBinary
+            ? loader.LoadBinaryFromFile(&model, &err, &warn, pathStr)
+            : loader.LoadASCIIFromFile(&model, &err, &warn, pathStr);
+
+        if (!warn.empty()) {
+            RV_CORE_WARN("glTF import warning ({}): {}", filePath.filename().string(), warn);
+        }
+        if (!ok) {
+            return std::unexpected(Error{"glTF load failed: " + err});
+        }
+
+        MeshData combined;
+        if (!model.scenes.empty()) {
+            const int sceneIdx = (model.defaultScene >= 0 && model.defaultScene < static_cast<int>(model.scenes.size()))
+                ? model.defaultScene
+                : 0;
+            for (int rootNode : model.scenes[sceneIdx].nodes) {
+                TraverseNode(model, rootNode, glm::mat4(1.0f), combined);
+            }
+        }
+        if (combined.vertices.empty()) {
+            for (int m = 0; m < static_cast<int>(model.meshes.size()); ++m) {
+                AppendGltfMesh(model, m, glm::mat4(1.0f), combined);
+            }
+        }
+
+        if (combined.vertices.empty() || combined.indices.empty()) {
             return std::unexpected(Error{"No valid triangle meshes found in " + filePath.filename().string()});
         }
 
-        RV_CORE_INFO("Imported {} glTF mesh(es) from {}", output.size(), filePath.filename().string());
+        std::vector<ImportedSceneMesh> output;
+        output.push_back(ImportedSceneMesh{
+            .name = filePath.stem().string(),
+            .mesh = std::move(combined),
+        });
+        RV_CORE_INFO("Imported glTF scene '{}' ({} vertices, {} triangles)",
+                     filePath.filename().string(),
+                     output[0].mesh.vertices.size(),
+                     output[0].mesh.indices.size() / 3);
         return output;
     }
 

@@ -7,6 +7,9 @@ namespace Rvelent {
         struct DialogRequest {
             SDLWindow* window = nullptr;
             IWindow::FileDialogCallback callback;
+            std::vector<FileDialogFilter> filterStorage;
+            std::vector<SDL_DialogFileFilter> sdlFilters;
+            std::string defaultLocStorage;
         };
     }
 
@@ -21,7 +24,9 @@ namespace Rvelent {
         }
 
         std::vector<std::filesystem::path> selected;
-        if (filelist) {
+        if (!filelist) {
+            RV_CORE_ERROR("OS File dialog failed: {}", SDL_GetError());
+        } else {
             for (int i = 0; filelist[i] != nullptr; ++i) {
                 if (filelist[i][0] != '\0') {
                     selected.emplace_back(filelist[i]);
@@ -52,21 +57,34 @@ namespace Rvelent {
             return;
         }
 
-        std::vector<SDL_DialogFileFilter> sdlFilters;
-        sdlFilters.reserve(filters.size());
-        for (const auto& f : filters) {
-            sdlFilters.push_back(SDL_DialogFileFilter{f.name.c_str(), f.pattern.c_str()});
+        // SDL_ShowOpenFileDialog requires filter strings/structs to stay valid until callback fires.
+        auto* req = new DialogRequest{};
+        req->window = this;
+        req->callback = std::move(callback);
+        req->filterStorage = filters;
+        req->sdlFilters.reserve(req->filterStorage.size());
+        for (const auto& f : req->filterStorage) {
+            req->sdlFilters.push_back(SDL_DialogFileFilter{f.name.c_str(), f.pattern.c_str()});
         }
 
-        auto* req = new DialogRequest{this, std::move(callback)};
-        const std::string defaultLocStr = defaultLocation.empty() ? std::string{} : defaultLocation.string();
+        if (!defaultLocation.empty()) {
+            std::error_code ec;
+            req->defaultLocStorage = defaultLocation.string();
+            if (std::filesystem::is_directory(defaultLocation, ec) &&
+                !req->defaultLocStorage.empty() &&
+                req->defaultLocStorage.back() != '\\' &&
+                req->defaultLocStorage.back() != '/') {
+                req->defaultLocStorage.push_back(static_cast<char>(std::filesystem::path::preferred_separator));
+            }
+        }
+
         SDL_ShowOpenFileDialog(
             OnFileDialogFinished,
             req,
             m_Window,
-            sdlFilters.empty() ? nullptr : sdlFilters.data(),
-            static_cast<int>(sdlFilters.size()),
-            defaultLocStr.empty() ? nullptr : defaultLocStr.c_str(),
+            req->sdlFilters.empty() ? nullptr : req->sdlFilters.data(),
+            static_cast<int>(req->sdlFilters.size()),
+            req->defaultLocStorage.empty() ? nullptr : req->defaultLocStorage.c_str(),
             allowMultiple);
     }
 

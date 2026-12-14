@@ -4,7 +4,11 @@
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <fstream>
+#include <sstream>
 #include <vector>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -405,23 +409,58 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         if (virtualPath.empty()) {
             return nullptr;
         }
-        if (const auto it = m_ImportedMeshCache.find(virtualPath); it != m_ImportedMeshCache.end()) {
-            return it->second.indexCount > 0 ? &it->second : nullptr;
+
+        const auto physical = VFS::Resolve(virtualPath);
+        std::string lowerExt = physical.extension().string();
+        std::transform(lowerExt.begin(), lowerExt.end(), lowerExt.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+
+        // Engine primitive mesh descriptors (.rmesh)
+        if (lowerExt == ".rmesh") {
+            std::string primName = physical.stem().string();
+            if (std::ifstream in(physical); in) {
+                std::ostringstream ss;
+                ss << in.rdbuf();
+                const std::string txt = ss.str();
+                if (txt.find("Sphere") != std::string::npos) primName = "Sphere";
+                else if (txt.find("Torus") != std::string::npos) primName = "Torus";
+                else if (txt.find("Cone") != std::string::npos) primName = "Cone";
+                else if (txt.find("Plane") != std::string::npos) primName = "Plane";
+                else if (txt.find("Cube") != std::string::npos) primName = "Cube";
+            }
+            size_t idx = 0;
+            if (primName == "Sphere") idx = 1;
+            else if (primName == "Torus") idx = 2;
+            else if (primName == "Cone") idx = 3;
+            else if (primName == "Plane") idx = 4;
+            return m_PresetMeshes[idx].indexCount > 0 ? &m_PresetMeshes[idx] : nullptr;
         }
 
-        GPUMesh cached;
-        if (m_AssetImporter) {
-            const auto physical = VFS::Resolve(virtualPath);
-            if (m_AssetImporter->CanImport(physical)) {
-                if (auto res = m_AssetImporter->ImportMeshes(physical); res && !res->empty()) {
-                    cached = UploadMeshData((*res)[0].mesh);
-                } else if (!res) {
-                    RV_CORE_WARN("Asset mesh import failed ({}): {}", virtualPath, res.error().message);
-                }
+        std::error_code ec;
+        if (!std::filesystem::exists(physical, ec)) {
+            return nullptr;
+        }
+        const auto mtime = std::filesystem::last_write_time(physical, ec);
+        if (const auto it = m_ImportedMeshCache.find(virtualPath); it != m_ImportedMeshCache.end()) {
+            if (it->second.indexCount > 0 && it->second.lastWriteTime == mtime) {
+                return &it->second;
             }
         }
-        auto [insertedIt, _] = m_ImportedMeshCache.emplace(virtualPath, std::move(cached));
-        return insertedIt->second.indexCount > 0 ? &insertedIt->second : nullptr;
+
+        if (m_AssetImporter && m_AssetImporter->CanImport(physical)) {
+            if (auto res = m_AssetImporter->ImportMeshes(physical); res && !res->empty()) {
+                GPUMesh uploaded = UploadMeshData((*res)[0].mesh);
+                uploaded.lastWriteTime = mtime;
+                if (uploaded.indexCount > 0) {
+                    auto [it, _] = m_ImportedMeshCache.insert_or_assign(virtualPath, std::move(uploaded));
+                    return &it->second;
+                }
+            } else if (!res) {
+                RV_CORE_WARN("Asset mesh import failed ({}): {}", virtualPath, res.error().message);
+            }
+        }
+        return nullptr;
     }
 
     void DiligentRenderer::CreateSceneBuffers() {
@@ -627,12 +666,8 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             }
 
             const GPUMesh* gpuPtr = ResolveImportedMesh(mesh.assetPath);
-            if (!gpuPtr) {
-                const size_t presetIdx = static_cast<size_t>(mesh.preset);
-                if (presetIdx >= m_PresetMeshes.size() || m_PresetMeshes[presetIdx].indexCount == 0) {
-                    continue;
-                }
-                gpuPtr = &m_PresetMeshes[presetIdx];
+            if (!gpuPtr || gpuPtr->indexCount == 0) {
+                continue;
             }
 
             const auto& gpu = *gpuPtr;
