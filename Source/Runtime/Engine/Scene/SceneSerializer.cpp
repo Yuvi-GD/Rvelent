@@ -58,27 +58,27 @@ namespace Rvelent {
         lt.color = {1.0f, 0.96f, 0.90f};
         lt.intensity = 1.45f;
 
-        auto floor = scene.CreateEntity("Ground Plane");
+        auto floor = scene.CreateEntity("Floor");
         auto& floorTr = reg.get<TransformComponent>(floor);
-        floorTr.position = {0.0f, 0.0f, 0.0f};
-        floorTr.scale = {5.0f, 5.0f, 1.0f};
-        reg.emplace<MeshComponent>(floor, std::string{"engine://Meshes/Plane.rmesh"}, MeshType::Static, glm::vec4{0.20f, 0.22f, 0.26f, 1.0f});
+        floorTr.position = {0.0f, 0.0f, -0.125f};
+        floorTr.scale = {10.0f, 10.0f, 0.25f};
+        reg.emplace<MeshComponent>(floor, std::string{"engine://Meshes/Cube.rmesh"}, MeshType::Static, glm::vec4{0.30f, 0.32f, 0.35f, 1.0f});
 
         if (kind == LevelTemplateKind::BasicLit) {
-            settings.description = "Basic lit scene with camera, light, and ground";
+            settings.description = "Basic lit scene with sky, directional light, and floor";
             return;
         }
 
         settings.skyClearColor = {0.105f, 0.135f, 0.185f};
-        settings.description = "Basic Scene with balanced lighting and sample sphere";
+        settings.description = "Basic Scene with sky atmosphere, floor platform, and sample meshes";
 
-        auto hero = scene.CreateEntity("Center Sphere");
+        auto hero = scene.CreateEntity("Sphere");
         reg.get<TransformComponent>(hero).position = {0.0f, 0.0f, 0.85f};
         reg.emplace<MeshComponent>(hero, std::string{"engine://Meshes/Sphere.rmesh"}, MeshType::Static, glm::vec4{0.22f, 0.64f, 0.96f, 1.0f});
 
-        auto accent = scene.CreateEntity("Accent Cube");
-        reg.get<TransformComponent>(accent).position = {2.1f, 0.4f, 0.65f};
-        reg.get<TransformComponent>(accent).scale = {0.7f, 0.7f, 0.7f};
+        auto accent = scene.CreateEntity("Cube");
+        reg.get<TransformComponent>(accent).position = {2.1f, 0.4f, 0.55f};
+        reg.get<TransformComponent>(accent).scale = {0.75f, 0.75f, 0.75f};
         reg.emplace<MeshComponent>(accent, std::string{"engine://Meshes/Cube.rmesh"}, MeshType::Static, glm::vec4{0.92f, 0.48f, 0.28f, 1.0f});
         reg.emplace<RotatorComponent>(accent, glm::vec3{0.0f, 0.0f, 30.0f}, true);
     }

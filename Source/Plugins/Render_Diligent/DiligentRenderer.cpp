@@ -39,6 +39,12 @@ namespace Rvelent {
             glm::vec4 lightColor;
         };
 
+        struct SkyConstants {
+            glm::mat4 invViewProj;
+            glm::vec4 sunDir;
+            glm::vec4 skyTint;
+        };
+
         struct GridVertex {
             glm::vec3 pos;
         };
@@ -123,6 +129,55 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
                + rim  * float3(0.18, 0.54, 0.96);
 
     PSOut.Color = float4(lit, PSIn.Color.a);
+}
+)";
+
+        constexpr const char* kSkyVS = R"(
+struct PSInput {
+    float4 Pos : SV_POSITION;
+    float2 NDC : TEXCOORD0;
+};
+
+void main(in uint VertId : SV_VertexID, out PSInput PSIn) {
+    float2 pos = float2((VertId == 1) ? 3.0 : -1.0, (VertId == 2) ? 3.0 : -1.0);
+    PSIn.Pos = float4(pos, 1.0, 1.0);
+    PSIn.NDC = pos;
+}
+)";
+
+        constexpr const char* kSkyPS = R"(
+cbuffer SkyConstants {
+    float4x4 g_InvViewProj;
+    float4   g_SunDir;
+    float4   g_SkyTint;
+};
+
+struct PSInput {
+    float4 Pos : SV_POSITION;
+    float2 NDC : TEXCOORD0;
+};
+
+struct PSOutput {
+    float4 Color : SV_TARGET;
+};
+
+void main(in PSInput PSIn, out PSOutput PSOut) {
+    float4 nearP = mul(float4(PSIn.NDC, 0.0, 1.0), g_InvViewProj);
+    float4 farP  = mul(float4(PSIn.NDC, 1.0, 1.0), g_InvViewProj);
+    float3 dir   = normalize((farP.xyz / farP.w) - (nearP.xyz / nearP.w));
+
+    float up = clamp(dir.z, -1.0, 1.0);
+    float3 zenith  = lerp(float3(0.08, 0.22, 0.48), g_SkyTint.rgb * 1.4, 0.35);
+    float3 horizon = float3(0.46, 0.58, 0.72);
+    float3 ground  = float3(0.10, 0.11, 0.13);
+
+    float3 col = (up >= 0.0)
+        ? lerp(horizon, zenith, pow(up, 0.55))
+        : lerp(horizon * 0.55, ground, pow(-up, 0.45));
+
+    float sunDot = max(dot(dir, normalize(g_SunDir.xyz)), 0.0);
+    col += float3(1.0, 0.90, 0.72) * (pow(sunDot, 196.0) * 1.5 + pow(sunDot, 12.0) * 0.18);
+    PSOut.Color = float4(col, 1.0);
 }
 )";
 
@@ -250,6 +305,7 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         }
 
         CreateMeshPipeline();
+        CreateSkyPipeline();
         CreateGridPipeline();
         CreateSceneBuffers();
         CreateViewportTargets(m_ViewportWidth, m_ViewportHeight);
@@ -325,6 +381,56 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             m_MeshWireframePSO->GetStaticVariableByName(Diligent::SHADER_TYPE_VERTEX, "Constants")->Set(m_MeshCB);
             m_MeshWireframePSO->GetStaticVariableByName(Diligent::SHADER_TYPE_PIXEL, "Constants")->Set(m_MeshCB);
             m_MeshWireframePSO->CreateShaderResourceBinding(&m_MeshWireframeSRB, true);
+        }
+    }
+
+    void DiligentRenderer::CreateSkyPipeline() {
+        Diligent::GraphicsPipelineStateCreateInfo psoCI;
+        psoCI.PSODesc.Name = "Rvelent Atmospheric Sky PSO";
+        psoCI.PSODesc.PipelineType = Diligent::PIPELINE_TYPE_GRAPHICS;
+
+        psoCI.GraphicsPipeline.NumRenderTargets = 1;
+        psoCI.GraphicsPipeline.RTVFormats[0] = Diligent::TEX_FORMAT_RGBA8_UNORM;
+        psoCI.GraphicsPipeline.DSVFormat = Diligent::TEX_FORMAT_D32_FLOAT;
+        psoCI.GraphicsPipeline.PrimitiveTopology = Diligent::PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        psoCI.GraphicsPipeline.RasterizerDesc.CullMode = Diligent::CULL_MODE_NONE;
+        psoCI.GraphicsPipeline.DepthStencilDesc.DepthEnable = false;
+        psoCI.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = false;
+
+        Diligent::ShaderCreateInfo shaderCI;
+        shaderCI.SourceLanguage = Diligent::SHADER_SOURCE_LANGUAGE_HLSL;
+        shaderCI.Desc.UseCombinedTextureSamplers = true;
+
+        Diligent::RefCntAutoPtr<Diligent::IShader> vs;
+        shaderCI.Desc.ShaderType = Diligent::SHADER_TYPE_VERTEX;
+        shaderCI.EntryPoint = "main";
+        shaderCI.Desc.Name = "Sky VS";
+        shaderCI.Source = kSkyVS;
+        m_Device->CreateShader(shaderCI, &vs);
+
+        Diligent::RefCntAutoPtr<Diligent::IShader> ps;
+        shaderCI.Desc.ShaderType = Diligent::SHADER_TYPE_PIXEL;
+        shaderCI.EntryPoint = "main";
+        shaderCI.Desc.Name = "Sky PS";
+        shaderCI.Source = kSkyPS;
+        m_Device->CreateShader(shaderCI, &ps);
+
+        Diligent::BufferDesc cbDesc;
+        cbDesc.Name = "Sky Constants CB";
+        cbDesc.Size = sizeof(SkyConstants);
+        cbDesc.Usage = Diligent::USAGE_DYNAMIC;
+        cbDesc.BindFlags = Diligent::BIND_UNIFORM_BUFFER;
+        cbDesc.CPUAccessFlags = Diligent::CPU_ACCESS_WRITE;
+        m_Device->CreateBuffer(cbDesc, nullptr, &m_SkyCB);
+
+        psoCI.pVS = vs;
+        psoCI.pPS = ps;
+        psoCI.PSODesc.ResourceLayout.DefaultVariableType = Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC;
+
+        m_Device->CreateGraphicsPipelineState(psoCI, &m_SkyPSO);
+        if (m_SkyPSO) {
+            m_SkyPSO->GetStaticVariableByName(Diligent::SHADER_TYPE_PIXEL, "SkyConstants")->Set(m_SkyCB);
+            m_SkyPSO->CreateShaderResourceBinding(&m_SkySRB, true);
         }
     }
 
@@ -563,6 +669,10 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         m_ViewportRTV.Release();
         m_ViewportColorTex.Release();
 
+        m_SkyCB.Release();
+        m_SkySRB.Release();
+        m_SkyPSO.Release();
+
         m_GridCB.Release();
         m_GridIB.Release();
         m_GridVB.Release();
@@ -615,10 +725,12 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
 
         const auto& registry = scene.GetRegistry();
 
+        glm::vec3 skyTint{0.105f, 0.135f, 0.185f};
         float vpClear[4] = {0.085f, 0.095f, 0.125f, 1.0f};
         auto settingsView = registry.view<SceneSettingsComponent>();
         if (settingsView.begin() != settingsView.end()) {
             const auto& sc = settingsView.get<SceneSettingsComponent>(*settingsView.begin());
+            skyTint = sc.skyClearColor;
             vpClear[0] = sc.skyClearColor.r;
             vpClear[1] = sc.skyClearColor.g;
             vpClear[2] = sc.skyClearColor.b;
@@ -685,6 +797,19 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             lightColor = lt.color;
             lightIntensity = lt.intensity;
             break;
+        }
+
+        if (m_SkyPSO && m_ShadingMode != 2) {
+            {
+                Diligent::MapHelper<SkyConstants> cb(m_ImmediateContext, m_SkyCB, Diligent::MAP_WRITE, Diligent::MAP_FLAG_DISCARD);
+                cb->invViewProj = glm::transpose(glm::inverse(vp));
+                cb->sunDir = glm::vec4(lightDir, 1.0f);
+                cb->skyTint = glm::vec4(skyTint, 1.0f);
+            }
+            m_ImmediateContext->SetPipelineState(m_SkyPSO);
+            m_ImmediateContext->CommitShaderResources(m_SkySRB, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+            Diligent::DrawAttribs skyDraw{3, Diligent::DRAW_FLAG_VERIFY_ALL};
+            m_ImmediateContext->Draw(skyDraw);
         }
 
         const bool useWire = (m_ShadingMode == 2 && m_MeshWireframePSO && m_MeshWireframeSRB);
