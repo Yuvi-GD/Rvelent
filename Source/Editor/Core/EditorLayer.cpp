@@ -28,7 +28,9 @@
 #include "Runtime/Engine/Core/RvelentEngine.h"
 #include "Runtime/Engine/Project/Project.h"
 #include "Runtime/Engine/Scene/Components.h"
+#include "Runtime/Interfaces/Assets/IAssetImporter.h"
 #include "Runtime/Interfaces/Platform/IInputSystem.h"
+#include "Runtime/Interfaces/Platform/IWindow.h"
 #include "Runtime/Interfaces/Render/IRenderer.h"
 #include "Runtime/Interfaces/UI/IUISystem.h"
 
@@ -53,6 +55,74 @@ namespace Rvelent {
                 m_SettingsPanel->SetOpen(true);
                 m_FocusSettingsTabOnce = true;
             }
+        };
+        m_Context.importAssetDialogFn = [this](const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported) {
+            if (!m_Context.engine) {
+                return;
+            }
+            const std::filesystem::path destDir = (!targetDir.empty() && std::filesystem::exists(targetDir))
+                ? targetDir
+                : VFS::GetContentRoot();
+
+            std::vector<FileDialogFilter> filters{
+                {"3D Models (glTF / GLB)", "gltf;glb"},
+                {"Images & Shaders", "png;jpg;jpeg;tga;hlsl;glsl"},
+                {"All Files", "*"}
+            };
+
+            m_Context.engine->GetWindow().OpenFileDialog(filters, VFS::GetEngineRoot(), true,
+                [destDir, onImported = std::move(onImported)](const std::vector<std::filesystem::path>& selectedFiles) {
+                    if (selectedFiles.empty()) {
+                        return;
+                    }
+                    auto importer = IAssetImporter::CreateDefault();
+                    std::error_code ec;
+                    std::filesystem::create_directories(destDir, ec);
+
+                    for (const auto& src : selectedFiles) {
+                        if (!std::filesystem::exists(src, ec)) {
+                            continue;
+                        }
+                        const auto dst = destDir / src.filename();
+                        if (!std::filesystem::copy_file(src, dst, std::filesystem::copy_options::overwrite_existing, ec) || ec) {
+                            RV_ERROR("Failed to copy imported asset '{}' -> '{}': {}", src.string(), dst.string(), ec.message());
+                            continue;
+                        }
+
+                        if (importer && importer->CanImport(dst)) {
+                            auto importRes = importer->ImportMeshes(dst);
+                            if (!importRes) {
+                                RV_WARN("Imported '{}' but mesh validation failed: {}", dst.filename().string(), importRes.error().message);
+                            } else {
+                                RV_INFO("Imported mesh '{}' ({} primitive(s)) -> {}",
+                                        dst.filename().string(), importRes->size(), VFS::ToVirtual(dst));
+                            }
+                        } else {
+                            RV_INFO("Imported asset '{}' -> {}", dst.filename().string(), VFS::ToVirtual(dst));
+                        }
+
+                        if (onImported) {
+                            onImported(dst);
+                        }
+                    }
+                    AssetManager::Refresh();
+                });
+        };
+        m_Context.browseProjectDialogFn = [this]() {
+            if (!m_Context.engine) {
+                return;
+            }
+            std::vector<FileDialogFilter> filters{{"Rvelent Project", "rproj"}};
+            const auto startDir = std::filesystem::exists(VFS::GetEngineRoot() / "Projects")
+                ? (VFS::GetEngineRoot() / "Projects")
+                : VFS::GetEngineRoot();
+
+            m_Context.engine->GetWindow().OpenFileDialog(filters, startDir, false,
+                [this](const std::vector<std::filesystem::path>& selectedFiles) {
+                    if (!selectedFiles.empty()) {
+                        OpenProjectAndLoadStartup(selectedFiles.front());
+                    }
+                });
         };
 
         IMGUI_CHECKVERSION();
@@ -89,17 +159,17 @@ namespace Rvelent {
             m_Context.contentCurrentDir = m_Context.contentActiveRoot;
             m_Context.preferences.showEngineContent = false;
             m_Context.currentLevelPath = VFS::Resolve(ProjectManager::GetActiveProject().startupLevel);
+            if (std::filesystem::exists(m_Context.currentLevelPath)) {
+                OpenLevel(m_Context.currentLevelPath);
+            } else {
+                SceneSerializer::BuildFromTemplate(engine.GetActiveScene(), LevelTemplateKind::Showcase, "Scene Root");
+                m_Context.selectedEntity = engine.GetActiveScene().FindSceneRoot();
+            }
         } else {
             m_Context.contentActiveRoot = VFS::GetEngineContentRoot();
             m_Context.contentCurrentDir = m_Context.contentActiveRoot;
-            m_Context.preferences.showEngineContent = true;
-            m_Context.currentLevelPath = VFS::Resolve("engine://Starter/Levels/Showcase.rlevel");
-        }
-
-        if (std::filesystem::exists(m_Context.currentLevelPath)) {
-            OpenLevel(m_Context.currentLevelPath);
-        } else {
-            SceneSerializer::BuildFromTemplate(engine.GetActiveScene(), LevelTemplateKind::Showcase, "Scene Root");
+            m_Context.currentLevelPath.clear();
+            SceneSerializer::BuildFromTemplate(engine.GetActiveScene(), LevelTemplateKind::Blank, "Scene Root");
             m_Context.selectedEntity = engine.GetActiveScene().FindSceneRoot();
         }
 
@@ -386,6 +456,13 @@ namespace Rvelent {
         ImGui_ImplSDL3_NewFrame();
         m_ImGuiDiligent->NewFrame(scDesc.Width, scDesc.Height, scDesc.PreTransform);
 
+        if (!ProjectManager::HasActiveProject()) {
+            m_Modals.DrawStartupProjectBrowser(m_Context);
+            ImGui::Render();
+            m_ImGuiDiligent->Render(context);
+            return;
+        }
+
         DrawMainMenuBar();
         DrawBottomStatusBar();
 
@@ -425,7 +502,7 @@ namespace Rvelent {
                 if (ImGui::MenuItem("New Project...")) {
                     m_Context.openNewProjectModal = true;
                 }
-                if (ImGui::MenuItem("Open Project...")) {
+                if (ImGui::MenuItem("Switch Project...")) {
                     m_Context.openProjectModal = true;
                 }
                 ImGui::Separator();

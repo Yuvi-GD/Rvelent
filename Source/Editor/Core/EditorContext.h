@@ -15,7 +15,7 @@ namespace Rvelent {
         float cameraMoveSpeed = 4.0f;
         float cameraFastMultiplier = 2.5f;
         float mouseSensitivity = 0.18f;
-        bool showEngineContent = true;
+        bool showEngineContent = false;
         bool showPluginContent = true;
         bool lockLayout = false;
     };
@@ -61,6 +61,8 @@ namespace Rvelent {
         std::function<void()> saveLevelFn;
         std::function<void(bool)> syncPIEFn;
         std::function<void()> openSettingsFn;
+        std::function<void(const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported)> importAssetDialogFn;
+        std::function<void()> browseProjectDialogFn;
     };
 
 }
