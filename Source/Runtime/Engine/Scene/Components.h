@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <entt/entt.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -12,12 +14,27 @@ namespace Rvelent {
         std::string tag = "Entity";
     };
 
+    /**
+     * @brief Zero-allocation intrusive linked-list hierarchy for EnTT entities.
+     * Tracks both firstChild and lastChild for O(1) ordered append/remove.
+     */
+    struct HierarchyComponent {
+        entt::entity parent = entt::null;
+        entt::entity firstChild = entt::null;
+        entt::entity lastChild = entt::null;
+        entt::entity nextSibling = entt::null;
+        entt::entity prevSibling = entt::null;
+        uint32_t childrenCount = 0;
+    };
+
     struct TransformComponent {
         glm::vec3 position{0.0f, 0.0f, 0.0f};
         glm::vec3 rotationEuler{0.0f, 0.0f, 0.0f}; // Degrees in Z-Up: X=Pitch, Y=Roll, Z=Yaw
         glm::vec3 scale{1.0f, 1.0f, 1.0f};
 
-        glm::mat4 GetMatrix() const {
+        glm::mat4 worldMatrix{1.0f};
+
+        glm::mat4 GetLocalMatrix() const {
             glm::mat4 m = glm::translate(glm::mat4(1.0f), position);
             m = glm::rotate(m, glm::radians(rotationEuler.z), glm::vec3(0.0f, 0.0f, 1.0f));
             m = glm::rotate(m, glm::radians(rotationEuler.x), glm::vec3(1.0f, 0.0f, 0.0f));
@@ -25,12 +42,14 @@ namespace Rvelent {
             m = glm::scale(m, scale);
             return m;
         }
+
+        const glm::mat4& GetWorldMatrix() const { return worldMatrix; }
     };
 
     struct SceneSettingsComponent {
         std::string controllerName = "DefaultSceneController";
         glm::vec3 skyClearColor{0.085f, 0.095f, 0.125f};
-        glm::vec3 gravity{0.0f, -9.81f, 0.0f};
+        glm::vec3 gravity{0.0f, 0.0f, -9.81f};
         std::string description;
     };
 

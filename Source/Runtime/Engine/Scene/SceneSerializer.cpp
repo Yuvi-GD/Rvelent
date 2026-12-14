@@ -5,6 +5,8 @@
 
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
+#include <vector>
 #include <nlohmann/json.hpp>
 
 namespace Rvelent {
@@ -84,10 +86,27 @@ namespace Rvelent {
         const auto& reg = scene.GetRegistry();
         auto view = reg.view<TagComponent>();
 
+        std::vector<entt::entity> ordered;
+        std::unordered_map<entt::entity, int> indexMap;
         for (auto it = view.rbegin(); it != view.rend(); ++it) {
-            const entt::entity e = *it;
+            indexMap[*it] = static_cast<int>(ordered.size());
+            ordered.push_back(*it);
+        }
+
+        for (size_t i = 0; i < ordered.size(); ++i) {
+            const entt::entity e = ordered[i];
             nlohmann::json entJson;
             entJson["tag"] = view.get<TagComponent>(e).tag;
+
+            int parentIdx = -1;
+            if (const auto* hier = reg.try_get<HierarchyComponent>(e); hier && hier->parent != entt::null) {
+                if (const auto found = indexMap.find(hier->parent); found != indexMap.end()) {
+                    parentIdx = found->second;
+                }
+            }
+            if (parentIdx >= 0) {
+                entJson["parentIndex"] = parentIdx;
+            }
 
             if (const auto* sc = reg.try_get<SceneSettingsComponent>(e)) {
                 entJson["sceneSettings"] = {
@@ -162,9 +181,13 @@ namespace Rvelent {
         auto& reg = scene.GetRegistry();
         reg.clear();
 
+        std::vector<entt::entity> created;
+        created.reserve(root["entities"].size());
+
         for (const auto& entJson : root["entities"]) {
             const std::string tag = entJson.value("tag", "Entity");
             const entt::entity e = scene.CreateEntity(tag);
+            created.push_back(e);
 
             if (entJson.contains("sceneSettings")) {
                 const auto& s = entJson["sceneSettings"];
@@ -215,6 +238,13 @@ namespace Rvelent {
                 auto& rot = reg.emplace<RotatorComponent>(e);
                 rot.angularVelocityDeg = JsonToVec3(r.value("angularVelocity", nlohmann::json{}), {0.0f, 45.0f, 0.0f});
                 rot.enabled = r.value("enabled", true);
+            }
+        }
+
+        for (size_t i = 0; i < root["entities"].size() && i < created.size(); ++i) {
+            const int parentIdx = root["entities"][i].value("parentIndex", -1);
+            if (parentIdx >= 0 && static_cast<size_t>(parentIdx) < created.size()) {
+                scene.SetParent(created[i], created[static_cast<size_t>(parentIdx)]);
             }
         }
 

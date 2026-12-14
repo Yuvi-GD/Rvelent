@@ -130,6 +130,7 @@ namespace Rvelent {
             return;
         }
         m_IsRenderingFrame = true;
+        SceneSystem::UpdateWorldTransforms(*m_ActiveScene);
         m_Renderer->BeginFrame();
         m_Renderer->RenderScene(*m_ActiveScene);
         for (const auto& layer : m_Layers) {

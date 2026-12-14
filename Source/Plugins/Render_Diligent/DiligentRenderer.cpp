@@ -598,7 +598,7 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             }
 
             const auto& gpu = m_PresetMeshes[presetIdx];
-            const glm::mat4 model = meshView.get<TransformComponent>(e).GetMatrix();
+            const glm::mat4& model = meshView.get<TransformComponent>(e).GetWorldMatrix();
 
             {
                 Diligent::MapHelper<MeshConstants> cb(m_ImmediateContext, m_MeshCB, Diligent::MAP_WRITE, Diligent::MAP_FLAG_DISCARD);
