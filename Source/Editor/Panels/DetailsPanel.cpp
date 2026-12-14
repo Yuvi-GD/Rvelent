@@ -1,6 +1,7 @@
 #include "Editor/Panels/DetailsPanel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <imgui.h>
 
@@ -16,6 +17,17 @@
 #include "Runtime/Engine/Scene/SceneSerializer.h"
 
 namespace Rvelent {
+
+    namespace {
+        bool NearlyEqualVec3(const glm::vec3& a, const glm::vec3& b) {
+            return std::abs(a.x - b.x) < 0.001f && std::abs(a.y - b.y) < 0.001f && std::abs(a.z - b.z) < 0.001f;
+        }
+
+        bool NearlyEqualVec4(const glm::vec4& a, const glm::vec4& b) {
+            return std::abs(a.x - b.x) < 0.001f && std::abs(a.y - b.y) < 0.001f &&
+                   std::abs(a.z - b.z) < 0.001f && std::abs(a.w - b.w) < 0.001f;
+        }
+    }
 
     void DetailsPanel::OnDraw(EditorContext& ctx) {
         if (!m_Open || !ctx.engine) {
@@ -52,30 +64,17 @@ namespace Rvelent {
                 ImGui::PushID(static_cast<int>(entt::to_integral(ctx.selectedEntity)));
                 const bool isSceneRoot = registry.all_of<SceneSettingsComponent>(ctx.selectedEntity);
 
-                // Top Row: Name + Undo + Green + Add (non-SceneRoot)
-                const float rightReserve = isSceneRoot ? 66.0f : 142.0f;
                 auto* tag = registry.try_get<TagComponent>(ctx.selectedEntity);
                 if (tag) {
                     char buf[128]{};
                     std::snprintf(buf, sizeof(buf), "%s", tag->tag.c_str());
-                    ImGui::SetNextItemWidth(-rightReserve);
+                    ImGui::SetNextItemWidth(isSceneRoot ? -1.0f : -76.0f);
                     if (ImGui::InputText("##EntityName", buf, sizeof(buf))) {
                         tag->tag = buf;
                     }
                     captureBaselineOnActivate();
                     commitOnDeactivate("Rename Entity");
                 }
-
-                ImGui::SameLine();
-                const bool canUndo = ctx.commandHistory.CanUndo();
-                if (!canUndo) ImGui::BeginDisabled();
-                if (ImGui::Button("Undo", ImVec2(58.0f, 0.0f)) && ctx.undoFn) {
-                    ctx.undoFn();
-                }
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && canUndo) {
-                    ImGui::SetTooltip("Undo: %s (Ctrl+Z)", ctx.commandHistory.GetUndoLabel().c_str());
-                }
-                if (!canUndo) ImGui::EndDisabled();
 
                 if (!isSceneRoot) {
                     ImGui::SameLine();
@@ -129,7 +128,6 @@ namespace Rvelent {
                         }
                     }
 
-                    // Top Component Stack
                     ImGui::Spacing();
                     int rowCount = 1;
                     if (registry.all_of<TransformComponent>(ctx.selectedEntity)) ++rowCount;
@@ -207,20 +205,17 @@ namespace Rvelent {
                 ImGui::Spacing();
 
                 if (auto* sceneSettings = registry.try_get<SceneSettingsComponent>(ctx.selectedEntity)) {
+                    const SceneSettingsComponent defaults{};
                     if (EditorWidgets::BeginSection("Scene Settings", true)) {
                         if (EditorWidgets::BeginPropertyTable("SceneSettingsTable", 112.0f)) {
                             EditorWidgets::PropertyLabel("Controller");
                             std::vector<EditorWidgets::PickerOption> ctrlOpts{
                                 {"DefaultSceneController", "DefaultSceneController", "Built-in Scene Controller"},
-                                {"ShowcaseSceneController", "ShowcaseSceneController", "Sample Showcase Controller"},
+                                {"ShowcaseSceneController", "ShowcaseSceneController", "Sample Scene Controller"},
                             };
-                            if (!sceneSettings->controllerName.empty()) {
-                                const bool exists = std::any_of(ctrlOpts.begin(), ctrlOpts.end(), [&](const auto& o) {
-                                    return o.value == sceneSettings->controllerName;
-                                });
-                                if (!exists) {
-                                    ctrlOpts.push_back({sceneSettings->controllerName, sceneSettings->controllerName, "Custom Controller"});
-                                }
+                            if (!sceneSettings->controllerName.empty() &&
+                                std::none_of(ctrlOpts.begin(), ctrlOpts.end(), [&](const auto& o) { return o.value == sceneSettings->controllerName; })) {
+                                ctrlOpts.push_back({sceneSettings->controllerName, sceneSettings->controllerName, "Custom Controller"});
                             }
                             const std::string beforeCtrl = SceneSerializer::SerializeToString(scene);
                             if (EditorWidgets::SearchablePickerCombo("##SceneCtrlPicker", sceneSettings->controllerName, ctrlOpts, "None")) {
@@ -230,14 +225,18 @@ namespace Rvelent {
                             }
 
                             EditorWidgets::PropertyLabel("Sky Color");
+                            const bool skyMod = !NearlyEqualVec3(sceneSettings->skyClearColor, defaults.skyClearColor);
+                            if (skyMod) ImGui::SetNextItemWidth(-46.0f);
                             ImGui::ColorEdit3("##SkyClearColor", &sceneSettings->skyClearColor.x);
                             captureBaselineOnActivate();
                             commitOnDeactivate("Edit Sky Color");
+                            if (EditorWidgets::ResetPropertyButton("ResetSky", skyMod)) {
+                                const std::string before = SceneSerializer::SerializeToString(scene);
+                                sceneSettings->skyClearColor = defaults.skyClearColor;
+                                if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Sky Color", before);
+                            }
 
                             bool gravDone = false;
-                            if (ctx.activeSceneEditBaseline.empty()) {
-                                // Handled via drag activation below: capture lazily when modified
-                            }
                             const std::string gravBefore = SceneSerializer::SerializeToString(scene);
                             if (EditorWidgets::PropertyVec3("Gravity", &sceneSettings->gravity.x, 0.0f, 0.1f, &gravDone)) {
                                 if (ctx.activeSceneEditBaseline.empty()) {
@@ -299,6 +298,7 @@ namespace Rvelent {
 
                     if ((showAll || m_SelectedComponent == ComponentFilter::Mesh)) {
                         if (auto* mesh = registry.try_get<MeshComponent>(ctx.selectedEntity)) {
+                            const MeshComponent defaults{};
                             if (EditorWidgets::BeginSection("Mesh", true)) {
                                 if (EditorWidgets::BeginPropertyTable("MeshTable", 104.0f)) {
                                     std::vector<EditorWidgets::PickerOption> meshOpts;
@@ -357,17 +357,29 @@ namespace Rvelent {
                                     }
 
                                     EditorWidgets::PropertyLabel("Base Color");
+                                    const bool colMod = !NearlyEqualVec4(mesh->color, defaults.color);
+                                    if (colMod) ImGui::SetNextItemWidth(-46.0f);
                                     ImGui::ColorEdit4("##BaseColor", &mesh->color.x);
                                     captureBaselineOnActivate();
                                     commitOnDeactivate("Edit Mesh Color");
+                                    if (EditorWidgets::ResetPropertyButton("ResetMeshCol", colMod)) {
+                                        const std::string before = SceneSerializer::SerializeToString(scene);
+                                        mesh->color = defaults.color;
+                                        if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Base Color", before);
+                                    }
 
                                     EditorWidgets::PropertyLabel("Visible");
-                                    bool visBefore = mesh->visible;
+                                    const bool visMod = (mesh->visible != defaults.visible);
                                     const std::string visSnap = SceneSerializer::SerializeToString(scene);
-                                    if (ImGui::Checkbox("##MeshVisible", &mesh->visible) && mesh->visible != visBefore) {
+                                    if (ImGui::Checkbox("##MeshVisible", &mesh->visible)) {
                                         if (ctx.commitSceneUndoFn) {
                                             ctx.commitSceneUndoFn("Toggle Mesh Visibility", visSnap);
                                         }
+                                    }
+                                    if (EditorWidgets::ResetPropertyButton("ResetMeshVis", visMod)) {
+                                        const std::string before = SceneSerializer::SerializeToString(scene);
+                                        mesh->visible = defaults.visible;
+                                        if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Mesh Visibility", before);
                                     }
 
                                     EditorWidgets::EndPropertyTable();
@@ -378,17 +390,32 @@ namespace Rvelent {
 
                     if ((showAll || m_SelectedComponent == ComponentFilter::Light)) {
                         if (auto* light = registry.try_get<LightComponent>(ctx.selectedEntity)) {
+                            const LightComponent defaults{};
                             if (EditorWidgets::BeginSection("Light", true)) {
                                 if (EditorWidgets::BeginPropertyTable("LightTable", 104.0f)) {
                                     EditorWidgets::PropertyLabel("Color");
+                                    const bool ltColMod = !NearlyEqualVec3(light->color, defaults.color);
+                                    if (ltColMod) ImGui::SetNextItemWidth(-46.0f);
                                     ImGui::ColorEdit3("##LightColor", &light->color.x);
                                     captureBaselineOnActivate();
                                     commitOnDeactivate("Edit Light Color");
+                                    if (EditorWidgets::ResetPropertyButton("ResetLtCol", ltColMod)) {
+                                        const std::string before = SceneSerializer::SerializeToString(scene);
+                                        light->color = defaults.color;
+                                        if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Light Color", before);
+                                    }
 
                                     EditorWidgets::PropertyLabel("Intensity");
+                                    const bool intMod = std::abs(light->intensity - defaults.intensity) > 0.001f;
+                                    if (intMod) ImGui::SetNextItemWidth(-46.0f);
                                     ImGui::DragFloat("##LightIntensity", &light->intensity, 0.05f, 0.0f, 10.0f, "%.2f");
                                     captureBaselineOnActivate();
                                     commitOnDeactivate("Edit Light Intensity");
+                                    if (EditorWidgets::ResetPropertyButton("ResetLtInt", intMod)) {
+                                        const std::string before = SceneSerializer::SerializeToString(scene);
+                                        light->intensity = defaults.intensity;
+                                        if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Light Intensity", before);
+                                    }
 
                                     EditorWidgets::EndPropertyTable();
                                 }
@@ -398,19 +425,33 @@ namespace Rvelent {
 
                     if ((showAll || m_SelectedComponent == ComponentFilter::Camera)) {
                         if (auto* cam = registry.try_get<CameraComponent>(ctx.selectedEntity)) {
+                            const CameraComponent defaults{};
                             if (EditorWidgets::BeginSection("Camera", true)) {
                                 if (EditorWidgets::BeginPropertyTable("CameraTable", 104.0f)) {
                                     EditorWidgets::PropertyLabel("FOV");
+                                    const bool fovMod = std::abs(cam->fovDegrees - defaults.fovDegrees) > 0.01f;
+                                    if (fovMod) ImGui::SetNextItemWidth(-46.0f);
                                     ImGui::SliderFloat("##CameraFOV", &cam->fovDegrees, 25.0f, 120.0f, "%.1f");
                                     captureBaselineOnActivate();
                                     commitOnDeactivate("Edit Camera FOV");
+                                    if (EditorWidgets::ResetPropertyButton("ResetCamFOV", fovMod)) {
+                                        const std::string before = SceneSerializer::SerializeToString(scene);
+                                        cam->fovDegrees = defaults.fovDegrees;
+                                        if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Camera FOV", before);
+                                    }
 
                                     EditorWidgets::PropertyLabel("Primary");
+                                    const bool priMod = (cam->primary != defaults.primary);
                                     const std::string camSnap = SceneSerializer::SerializeToString(scene);
                                     if (ImGui::Checkbox("##CameraPrimary", &cam->primary)) {
                                         if (ctx.commitSceneUndoFn) {
                                             ctx.commitSceneUndoFn("Toggle Primary Camera", camSnap);
                                         }
+                                    }
+                                    if (EditorWidgets::ResetPropertyButton("ResetCamPri", priMod)) {
+                                        const std::string before = SceneSerializer::SerializeToString(scene);
+                                        cam->primary = defaults.primary;
+                                        if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Primary Camera", before);
                                     }
 
                                     EditorWidgets::EndPropertyTable();
@@ -421,6 +462,7 @@ namespace Rvelent {
 
                     if ((showAll || m_SelectedComponent == ComponentFilter::Rotator)) {
                         if (auto* rot = registry.try_get<RotatorComponent>(ctx.selectedEntity)) {
+                            const RotatorComponent defaults{};
                             if (EditorWidgets::BeginSection("Rotator", true)) {
                                 if (EditorWidgets::BeginPropertyTable("RotatorTable", 104.0f)) {
                                     bool rotDone = false;
@@ -438,11 +480,17 @@ namespace Rvelent {
                                     }
 
                                     EditorWidgets::PropertyLabel("Enabled");
+                                    const bool enMod = (rot->enabled != defaults.enabled);
                                     const std::string rotEnSnap = SceneSerializer::SerializeToString(scene);
                                     if (ImGui::Checkbox("##RotatorEnabled", &rot->enabled)) {
                                         if (ctx.commitSceneUndoFn) {
                                             ctx.commitSceneUndoFn("Toggle Rotator", rotEnSnap);
                                         }
+                                    }
+                                    if (EditorWidgets::ResetPropertyButton("ResetRotEn", enMod)) {
+                                        const std::string before = SceneSerializer::SerializeToString(scene);
+                                        rot->enabled = defaults.enabled;
+                                        if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Rotator Enabled", before);
                                     }
 
                                     EditorWidgets::EndPropertyTable();

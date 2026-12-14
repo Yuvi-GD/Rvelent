@@ -6,6 +6,7 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
+#include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/Events/Events.h"
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Assets/AssetManager.h"
@@ -103,7 +104,7 @@ namespace Rvelent {
                 ctx.saveLevelFn();
             }
 
-            // Back / Forward / Up Navigation
+            // Back / Forward navigation (no redundant Up button; breadcrumbs cover parent jumps)
             ImGui::SameLine(0.0f, 10.0f);
             const bool canBack = !m_BackHistory.empty();
             if (!canBack) ImGui::BeginDisabled();
@@ -137,14 +138,6 @@ namespace Rvelent {
                     break;
                 }
             }
-
-            ImGui::SameLine(0.0f, 3.0f);
-            const bool atMountRoot = (ctx.contentCurrentDir == owningRoot);
-            if (atMountRoot) ImGui::BeginDisabled();
-            if (ImGui::Button("Up")) {
-                NavigateTo(ctx, ctx.contentCurrentDir.parent_path());
-            }
-            if (atMountRoot) ImGui::EndDisabled();
 
             ImGui::SameLine(0.0f, 8.0f);
             {
@@ -239,6 +232,13 @@ namespace Rvelent {
                     ctx.selectedAssetPath.clear();
                 }
 
+                if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)
+                    && !ctx.selectedAssetPath.empty()
+                    && ImGui::IsKeyPressed(ImGuiKey_Delete)) {
+                    m_PendingDeletePath = ctx.selectedAssetPath;
+                    m_OpenDeleteConfirm = true;
+                }
+
                 if (ImGui::BeginPopupContextWindow("ContentEmptyContext", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
                     if (ImGui::MenuItem("Import Asset...") && ctx.importAssetDialogFn) {
                         ctx.importAssetDialogFn(ctx.contentCurrentDir, {});
@@ -320,6 +320,33 @@ namespace Rvelent {
                         }
                     }
 
+                    if (ImGui::BeginPopupContextItem("TileContextMenu")) {
+                        ctx.selectedAssetPath = path;
+                        if (isDir) {
+                            if (ImGui::MenuItem("Open Folder")) {
+                                NavigateTo(ctx, path);
+                            }
+                        } else {
+                            const AssetType clickedType = AssetManager::ClassifyExtension(path);
+                            if (clickedType == AssetType::Level && ctx.openLevelFn && ImGui::MenuItem("Open Level")) {
+                                ctx.openLevelFn(path);
+                            } else if (clickedType == AssetType::Mesh && ctx.engine && ImGui::MenuItem("Spawn in Scene")) {
+                                auto& scene = ctx.engine->GetActiveScene();
+                                const auto spawned = scene.CreateEntity(path.stem().string());
+                                auto& mc = scene.GetRegistry().emplace<MeshComponent>(spawned);
+                                mc.assetPath = VFS::ToVirtual(path);
+                                mc.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{spawned});
+                            }
+                        }
+                        ImGui::Separator();
+                        if (ImGui::MenuItem("Delete...", "Del")) {
+                            m_PendingDeletePath = path;
+                            m_OpenDeleteConfirm = true;
+                        }
+                        ImGui::EndPopup();
+                    }
+
                     ImDrawList* dl = ImGui::GetWindowDrawList();
                     const ImVec2 pMax(pos.x + kTileW, pos.y + kTileH);
                     const ImVec4 bgCol = isSelected ? pal.cardSelectedBg : (hovered ? pal.cardHover : pal.cardBg);
@@ -370,6 +397,44 @@ namespace Rvelent {
                         col = IM_COL32(178, 118, 232, 255);
                     }
                     drawTile(f.path(), false, tag, col);
+                }
+
+                if (m_OpenDeleteConfirm) {
+                    ImGui::OpenPopup("Delete Asset");
+                    m_OpenDeleteConfirm = false;
+                }
+
+                if (ImGui::BeginPopupModal("Delete Asset", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+                    const bool isActiveLvl = (!m_PendingDeletePath.empty() && m_PendingDeletePath == ctx.currentLevelPath);
+                    ImGui::Text("Delete '%s' from disk?", m_PendingDeletePath.filename().string().c_str());
+                    if (isActiveLvl) {
+                        ImGui::TextColored(pal.warningText, "Warning: This is the currently open level.");
+                    }
+                    ImGui::Spacing();
+                    ImGui::PushStyleColor(ImGuiCol_Button, pal.dangerBg);
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, pal.dangerHover);
+                    if (ImGui::Button("Delete", ImVec2(110.0f, 0.0f))) {
+                        std::error_code delEc;
+                        std::filesystem::remove_all(m_PendingDeletePath, delEc);
+                        if (delEc) {
+                            RV_ERROR("Failed to delete '{}': {}", m_PendingDeletePath.string(), delEc.message());
+                        } else {
+                            RV_INFO("Deleted asset '{}'", VFS::ToVirtual(m_PendingDeletePath));
+                            if (ctx.selectedAssetPath == m_PendingDeletePath) {
+                                ctx.selectedAssetPath.clear();
+                            }
+                            AssetManager::Refresh();
+                        }
+                        m_PendingDeletePath.clear();
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::PopStyleColor(2);
+                    ImGui::SameLine();
+                    if (ImGui::Button("Cancel", ImVec2(110.0f, 0.0f))) {
+                        m_PendingDeletePath.clear();
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::EndPopup();
                 }
 
                 ImGui::EndChild();
