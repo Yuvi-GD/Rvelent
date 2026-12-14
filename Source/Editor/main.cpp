@@ -1,7 +1,10 @@
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string_view>
 
-#include "Editor/EditorLayer.h"
+#include <nlohmann/json.hpp>
+#include "Editor/Core/EditorLayer.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Engine/Core/RvelentEngine.h"
 
@@ -12,10 +15,32 @@ extern "C" {
 }
 #endif
 
-int main(int argc, char** argv) {
-    Rvelent::RvelentEngine engine;
+static void LoadStartupWindowConfig(Rvelent::WindowProps& props) {
+    auto dir = std::filesystem::current_path();
+    for (int i = 0; i < 6; ++i) {
+        const auto cfgPath = dir / "Config" / "EngineConfig.json";
+        if (std::ifstream in(cfgPath, std::ios::binary); in) {
+            try {
+                std::ostringstream ss;
+                ss << in.rdbuf();
+                const auto j = nlohmann::json::parse(ss.str());
+                props.width = j.value("defaultWindowWidth", props.width);
+                props.height = j.value("defaultWindowHeight", props.height);
+                props.vsync = j.value("defaultVSync", props.vsync);
+            } catch (...) {}
+            return;
+        }
+        if (!dir.has_parent_path() || dir.parent_path() == dir) break;
+        dir = dir.parent_path();
+    }
+}
 
-    if (auto res = engine.Initialize({.title = "Rvelent Editor", .width = 1600, .height = 900}); !res) {
+int main(int argc, char** argv) {
+    Rvelent::WindowProps windowProps{.title = "Rvelent Editor", .width = 1600, .height = 900};
+    LoadStartupWindowConfig(windowProps);
+
+    Rvelent::RvelentEngine engine;
+    if (auto res = engine.Initialize(windowProps); !res) {
         RV_CORE_ERROR("Engine initialization failed: {}", res.error().message);
         return -1;
     }

@@ -1,0 +1,21 @@
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include "Editor/Panels/IEditorPanel.h"
+
+namespace Rvelent {
+
+    class ContentBrowserPanel final : public IEditorPanel {
+    public:
+        std::string_view GetTitle() const override { return "Content Browser"; }
+        void OnDraw(EditorContext& ctx) override;
+
+    private:
+        void DrawMountTree(EditorContext& ctx, const std::filesystem::path& dir, const std::string& displayLabel);
+
+        char m_Filter[128]{};
+        int m_TypeFilter = 0; // 0 = All, 1 = Level, 2 = Mesh, 3 = Texture, 4 = Shader
+    };
+
+}

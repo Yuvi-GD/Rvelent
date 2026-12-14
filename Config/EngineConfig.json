@@ -1,0 +1,7 @@
+{
+  "rendererBackend": "Diligent",
+  "defaultWindowWidth": 1600,
+  "defaultWindowHeight": 900,
+  "defaultVSync": true,
+  "workerThreadCount": 0
+}

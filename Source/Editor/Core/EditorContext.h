@@ -1,0 +1,66 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <entt/entt.hpp>
+#include "Runtime/Engine/Scene/SceneSerializer.h"
+
+namespace Rvelent {
+
+    class RvelentEngine;
+
+    struct EditorPreferences {
+        float cameraMoveSpeed = 4.0f;
+        float cameraFastMultiplier = 2.5f;
+        float mouseSensitivity = 0.18f;
+        bool showEngineContent = true;
+        bool showPluginContent = true;
+        bool lockLayout = false;
+    };
+
+    struct EngineLaunchConfig {
+        std::string rendererBackend = "Diligent";
+        uint32_t defaultWindowWidth = 1600;
+        uint32_t defaultWindowHeight = 900;
+        bool defaultVSync = true;
+        int32_t workerThreadCount = 0; // 0 = Auto
+    };
+
+    /**
+     * @brief Shared Editor state passed to all modular IEditorPanel implementations.
+     */
+    struct EditorContext {
+        RvelentEngine* engine = nullptr;
+        entt::entity selectedEntity = entt::null;
+
+        std::filesystem::path currentLevelPath;
+        std::filesystem::path contentCurrentDir;
+        std::filesystem::path contentActiveRoot;
+        std::filesystem::path selectedAssetPath;
+
+        EditorPreferences preferences;
+        EngineLaunchConfig engineConfig;
+        bool restartRequired = false;
+
+        bool isPIEPlaying = false;
+        bool viewportHovered = false;
+        bool resetLayoutRequested = false;
+
+        bool openNewLevelModal = false;
+        bool openNewFolderModal = false;
+        bool openNewProjectModal = false;
+        bool openProjectModal = false;
+
+        // Action callbacks wired by EditorLayer coordinator
+        std::function<void(const std::filesystem::path&)> openProjectFn;
+        std::function<void(const std::filesystem::path&)> openLevelFn;
+        std::function<void(const std::string&, LevelTemplateKind, const std::filesystem::path&)> createLevelFn;
+        std::function<void(const std::string&)> createFolderFn;
+        std::function<void()> saveLevelFn;
+        std::function<void(bool)> syncPIEFn;
+        std::function<void()> openSettingsFn;
+    };
+
+}

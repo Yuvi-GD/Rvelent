@@ -156,6 +156,7 @@ if(RVELENT_BUILD_EDITOR)
     target_include_directories(RvelentEditor
         PRIVATE
             "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools"
+            "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
             "${CMAKE_SOURCE_DIR}/ThirdParty/imgui"
             "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/backends"
             "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentCore"
