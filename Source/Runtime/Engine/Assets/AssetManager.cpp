@@ -1,5 +1,6 @@
 #include "Runtime/Engine/Assets/AssetManager.h"
 #include "Runtime/Core/Diagnostics/Log.h"
+#include "Runtime/Core/Hash/Hash.h"
 #include "Runtime/Core/IO/VFS.h"
 
 #include <algorithm>
@@ -11,12 +12,7 @@ namespace Rvelent {
     std::unordered_map<uint64_t, size_t> AssetManager::s_IndexById;
 
     uint64_t AssetManager::HashPath(const std::string& virtualPath) {
-        uint64_t hash = 14695981039346656037ULL;
-        for (unsigned char ch : virtualPath) {
-            hash ^= ch;
-            hash *= 1099511628211ULL;
-        }
-        return hash;
+        return Hash::String(virtualPath);
     }
 
     AssetType AssetManager::ClassifyExtension(const std::filesystem::path& path) {
