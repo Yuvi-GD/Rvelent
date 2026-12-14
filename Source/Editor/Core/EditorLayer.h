@@ -37,6 +37,7 @@ namespace Rvelent {
 
         // IEditorHost (Guarded plugin / extension interface)
         IEditorUI& GetUI() override { return m_EditorUI; }
+        Scene* GetActiveScene() override;
         void RegisterPanel(Scope<IEditorPanel> panel) override;
         void RegisterSpawnItem(EditorSpawnItem item) override;
         void RegisterMenuAction(std::string_view menuName, std::string_view itemLabel, std::function<void()> callback) override;
@@ -47,6 +48,15 @@ namespace Rvelent {
             std::string itemLabel;
             std::function<void()> callback;
         };
+
+        struct BoundEditorExtension {
+            std::string moduleId;
+            IEditorExtension* instance = nullptr;
+            void (*destroyFn)(IEditorExtension*) = nullptr;
+        };
+
+        void BindLoadedEditorExtensions();
+        void UnbindLoadedEditorExtensions();
 
         void BuildDefaultDockLayout(unsigned int dockspaceId);
         void DrawMainMenuBar();
@@ -67,6 +77,7 @@ namespace Rvelent {
         std::unique_ptr<Diligent::ImGuiImplDiligent> m_ImGuiDiligent;
         std::vector<Scope<IEditorPanel>> m_Panels;
         std::vector<CustomMenuAction> m_ExtensionMenus;
+        std::vector<BoundEditorExtension> m_BoundExtensions;
         PackagesPanel* m_PackagesPanel = nullptr;
         SettingsPanel* m_SettingsPanel = nullptr;
         UndoHistoryPanel* m_UndoHistoryPanel = nullptr;

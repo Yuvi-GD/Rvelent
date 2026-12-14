@@ -1,6 +1,9 @@
 #include "Runtime/Engine/Core/ModuleRegistry.h"
 
 #include <algorithm>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 #include <SDL3/SDL_loadso.h>
@@ -18,9 +21,9 @@ namespace Rvelent {
         }
     }
 
-    void ModuleRegistry::RegisterFactory(std::string /*id*/, ModuleFactory factory) {
+    void ModuleRegistry::RegisterFactory(std::string id, ModuleFactory factory) {
         if (factory) {
-            m_Factories.push_back(std::move(factory));
+            m_Factories.push_back(FactoryEntry{std::move(id), std::move(factory)});
         }
     }
 
@@ -29,7 +32,7 @@ namespace Rvelent {
     }
 
     bool ModuleRegistry::HasRegisteredModules() const {
-        return !m_Pending.empty() || !m_Factories.empty() || !m_ActiveOrder.empty();
+        return !m_Pending.empty() || !m_Factories.empty() || !m_ActiveOrder.empty() || !m_SharedObjects.empty();
     }
 
     bool ModuleRegistry::HasModuleId(std::string_view id) const {
@@ -38,6 +41,9 @@ namespace Rvelent {
         }
         for (const auto& mod : m_ActiveOrder) {
             if (mod->GetDescriptor().id == id) return true;
+        }
+        for (const auto& dyn : m_SharedObjects) {
+            if (dyn.moduleId == id) return true;
         }
         return false;
     }
@@ -55,13 +61,64 @@ namespace Rvelent {
         for (const auto& mod : m_ActiveOrder) {
             if (check(mod->GetDescriptor())) return true;
         }
+        for (const auto& dyn : m_SharedObjects) {
+            if (dyn.instance && check(dyn.instance->GetDescriptor())) return true;
+        }
         return false;
+    }
+
+    void ModuleRegistry::LoadActiveModuleOverrides() {
+        m_ActiveModuleOverrides.clear();
+        const auto cfgPath = VFS::GetEngineRoot() / "Config" / "EngineConfig.json";
+        std::ifstream in(cfgPath, std::ios::binary);
+        if (!in) {
+            return;
+        }
+        try {
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            const auto root = nlohmann::json::parse(ss.str());
+            if (root.contains("activeModules") && root["activeModules"].is_object()) {
+                for (auto it = root["activeModules"].begin(); it != root["activeModules"].end(); ++it) {
+                    if (it.value().is_string()) {
+                        m_ActiveModuleOverrides[it.key()] = it.value().get<std::string>();
+                    }
+                }
+            }
+        } catch (...) {}
+    }
+
+    bool ModuleRegistry::IsModuleSelectedByConfig(const PackageManifest& manifest, std::string& outDeselectedBy) const {
+        if (manifest.kind != PackageKind::Module) {
+            return true;
+        }
+        for (const auto& iface : manifest.provides) {
+            const auto it = m_ActiveModuleOverrides.find(iface);
+            if (it != m_ActiveModuleOverrides.end() && it->second != manifest.id) {
+                outDeselectedBy = it->second;
+                return false;
+            }
+        }
+        return true;
     }
 
     void ModuleRegistry::MaterializeFactories() {
         for (auto& factory : m_Factories) {
-            if (auto mod = factory()) {
-                m_Pending.push_back(std::move(mod));
+            if (!factory.fn) {
+                continue;
+            }
+            if (auto mod = factory.fn()) {
+                const auto& desc = mod->GetDescriptor();
+                bool replacedByLoadedProvider = false;
+                for (auto iface : desc.provides) {
+                    if (HasProvider(iface)) {
+                        replacedByLoadedProvider = true;
+                        break;
+                    }
+                }
+                if (!replacedByLoadedProvider) {
+                    m_Pending.push_back(std::move(mod));
+                }
             }
         }
         m_Factories.clear();
@@ -113,7 +170,13 @@ namespace Rvelent {
             }
 
             if (HasModuleId(manifest.id)) {
-                UpsertPackageRecord(manifest, PackageStatus::Active, "Built-in module active", true, true);
+                UpsertPackageRecord(manifest, PackageStatus::Active, "Active module", manifest.binaryStem.empty(), true);
+                continue;
+            }
+
+            std::string selectedBy;
+            if (!IsModuleSelectedByConfig(manifest, selectedBy)) {
+                UpsertPackageRecord(manifest, PackageStatus::Disabled, "Deselected in EngineConfig.json (active: " + selectedBy + ")", manifest.binaryStem.empty(), m_TrustStore.IsTrusted(manifest.id));
                 continue;
             }
 
@@ -226,6 +289,7 @@ namespace Rvelent {
             m_SharedObjects.push_back(LoadedSharedObject{
                 .handle = so,
                 .moduleId = manifest.id,
+                .kind = manifest.kind,
                 .instance = modPtr,
                 .destroyFn = exp->destroyModuleFn,
                 .started = startedFlag
@@ -239,14 +303,42 @@ namespace Rvelent {
     }
 
     void ModuleRegistry::DiscoverAndPrepareEngineModules(IModuleHost& host) {
-        MaterializeFactories();
+        LoadActiveModuleOverrides();
         if (host.IsShippingBuild()) {
+            MaterializeFactories();
             RV_CORE_INFO("Shipping mode active: external module/plugin discovery disabled");
             return;
         }
         m_TrustStore.Load();
         auto modules = PackageManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Modules", PackageKind::Module);
-        LoadManifestList(host, std::move(modules), nullptr, false);
+
+        // Pass 1: Load any external .rmodule explicitly selected in EngineConfig.json activeModules first
+        // so it cleanly supersedes the built-in factory for that interface.
+        std::vector<PackageManifest> preferredDynamic;
+        std::vector<PackageManifest> remainingModules;
+        for (auto& m : modules) {
+            bool isPreferredOverride = false;
+            if (!m.binaryStem.empty()) {
+                for (const auto& iface : m.provides) {
+                    const auto it = m_ActiveModuleOverrides.find(iface);
+                    if (it != m_ActiveModuleOverrides.end() && it->second == m.id) {
+                        isPreferredOverride = true;
+                        break;
+                    }
+                }
+            }
+            if (isPreferredOverride) {
+                preferredDynamic.push_back(std::move(m));
+            } else {
+                remainingModules.push_back(std::move(m));
+            }
+        }
+        if (!preferredDynamic.empty()) {
+            LoadManifestList(host, std::move(preferredDynamic), nullptr, false);
+        }
+
+        MaterializeFactories();
+        LoadManifestList(host, std::move(remainingModules), nullptr, false);
     }
 
     void ModuleRegistry::DiscoverAndLoadEnginePlugins(IModuleHost& host, bool includeEditorExtensions) {
@@ -441,6 +533,21 @@ namespace Rvelent {
         out.reserve(m_ActiveOrder.size());
         for (const auto& mod : m_ActiveOrder) {
             out.push_back(&mod->GetDescriptor());
+        }
+        return out;
+    }
+
+    std::vector<ModuleRegistry::LoadedSharedObjectInfo> ModuleRegistry::GetLoadedSharedObjects() const {
+        std::vector<LoadedSharedObjectInfo> out;
+        out.reserve(m_SharedObjects.size());
+        for (const auto& dyn : m_SharedObjects) {
+            if (dyn.handle) {
+                out.push_back(LoadedSharedObjectInfo{
+                    .moduleId = dyn.moduleId,
+                    .kind = dyn.kind,
+                    .handle = dyn.handle
+                });
+            }
         }
         return out;
     }

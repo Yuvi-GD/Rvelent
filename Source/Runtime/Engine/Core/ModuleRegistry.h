@@ -4,6 +4,8 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "Runtime/Core/Export.h"
@@ -47,19 +49,34 @@ namespace Rvelent {
         RV_API Result<void> StartupAll(IModuleHost& host);
         RV_API void ShutdownAll(IModuleHost& host);
 
+        struct LoadedSharedObjectInfo {
+            std::string moduleId;
+            PackageKind kind = PackageKind::Module;
+            SDL_SharedObject* handle = nullptr;
+        };
+
         RV_API std::vector<const ModuleDescriptor*> GetLoadedDescriptors() const;
+        RV_API std::vector<LoadedSharedObjectInfo> GetLoadedSharedObjects() const;
         const std::vector<PackageRecord>& GetPackageRecords() const { return m_Packages; }
         PackageTrustStore& GetTrustStore() { return m_TrustStore; }
 
     private:
+        struct FactoryEntry {
+            std::string id;
+            ModuleFactory fn;
+        };
+
         struct LoadedSharedObject {
             SDL_SharedObject* handle = nullptr;
             std::string moduleId;
+            PackageKind kind = PackageKind::Module;
             IModule* instance = nullptr;
             void (*destroyFn)(IModule*) = nullptr;
             bool started = false;
         };
 
+        void LoadActiveModuleOverrides();
+        bool IsModuleSelectedByConfig(const PackageManifest& manifest, std::string& outDeselectedBy) const;
         void MaterializeFactories();
         void LoadManifestList(
             IModuleHost& host,
@@ -71,7 +88,8 @@ namespace Rvelent {
 
         std::filesystem::path m_ExeDir;
         std::vector<Scope<IModule>> m_Pending;
-        std::vector<ModuleFactory> m_Factories;
+        std::vector<FactoryEntry> m_Factories;
+        std::unordered_map<std::string, std::string> m_ActiveModuleOverrides;
         std::vector<Scope<IModule>> m_ActiveOrder;
         std::vector<LoadedSharedObject> m_SharedObjects;
         std::vector<PackageRecord> m_Packages;
