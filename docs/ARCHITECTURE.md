@@ -1,26 +1,28 @@
 # Rvelent Architecture
 
-Rvelent is a modular **C++23** 3D game engine structured around strict dependency boundaries between **Runtime**, **Pluggable Backend Modules**, and **Editor**.
+Rvelent is a modular **C++23** 3D game engine built around a thin Engine Kernel, strict interface boundaries, and cross-platform package modularity.
 
-## 1. Subsystem Dependency Rule
+---
+
+## 1. Kernel & Subsystem Boundaries
 
 ```mermaid
 flowchart TD
-    Editor[RvelentEditor App] --> Runtime[RvelentRuntime Library]
-    Game[RvelentGame App] --> Runtime
+    Editor["RvelentEditor App (ImGui Workspace + IEditorHost)"] --> Runtime["RvelentRuntime Kernel"]
+    Game["RvelentGame App (Standalone Runtime)"] --> Runtime
+    SDK["RvelentSDK Interface"] --> Runtime
 
-    Runtime --> Core[Core: Log, Types, std::expected]
-    Runtime --> Interfaces[Interfaces: IRenderer, IWindow, IPhysicsSystem, IAudioSystem]
-    Runtime --> Scene[Scene: EnTT Registry, Components, SceneSystem]
-    Runtime --> Graphics[Graphics: MeshData, MeshPreset, MeshGenerator]
-    Runtime --> Platform[Platform: SDL3 Window & Events]
-    Runtime --> UI[Runtime UI: TetherHost ECS]
+    ExtModules[".rmodule Backends"] -.SDL_LoadObject.-> SDK
+    RuntimePlugins[".rplugin Game Features"] -.SDL_LoadObject.-> SDK
+    EditorExtensions[".rextension Editor Tools"] -.SDL_LoadObject.-> SDK
 
-    RenderModule[Render_Diligent] -.implements.-> Interfaces
-    PhysicsModule[Physics_Jolt - Planned] -.implements.-> Interfaces
+    Runtime --> Kernel["Engine Kernel (ServiceRegistry, UpdateScheduler, ModuleRegistry, EventBus)"]
+    Kernel --> Interfaces["Abstract Interfaces (IWindow, IInputSystem, IJobSystem, IAssetImporter, IRenderer, IUISystem, IAudioSystem, IPhysicsSystem, IProfiler)"]
+    Runtime --> Scene["Scene & Framework (EnTT Registry, HierarchyComponent, GameManager, SceneControllerBase)"]
+    Runtime --> Assets["VFS, AssetManager & MeshData"]
 ```
 
-**Core Rule:** `RvelentRuntime` never includes or depends on `Editor`, `ImGui`, or any concrete renderer backend (`Diligent`, `Wicked`, `Filament`).
+**Core Boundary Rule:** `RvelentRuntime` never includes or depends on `Editor`, `Dear ImGui`, or concrete backend internals across module boundaries. Subsystems register and resolve purely through typed `InterfaceId<T>` interfaces in `ServiceRegistry`.
 
 ---
 
@@ -28,30 +30,42 @@ flowchart TD
 
 | Layer | Technology | Role |
 | :--- | :--- | :--- |
-| **Language** | **C++23** | `std::expected`, `std::format`, `std::filesystem`, zero compiler extensions |
-| **Build System** | **CMake 3.30+ & `CMakePresets.json`** | Unified `windows-x64` Visual Studio 2026 preset |
-| **Platform HAL** | **SDL3 (`3.4.22`)** | Windowing, high-DPI display scale, OS handles, input events |
-| **Renderer Backend** | **Diligent Engine (`DiligentCore`)** | D3D12 (Windows default) with cross-platform Vulkan/Metal/WebGPU architecture |
-| **ECS & Scene** | **EnTT (`3.14.0`)** | Entity registry, `Transform`, `Mesh`, `Light`, `Camera`, `Rotator` components |
-| **Math** | **GLM (`1.0.1`)** | Unified vectors, matrices, transforms across Runtime and Renderer |
-| **Logging** | **spdlog (`1.15.0`)** | Unbuffered structured logging (`RV_CORE_*`, `RV_*`) |
-| **Editor UI** | **Dear ImGui (`docking`)** | Dockable Outliner, Details, Output Log, Viewport, and Status Bar |
-| **Runtime UI** | **Tether UI (`0.0.4`)** | C99 ECS-driven runtime UI integrated via `TetherHost` |
+| **Language** | **C++23** | `std::expected`, `std::format`, `std::filesystem` |
+| **Build System** | **CMake 3.30+ & `CMakePresets.json`** | `windows-x64` Visual Studio 2026 preset + `RvelentSDK` |
+| **Platform HAL** | **SDL3 (`3.4.22`)** | Windowing, DPI scaling, native dialogs, `SDL_LoadObject`, `SDL_CreateProcess` |
+| **Renderer Backend** | **Diligent Engine (`DiligentCore`)** | D3D12 (Windows default), cross-platform Vulkan/Metal/WebGPU architecture |
+| **ECS & Scene** | **EnTT (`3.14.0`)** | Entity registry, intrusive `HierarchyComponent`, `SceneSystem` |
+| **Math** | **GLM (`1.0.1`)** | Vectors, quaternions, matrices, Z-Up world transforms |
+| **Logging** | **spdlog (`1.15.0`)** | Structured logging (`RV_CORE_*`, `RV_*`) with DLL-safe singletons |
+| **Editor UI** | **Dear ImGui (`docking`)** | Dockable Outliner, Details, Content Browser, Output Log, Undo History, Settings, Modules & Plugins |
+| **Runtime UI** | **Tether UI (`0.0.4`)** | C99 ECS-driven runtime UI behind `IUISystem` |
 
 ---
 
-## 3. ECS & Scene Pipeline
+## 3. Kernel Services & Frame Pipeline
 
-1. **Entities** are `entt::entity` identifiers managed by `Rvelent::Scene`.
-2. **Components** (`TagComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, `RotatorComponent`) are pure data structs.
-3. **Systems** (`SceneSystem::Update`) process component views each frame before rendering.
-4. **Rendering** (`DiligentRenderer::RenderScene`) queries the `entt::registry` directly for the active `CameraComponent`, `LightComponent`, and visible `MeshComponent` entities, rendering GPU-cached `MeshPreset` geometry (`Cube`, `Sphere`, `Torus`, `Cone`, `Plane`) into an offscreen viewport target.
+1. **Service Locator (`ServiceRegistry`)**: Interfaces declare `RV_INTERFACE_NAME(Type)` and register implementations via `Register`, `Replace`, or DLL-safe `RegisterExternal`.
+2. **Stage Scheduler (`UpdateScheduler`)**: Modules attach priority-ordered callbacks across deterministic stages (`FrameStart`, `Input`, `FixedSimulation`, `Update`, `PreRender`, `Render`, `PostRender`, `UI`, `FrameEnd`, `Paused`).
+3. **Topological Startup (`ModuleRegistry`)**: Validates `kModuleAbiVersion` and dependency graphs (`requiresModules`, `requiresInterfaces`) before invoking `IModule::Startup(IModuleHost&)` and shuts down modules in reverse order.
+4. **Data-Oriented ECS (`Scene`)**:
+   - Entities are `entt::entity` identifiers paired with composable components (`TagComponent`, `HierarchyComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, `RotatorComponent`, `SceneSettingsComponent`).
+   - Game flow delegates to `GameManager` (persistent) and `SceneControllerBase` (per-scene lifecycle) via `SceneContext`.
 
 ---
 
-## 4. Pluggable Renderer Contract (`IRenderer`)
+## 4. Modular Package System & Security
 
-To keep rendering backends swappable without modifying gameplay or editor code:
-- `IRenderer` accepts backend-agnostic `RenderInitParams` (native OS window handle, dimensions, VSync).
-- Offscreen scene rendering (`GetViewportTexture()`, `ResizeViewport()`) and UI overlay hooks (`SetUIOverlayCallback()`) are decoupled from the swapchain presentation pass.
-- Runtime viewport controls (`SetGridVisible()`, `SetScenePaused()`) communicate through `IRenderer` rather than backend-specific headers.
+Rvelent separates extendability into three manifest-driven package kinds resolved cross-platform from a single binary stem (`.dll` / `.dylib` / `.so`) via `SDL_LoadObject`:
+
+| Package Kind | Manifest | Scope | Activation Control |
+| :--- | :--- | :--- | :--- |
+| **Engine Module** | `.rmodule` | `EngineRuntime` | `Config/EngineConfig.json` (`activeModules`) |
+| **Runtime Plugin** | `.rplugin` | `GameRuntime` | Project `.rproj` (`enabledPlugins`) |
+| **Editor Extension** | `.rextension` | `EditorOnly` | Editor host only (`IEditorExtension` / `IEditorHost`) |
+
+### Security Boundaries
+
+- **C ABI & Configuration Handshake (`RV_EXPORT_DYNAMIC_MODULE`)**: External binaries export `RvelentExportModule()` returning `ModuleBinaryExport`, verified against `kModuleMagic`, `kModuleAbiVersion`, and `kModuleIsDebugBuild`. Editor extensions also export `RV_EXPORT_EDITOR_EXTENSION` for guarded `IEditorHost` binding.
+- **Explicit Trust Gate (`PackageTrustStore`)**: Unrecognized native binaries discovered in development/Editor builds are blocked as `PackageStatus::Untrusted` until approved in the Editor's **Modules & Plugins** panel (persisted to `Config/TrustedPackages.json`).
+- **VFS Escape Guard**: `VFS::Resolve` validates paths under `engine://`, `project://`, and package content mounts, rejecting `..` traversal or escapes outside mount roots.
+- **Shipping Lockout (`RVELENT_SHIPPING=ON`)**: Disables all external directory discovery and dynamic `SDL_LoadObject` loading at compile time, and strips `EditorOnly` and `DeveloperOnly` modules.
