@@ -314,7 +314,9 @@ namespace Rvelent {
         std::string err;
         std::string warn;
 
-        const std::string pathStr = filePath.string();
+        std::error_code canonEc;
+        const auto canonPath = std::filesystem::weakly_canonical(filePath, canonEc);
+        const std::string pathStr = (!canonEc && !canonPath.empty()) ? canonPath.generic_string() : filePath.generic_string();
         const bool isBinary = (ext == ".glb");
         const bool ok = isBinary
             ? loader.LoadBinaryFromFile(&model, &err, &warn, pathStr)

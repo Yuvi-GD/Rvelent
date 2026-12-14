@@ -58,6 +58,7 @@ namespace Rvelent {
         };
 
         void CreateMeshPipeline();
+        void CreateSkyPipeline();
         void CreateGridPipeline();
         void CreateSceneBuffers();
         void CreateViewportTargets(uint32_t width, uint32_t height);
@@ -77,6 +78,11 @@ namespace Rvelent {
         std::array<GPUMesh, 5> m_PresetMeshes;
         std::unordered_map<std::string, GPUMesh> m_ImportedMeshCache;
         Scope<IAssetImporter> m_AssetImporter;
+
+        // Procedural Atmospheric Sky
+        Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_SkyPSO;
+        Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> m_SkySRB;
+        Diligent::RefCntAutoPtr<Diligent::IBuffer> m_SkyCB;
 
         // Procedural Ground Grid
         Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_GridPSO;
