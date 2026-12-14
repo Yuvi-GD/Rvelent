@@ -1,0 +1,13 @@
+{
+  "abiVersion": 1,
+  "id": "Sample_Telemetry",
+  "name": "Sample Telemetry Plugin",
+  "version": "0.1.0",
+  "description": "External dynamic runtime plugin sample built against RvelentSDK.",
+  "scope": "GameRuntime",
+  "binary": "Sample_Telemetry",
+  "provides": [],
+  "requiresModules": [],
+  "requiresInterfaces": ["IWindow"],
+  "capabilities": ["RuntimeDiagnostics"]
+}

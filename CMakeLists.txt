@@ -16,10 +16,11 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/Bin/Lib)
 set(RVELENT_RENDERER "Diligent" CACHE STRING "Active renderer plugin (Diligent)")
 set_property(CACHE RVELENT_RENDERER PROPERTY STRINGS "Diligent")
 
-option(RVELENT_BUILD_EDITOR  "Build RvelentEditor executable" ON)
-option(RVELENT_BUILD_GAME    "Build standalone RvelentGame executable" ON)
-option(RVELENT_ENABLE_TETHER "Enable UI_Tether runtime UI plugin" ON)
-option(RVELENT_SHIPPING      "Shipping security lock: disable external dynamic module/plugin discovery" OFF)
+option(RVELENT_BUILD_EDITOR   "Build RvelentEditor executable" ON)
+option(RVELENT_BUILD_GAME     "Build standalone RvelentGame executable" ON)
+option(RVELENT_ENABLE_TETHER  "Enable UI_Tether runtime UI plugin" ON)
+option(RVELENT_SHARED_RUNTIME "Build RvelentRuntime as a shared library (enables external dynamic packages)" OFF)
+option(RVELENT_SHIPPING       "Shipping security lock: disable external dynamic module/plugin discovery" OFF)
 
 # --- 3. THIRD-PARTY DEPENDENCIES (Submodules in ThirdParty/, intermediates in build/deps/) ---
 set(CMAKE_FOLDER "ThirdParty")
@@ -80,7 +81,18 @@ if(NOT RVELENT_ENABLE_TETHER)
     list(FILTER PLUGIN_SOURCES EXCLUDE REGEX ".*/Plugins/UI_Tether/.*")
 endif()
 
-add_library(RvelentRuntime STATIC ${RUNTIME_SOURCES} ${PLUGIN_SOURCES})
+if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
+    add_library(RvelentRuntime SHARED ${RUNTIME_SOURCES} ${PLUGIN_SOURCES})
+    target_compile_definitions(RvelentRuntime
+        PUBLIC  RVELENT_BUILD_SHARED=1
+        PRIVATE RVELENT_RUNTIME_EXPORTS=1
+    )
+    if(WIN32)
+        set_target_properties(RvelentRuntime PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    endif()
+else()
+    add_library(RvelentRuntime STATIC ${RUNTIME_SOURCES} ${PLUGIN_SOURCES})
+endif()
 source_group(TREE "${CMAKE_SOURCE_DIR}/Source" FILES ${RUNTIME_SOURCES} ${PLUGIN_SOURCES})
 set_target_properties(RvelentRuntime PROPERTIES FOLDER "Rvelent")
 
@@ -127,6 +139,16 @@ if(RVELENT_RENDERER STREQUAL "Diligent")
         target_link_libraries(RvelentRuntime PUBLIC Diligent-GraphicsEngineMetal-static)
     else()
         target_link_libraries(RvelentRuntime PUBLIC Diligent-GraphicsEngineVk-static)
+    endif()
+endif()
+
+# Standalone SDK target for external .rmodule / .rplugin / .rextension binaries
+add_library(RvelentSDK INTERFACE)
+target_link_libraries(RvelentSDK INTERFACE RvelentRuntime)
+
+if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
+    if(EXISTS "${CMAKE_SOURCE_DIR}/Plugins/Sample_Telemetry/CMakeLists.txt")
+        add_subdirectory("${CMAKE_SOURCE_DIR}/Plugins/Sample_Telemetry")
     endif()
 endif()
 
