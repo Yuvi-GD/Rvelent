@@ -23,6 +23,7 @@
 #include "Editor/Panels/OutlinerPanel.h"
 #include "Editor/Panels/OutputLogPanel.h"
 #include "Editor/Panels/SettingsPanel.h"
+#include "Editor/Panels/UndoHistoryPanel.h"
 #include "Editor/Panels/ViewportPanel.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/Events/Events.h"
@@ -139,9 +140,11 @@ namespace Rvelent {
                                         for (const auto& b : j["buffers"]) {
                                             const std::string uri = b.value("uri", "");
                                             if (!uri.empty() && uri.find("data:") != 0) {
-                                                const auto depSrc = src.parent_path() / uri;
-                                                const auto depDst = destDir / std::filesystem::path(uri).filename();
+                                                const auto relUri = std::filesystem::path(uri).relative_path();
+                                                const auto depSrc = src.parent_path() / relUri;
+                                                const auto depDst = destDir / relUri;
                                                 if (std::filesystem::exists(depSrc, ec)) {
+                                                    std::filesystem::create_directories(depDst.parent_path(), ec);
                                                     safeCopy(depSrc, depDst);
                                                 }
                                             }
@@ -232,6 +235,7 @@ namespace Rvelent {
         m_Panels.push_back(CreateScope<DetailsPanel>());
         m_Panels.push_back(CreateScope<ContentBrowserPanel>());
         m_Panels.push_back(CreateScope<OutputLogPanel>());
+        m_Panels.push_back(CreateScope<UndoHistoryPanel>());
         m_Panels.push_back(CreateScope<ViewportPanel>());
         auto settings = CreateScope<SettingsPanel>();
         m_SettingsPanel = settings.get();

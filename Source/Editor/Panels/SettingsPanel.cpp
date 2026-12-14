@@ -1,5 +1,7 @@
 #include "Editor/Panels/SettingsPanel.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -34,6 +36,7 @@ namespace Rvelent {
                 {"showEngineContent", ctx.preferences.showEngineContent},
                 {"showPluginContent", ctx.preferences.showPluginContent},
                 {"lockLayout", ctx.preferences.lockLayout},
+                {"maxUndoSteps", ctx.preferences.maxUndoSteps},
                 {"defaultWindowWidth", ctx.engineConfig.defaultWindowWidth},
                 {"defaultWindowHeight", ctx.engineConfig.defaultWindowHeight},
                 {"defaultVSync", ctx.engineConfig.defaultVSync},
@@ -58,6 +61,9 @@ namespace Rvelent {
                 ctx.preferences.showEngineContent = j.value("showEngineContent", ctx.preferences.showEngineContent);
                 ctx.preferences.showPluginContent = j.value("showPluginContent", ctx.preferences.showPluginContent);
                 ctx.preferences.lockLayout = j.value("lockLayout", ctx.preferences.lockLayout);
+                ctx.preferences.maxUndoSteps = j.value("maxUndoSteps", ctx.preferences.maxUndoSteps);
+                ctx.commandHistory.SetMaxHistory(static_cast<size_t>(std::max(4, ctx.preferences.maxUndoSteps)));
+
                 ctx.engineConfig.defaultWindowWidth = j.value("defaultWindowWidth", ctx.engineConfig.defaultWindowWidth);
                 ctx.engineConfig.defaultWindowHeight = j.value("defaultWindowHeight", ctx.engineConfig.defaultWindowHeight);
                 ctx.engineConfig.defaultVSync = j.value("defaultVSync", ctx.engineConfig.defaultVSync);
@@ -86,6 +92,8 @@ namespace Rvelent {
                 ctx.preferences.lockLayout = j.value("lockLayout", ctx.preferences.lockLayout);
                 ctx.preferences.showPluginContent = j.value("showPluginContent", ctx.preferences.showPluginContent);
                 ctx.preferences.showEngineContent = j.value("showEngineContent", ctx.preferences.showEngineContent);
+                ctx.preferences.maxUndoSteps = j.value("maxUndoSteps", ctx.preferences.maxUndoSteps);
+                ctx.commandHistory.SetMaxHistory(static_cast<size_t>(std::max(4, ctx.preferences.maxUndoSteps)));
             } catch (...) {}
         }
 
@@ -115,6 +123,7 @@ namespace Rvelent {
             {"lockLayout", ctx.preferences.lockLayout},
             {"showPluginContent", ctx.preferences.showPluginContent},
             {"showEngineContent", ctx.preferences.showEngineContent},
+            {"maxUndoSteps", ctx.preferences.maxUndoSteps},
         };
         if (std::ofstream out(path, std::ios::binary | std::ios::trunc); out) {
             out << j.dump(2);
@@ -146,9 +155,10 @@ namespace Rvelent {
         }
 
         const auto& pal = EditorTheme::GetPalette();
+        const EditorPreferences prefDefaults{};
+        const EngineLaunchConfig cfgDefaults{};
 
         if (ImGui::Begin("Settings", &m_Open)) {
-            // Top segment tabs on left; Search + Undo + Save on right
             const char* segmentNames[] = {"Preferences", "Project", "Configuration [Restart]"};
             for (int i = 0; i < 3; ++i) {
                 if (i > 0) ImGui::SameLine(0.0f, 6.0f);
@@ -160,7 +170,7 @@ namespace Rvelent {
                 }
             }
 
-            const float rightControlsW = 398.0f;
+            const float rightControlsW = 326.0f;
             ImGui::SameLine();
             const float rightX = ImGui::GetWindowContentRegionMax().x - rightControlsW;
             if (rightX > ImGui::GetCursorPosX() + 12.0f) {
@@ -168,14 +178,6 @@ namespace Rvelent {
             }
             ImGui::SetNextItemWidth(220.0f);
             ImGui::InputTextWithHint("##SettingsSearch", "Search settings...", m_Search, sizeof(m_Search));
-
-            ImGui::SameLine();
-            const bool canUndo = ctx.commandHistory.CanUndo();
-            if (!canUndo) ImGui::BeginDisabled();
-            if (ImGui::Button("Undo", ImVec2(64.0f, 28.0f)) && ctx.undoFn) {
-                ctx.undoFn();
-            }
-            if (!canUndo) ImGui::EndDisabled();
 
             ImGui::SameLine();
             if (EditorWidgets::GreenAddButton("Save", ImVec2(96.0f, 28.0f))) {
@@ -238,7 +240,6 @@ namespace Rvelent {
                 ImGui::TableSetupColumn("Properties", ImGuiTableColumnFlags_WidthStretch);
                 ImGui::TableNextRow();
 
-                // Left grouped Category Sidebar with Section Titles
                 ImGui::TableSetColumnIndex(0);
                 ImGui::BeginChild("SettingsCategories", ImVec2(0.0f, 0.0f));
                 if (ImGui::Selectable("All Sections", m_SubCategoryIdx == 0)) {
@@ -268,9 +269,9 @@ namespace Rvelent {
                     const int ctIds[] = {2};
                     drawSidebarGroup("CONTENT", ctItems, ctIds, 1);
 
-                    const char* uiItems[] = {"Editor Layout"};
+                    const char* uiItems[] = {"Layout & Undo History"};
                     const int uiIds[] = {3};
-                    drawSidebarGroup("APPEARANCE", uiItems, uiIds, 1);
+                    drawSidebarGroup("WORKFLOW", uiItems, uiIds, 1);
                 } else if (m_SegmentIdx == 1) {
                     const char* genItems[] = {"Project Metadata"};
                     const int genIds[] = {1};
@@ -290,7 +291,6 @@ namespace Rvelent {
                 }
                 ImGui::EndChild();
 
-                // Right Sectioned Property Area
                 ImGui::TableSetColumnIndex(1);
                 ImGui::BeginChild("SettingsBody", ImVec2(0.0f, 0.0f));
 
@@ -300,21 +300,42 @@ namespace Rvelent {
                             if (EditorWidgets::BeginPropertyTable("PrefCamTable", 220.0f)) {
                                 if (matchesFilter("Camera Move Speed")) {
                                     EditorWidgets::PropertyLabel("Camera Move Speed");
+                                    const bool mod = std::abs(ctx.preferences.cameraMoveSpeed - prefDefaults.cameraMoveSpeed) > 0.01f;
+                                    if (mod) ImGui::SetNextItemWidth(-46.0f);
                                     ImGui::DragFloat("##CamSpeed", &ctx.preferences.cameraMoveSpeed, 0.1f, 0.5f, 50.0f, "%.2f");
                                     captureActivate();
                                     commitDeactivate("Edit Camera Move Speed");
+                                    if (EditorWidgets::ResetPropertyButton("RstCamSpd", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.preferences.cameraMoveSpeed = prefDefaults.cameraMoveSpeed;
+                                        recordDiscreteUndo("Reset Camera Move Speed", b);
+                                    }
                                 }
                                 if (matchesFilter("Fast Shift Multiplier")) {
                                     EditorWidgets::PropertyLabel("Fast Shift Multiplier");
+                                    const bool mod = std::abs(ctx.preferences.cameraFastMultiplier - prefDefaults.cameraFastMultiplier) > 0.01f;
+                                    if (mod) ImGui::SetNextItemWidth(-46.0f);
                                     ImGui::DragFloat("##FastMult", &ctx.preferences.cameraFastMultiplier, 0.1f, 1.0f, 10.0f, "%.2f");
                                     captureActivate();
                                     commitDeactivate("Edit Fast Shift Multiplier");
+                                    if (EditorWidgets::ResetPropertyButton("RstFastMult", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.preferences.cameraFastMultiplier = prefDefaults.cameraFastMultiplier;
+                                        recordDiscreteUndo("Reset Fast Shift Multiplier", b);
+                                    }
                                 }
                                 if (matchesFilter("Mouse Look Sensitivity")) {
                                     EditorWidgets::PropertyLabel("Mouse Look Sensitivity");
+                                    const bool mod = std::abs(ctx.preferences.mouseSensitivity - prefDefaults.mouseSensitivity) > 0.005f;
+                                    if (mod) ImGui::SetNextItemWidth(-46.0f);
                                     ImGui::DragFloat("##MouseSens", &ctx.preferences.mouseSensitivity, 0.01f, 0.02f, 1.5f, "%.3f");
                                     captureActivate();
                                     commitDeactivate("Edit Mouse Sensitivity");
+                                    if (EditorWidgets::ResetPropertyButton("RstSens", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.preferences.mouseSensitivity = prefDefaults.mouseSensitivity;
+                                        recordDiscreteUndo("Reset Mouse Sensitivity", b);
+                                    }
                                 }
                                 EditorWidgets::EndPropertyTable();
                             }
@@ -326,16 +347,28 @@ namespace Rvelent {
                             if (EditorWidgets::BeginPropertyTable("PrefContentTable", 220.0f)) {
                                 if (matchesFilter("Show Engine Content")) {
                                     EditorWidgets::PropertyLabel("Show Engine Content");
+                                    const bool mod = (ctx.preferences.showEngineContent != prefDefaults.showEngineContent);
                                     const std::string before = SerializeSettingsSnapshot(ctx);
                                     if (ImGui::Checkbox("##ShowEngineContent", &ctx.preferences.showEngineContent)) {
                                         recordDiscreteUndo("Toggle Show Engine Content", before);
                                     }
+                                    if (EditorWidgets::ResetPropertyButton("RstEngCont", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.preferences.showEngineContent = prefDefaults.showEngineContent;
+                                        recordDiscreteUndo("Reset Show Engine Content", b);
+                                    }
                                 }
                                 if (matchesFilter("Show Plugin Content")) {
                                     EditorWidgets::PropertyLabel("Show Plugin Content");
+                                    const bool mod = (ctx.preferences.showPluginContent != prefDefaults.showPluginContent);
                                     const std::string before = SerializeSettingsSnapshot(ctx);
                                     if (ImGui::Checkbox("##ShowPluginContent", &ctx.preferences.showPluginContent)) {
                                         recordDiscreteUndo("Toggle Show Plugin Content", before);
+                                    }
+                                    if (EditorWidgets::ResetPropertyButton("RstPlgCont", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.preferences.showPluginContent = prefDefaults.showPluginContent;
+                                        recordDiscreteUndo("Reset Show Plugin Content", b);
                                     }
                                 }
                                 EditorWidgets::EndPropertyTable();
@@ -344,13 +377,36 @@ namespace Rvelent {
                     }
 
                     if (m_SubCategoryIdx == 0 || m_SubCategoryIdx == 3) {
-                        if (EditorWidgets::BeginSection("Editor Layout", true)) {
+                        if (EditorWidgets::BeginSection("Layout & Undo History", true)) {
                             if (EditorWidgets::BeginPropertyTable("PrefLayoutTable", 220.0f)) {
                                 if (matchesFilter("Lock Dock Layout")) {
                                     EditorWidgets::PropertyLabel("Lock Dock Layout");
+                                    const bool mod = (ctx.preferences.lockLayout != prefDefaults.lockLayout);
                                     const std::string before = SerializeSettingsSnapshot(ctx);
                                     if (ImGui::Checkbox("##LockDockLayout", &ctx.preferences.lockLayout)) {
                                         recordDiscreteUndo("Toggle Lock Layout", before);
+                                    }
+                                    if (EditorWidgets::ResetPropertyButton("RstLock", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.preferences.lockLayout = prefDefaults.lockLayout;
+                                        recordDiscreteUndo("Reset Lock Layout", b);
+                                    }
+                                }
+                                if (matchesFilter("Max Undo History Steps")) {
+                                    EditorWidgets::PropertyLabel("Max Undo History Steps");
+                                    const bool mod = (ctx.preferences.maxUndoSteps != prefDefaults.maxUndoSteps);
+                                    if (mod) ImGui::SetNextItemWidth(-46.0f);
+                                    if (ImGui::DragInt("##MaxUndoSteps", &ctx.preferences.maxUndoSteps, 1, 8, 512)) {
+                                        ctx.preferences.maxUndoSteps = std::clamp(ctx.preferences.maxUndoSteps, 8, 512);
+                                        ctx.commandHistory.SetMaxHistory(static_cast<size_t>(ctx.preferences.maxUndoSteps));
+                                    }
+                                    captureActivate();
+                                    commitDeactivate("Edit Max Undo Steps");
+                                    if (EditorWidgets::ResetPropertyButton("RstUndoMax", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.preferences.maxUndoSteps = prefDefaults.maxUndoSteps;
+                                        ctx.commandHistory.SetMaxHistory(static_cast<size_t>(ctx.preferences.maxUndoSteps));
+                                        recordDiscreteUndo("Reset Max Undo Steps", b);
                                     }
                                 }
                                 EditorWidgets::EndPropertyTable();
@@ -469,6 +525,8 @@ namespace Rvelent {
                             if (EditorWidgets::BeginPropertyTable("CfgDisplayTable", 220.0f)) {
                                 if (matchesFilter("Default Window Width")) {
                                     EditorWidgets::PropertyLabel("Default Window Width");
+                                    const bool mod = (ctx.engineConfig.defaultWindowWidth != cfgDefaults.defaultWindowWidth);
+                                    if (mod) ImGui::SetNextItemWidth(-46.0f);
                                     int width = static_cast<int>(ctx.engineConfig.defaultWindowWidth);
                                     if (ImGui::DragInt("##WinW", &width, 8, 640, 3840)) {
                                         ctx.engineConfig.defaultWindowWidth = static_cast<uint32_t>(width);
@@ -476,9 +534,17 @@ namespace Rvelent {
                                     }
                                     captureActivate();
                                     commitDeactivate("Edit Default Width");
+                                    if (EditorWidgets::ResetPropertyButton("RstWinW", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.engineConfig.defaultWindowWidth = cfgDefaults.defaultWindowWidth;
+                                        changed = true;
+                                        recordDiscreteUndo("Reset Default Width", b);
+                                    }
                                 }
                                 if (matchesFilter("Default Window Height")) {
                                     EditorWidgets::PropertyLabel("Default Window Height");
+                                    const bool mod = (ctx.engineConfig.defaultWindowHeight != cfgDefaults.defaultWindowHeight);
+                                    if (mod) ImGui::SetNextItemWidth(-46.0f);
                                     int height = static_cast<int>(ctx.engineConfig.defaultWindowHeight);
                                     if (ImGui::DragInt("##WinH", &height, 8, 480, 2160)) {
                                         ctx.engineConfig.defaultWindowHeight = static_cast<uint32_t>(height);
@@ -486,13 +552,26 @@ namespace Rvelent {
                                     }
                                     captureActivate();
                                     commitDeactivate("Edit Default Height");
+                                    if (EditorWidgets::ResetPropertyButton("RstWinH", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.engineConfig.defaultWindowHeight = cfgDefaults.defaultWindowHeight;
+                                        changed = true;
+                                        recordDiscreteUndo("Reset Default Height", b);
+                                    }
                                 }
                                 if (matchesFilter("Default VSync")) {
                                     EditorWidgets::PropertyLabel("Default VSync");
+                                    const bool mod = (ctx.engineConfig.defaultVSync != cfgDefaults.defaultVSync);
                                     const std::string before = SerializeSettingsSnapshot(ctx);
                                     if (ImGui::Checkbox("##DefaultVSync", &ctx.engineConfig.defaultVSync)) {
                                         changed = true;
                                         recordDiscreteUndo("Toggle VSync", before);
+                                    }
+                                    if (EditorWidgets::ResetPropertyButton("RstVSync", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.engineConfig.defaultVSync = cfgDefaults.defaultVSync;
+                                        changed = true;
+                                        recordDiscreteUndo("Reset VSync", b);
                                     }
                                 }
                                 EditorWidgets::EndPropertyTable();
@@ -513,11 +592,19 @@ namespace Rvelent {
                                 }
                                 if (matchesFilter("Worker Threads (0 = Auto)")) {
                                     EditorWidgets::PropertyLabel("Worker Threads (0 = Auto)");
+                                    const bool mod = (ctx.engineConfig.workerThreadCount != cfgDefaults.workerThreadCount);
+                                    if (mod) ImGui::SetNextItemWidth(-46.0f);
                                     if (ImGui::DragInt("##WorkerThreads", &ctx.engineConfig.workerThreadCount, 1, 0, 64)) {
                                         changed = true;
                                     }
                                     captureActivate();
                                     commitDeactivate("Edit Worker Threads");
+                                    if (EditorWidgets::ResetPropertyButton("RstWorkers", mod)) {
+                                        const std::string b = SerializeSettingsSnapshot(ctx);
+                                        ctx.engineConfig.workerThreadCount = cfgDefaults.workerThreadCount;
+                                        changed = true;
+                                        recordDiscreteUndo("Reset Worker Threads", b);
+                                    }
                                 }
                                 EditorWidgets::EndPropertyTable();
                             }

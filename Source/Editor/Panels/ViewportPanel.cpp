@@ -40,6 +40,8 @@ namespace Rvelent {
                 }
                 ctx.engine->GetRenderer().SetScenePaused(!tbState.isPlaying);
                 ctx.engine->GetRenderer().SetGridVisible(tbState.showGrid);
+                ctx.engine->GetRenderer().SetOrthographic(tbState.projection == ViewportProjection::Orthographic);
+                ctx.engine->GetRenderer().SetShadingMode(static_cast<uint8_t>(tbState.shading));
 
                 ImDrawList* drawList = ImGui::GetWindowDrawList();
                 for (const auto& r : rects) {

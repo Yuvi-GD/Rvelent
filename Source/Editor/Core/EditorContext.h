@@ -22,6 +22,7 @@ namespace Rvelent {
         bool showEngineContent = false;
         bool showPluginContent = true;
         bool lockLayout = false;
+        int32_t maxUndoSteps = 64;
     };
 
     struct EngineLaunchConfig {
