@@ -107,6 +107,14 @@ namespace Rvelent {
                 ctx.engineConfig.defaultWindowHeight = j.value("defaultWindowHeight", ctx.engineConfig.defaultWindowHeight);
                 ctx.engineConfig.defaultVSync = j.value("defaultVSync", ctx.engineConfig.defaultVSync);
                 ctx.engineConfig.workerThreadCount = j.value("workerThreadCount", ctx.engineConfig.workerThreadCount);
+                if (j.contains("activeModules") && j["activeModules"].is_object()) {
+                    ctx.engineConfig.activeModules.clear();
+                    for (auto it = j["activeModules"].begin(); it != j["activeModules"].end(); ++it) {
+                        if (it.value().is_string()) {
+                            ctx.engineConfig.activeModules[it.key()] = it.value().get<std::string>();
+                        }
+                    }
+                }
             } catch (...) {}
         }
     }
@@ -143,6 +151,13 @@ namespace Rvelent {
             {"defaultVSync", ctx.engineConfig.defaultVSync},
             {"workerThreadCount", ctx.engineConfig.workerThreadCount},
         };
+        if (!ctx.engineConfig.activeModules.empty()) {
+            nlohmann::json activeObj = nlohmann::json::object();
+            for (const auto& [iface, modId] : ctx.engineConfig.activeModules) {
+                activeObj[iface] = modId;
+            }
+            j["activeModules"] = std::move(activeObj);
+        }
         if (std::ofstream out(path, std::ios::binary | std::ios::trunc); out) {
             out << j.dump(2);
             RV_INFO("Saved Engine Configuration to {} (restart required)", path.string());
@@ -199,9 +214,21 @@ namespace Rvelent {
 
             if (ctx.restartRequired) {
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, pal.warningBg);
-                ImGui::BeginChild("RestartBanner", ImVec2(0.0f, 32.0f), true);
+                ImGui::BeginChild("RestartBanner", ImVec2(0.0f, 38.0f), true);
+                ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(pal.warningText,
-                                   "Configuration changes saved to Config/EngineConfig.json require restarting Rvelent to take effect.");
+                                   "Pending configuration or module changes require restarting Rvelent to take effect.");
+                if (ctx.saveAndRestartFn) {
+                    ImGui::SameLine();
+                    const float btnW = 132.0f;
+                    const float targetX = ImGui::GetWindowContentRegionMax().x - btnW;
+                    if (targetX > ImGui::GetCursorPosX() + 12.0f) {
+                        ImGui::SetCursorPosX(targetX);
+                    }
+                    if (EditorWidgets::AccentButton("Save & Restart", true, ImVec2(btnW, 0.0f))) {
+                        ctx.saveAndRestartFn();
+                    }
+                }
                 ImGui::EndChild();
                 ImGui::PopStyleColor();
                 ImGui::Spacing();

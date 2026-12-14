@@ -29,7 +29,10 @@ namespace Rvelent {
 
     void RvelentEngine::SetExecutablePath(const std::filesystem::path& exePath) {
         if (!exePath.empty()) {
-            m_Modules.SetExecutableDir(exePath.parent_path());
+            std::error_code ec;
+            const auto canon = std::filesystem::weakly_canonical(exePath, ec);
+            m_ExecutablePath = (!ec && !canon.empty()) ? canon : exePath;
+            m_Modules.SetExecutableDir(m_ExecutablePath.parent_path());
         }
     }
 
