@@ -23,12 +23,6 @@
 
 namespace Rvelent {
 
-#ifdef RVELENT_RENDERER_DILIGENT
-    Scope<IRenderer> IRenderer::CreateDefault() {
-        return CreateScope<DiligentRenderer>();
-    }
-#endif
-
     namespace {
         struct MeshConstants {
             glm::mat4 worldViewProj;
@@ -309,7 +303,7 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         CreateGridPipeline();
         CreateSceneBuffers();
         CreateViewportTargets(m_ViewportWidth, m_ViewportHeight);
-        m_AssetImporter = IAssetImporter::CreateDefault();
+        m_AssetImporter = params.assetImporter;
         RV_CORE_INFO("Scene-driven renderer & mesh presets ready ({}x{})", m_ViewportWidth, m_ViewportHeight);
 
         return {};
@@ -685,7 +679,7 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             gpu.indexCount = 0;
         }
         m_ImportedMeshCache.clear();
-        m_AssetImporter.reset();
+        m_AssetImporter = nullptr;
         m_MeshCB.Release();
         m_MeshSRB.Release();
         m_MeshWireframeSRB.Release();

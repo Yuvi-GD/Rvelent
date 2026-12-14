@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "Runtime/Core/InterfaceId.h"
 #include "Runtime/Core/Types.h"
 
 namespace Rvelent {
@@ -27,6 +28,7 @@ namespace Rvelent {
      */
     class IWindow {
     public:
+        RV_INTERFACE_NAME(IWindow)
         using RawEventHook = std::function<void(const void* nativeEvent)>;
         using LiveResizeCallback = std::function<void(uint32_t width, uint32_t height)>;
         using FileDialogCallback = std::function<void(const std::vector<std::filesystem::path>& selectedPaths)>;
@@ -53,8 +55,6 @@ namespace Rvelent {
         virtual bool IsCloseRequested() const = 0;
         virtual bool WasResized() const = 0;
         virtual void ClearResizedFlag() = 0;
-
-        static Scope<IWindow> Create(const WindowProps& props = {});
     };
 
 }

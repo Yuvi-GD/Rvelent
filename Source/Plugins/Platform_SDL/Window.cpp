@@ -13,10 +13,6 @@ namespace Rvelent {
         };
     }
 
-    Scope<IWindow> IWindow::Create(const WindowProps& props) {
-        return CreateScope<SDLWindow>(props);
-    }
-
     void SDLCALL SDLWindow::OnFileDialogFinished(void* userdata, const char* const* filelist, int /*filter*/) {
         auto* req = static_cast<DialogRequest*>(userdata);
         if (!req) {

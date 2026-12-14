@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "Runtime/Core/InterfaceId.h"
 #include "Runtime/Core/Types.h"
 
 namespace Rvelent {
@@ -44,6 +45,7 @@ namespace Rvelent {
      */
     class IUISystem {
     public:
+        RV_INTERFACE_NAME(IUISystem)
         virtual ~IUISystem() = default;
 
         virtual void Initialize() = 0;
@@ -60,8 +62,6 @@ namespace Rvelent {
 
         virtual UIToolbarState GetToolbarState() const = 0;
         virtual void SetPlaying(bool playing) = 0;
-
-        static Scope<IUISystem> CreateDefault();
     };
 
 }

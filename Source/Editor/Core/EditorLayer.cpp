@@ -97,7 +97,7 @@ namespace Rvelent {
                     if (selectedFiles.empty()) {
                         return;
                     }
-                    auto importer = IAssetImporter::CreateDefault();
+                    auto* importer = m_Context.engine ? m_Context.engine->GetServices().TryGet<IAssetImporter>() : nullptr;
                     std::error_code ec;
                     std::filesystem::create_directories(destDir, ec);
 
@@ -264,7 +264,9 @@ namespace Rvelent {
             m_Context.selectedEntity = engine.GetActiveScene().FindSceneRoot();
         }
 
-        engine.GetRuntimeUI().SetPlaying(false);
+        if (auto* ui = engine.GetServices().TryGet<IUISystem>()) {
+            ui->SetPlaying(false);
+        }
         m_Context.isPIEPlaying = false;
         m_Context.resetLayoutRequested = !std::filesystem::exists("imgui.ini");
 
@@ -333,7 +335,9 @@ namespace Rvelent {
             return;
         }
         SyncPlayInEditorState(false);
-        m_Context.engine->GetRuntimeUI().SetPlaying(false);
+        if (auto* ui = m_Context.engine->GetServices().TryGet<IUISystem>()) {
+            ui->SetPlaying(false);
+        }
 
         auto& scene = m_Context.engine->GetActiveScene();
         const char* tplRelPath = "engine://Starter/Levels/Showcase.rlevel";
@@ -374,7 +378,9 @@ namespace Rvelent {
             return;
         }
         SyncPlayInEditorState(false);
-        m_Context.engine->GetRuntimeUI().SetPlaying(false);
+        if (auto* ui = m_Context.engine->GetServices().TryGet<IUISystem>()) {
+            ui->SetPlaying(false);
+        }
 
         if (auto res = SceneSerializer::LoadFromFile(m_Context.engine->GetActiveScene(), path); res) {
             m_Context.currentLevelPath = path;

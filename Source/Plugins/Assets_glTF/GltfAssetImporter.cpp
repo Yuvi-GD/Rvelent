@@ -19,10 +19,6 @@
 
 namespace Rvelent {
 
-    Scope<IAssetImporter> IAssetImporter::CreateDefault() {
-        return CreateScope<GltfAssetImporter>();
-    }
-
     namespace {
         std::string LowerExt(const std::filesystem::path& p) {
             std::string ext = p.extension().string();

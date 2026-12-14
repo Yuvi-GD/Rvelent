@@ -17,12 +17,6 @@
 
 namespace Rvelent {
 
-#ifdef RVELENT_HAS_TETHER
-    Scope<IUISystem> IUISystem::CreateDefault() {
-        return CreateScope<TetherUISystem>();
-    }
-#endif
-
     namespace {
 #ifdef RVELENT_HAS_TETHER
         uint32_t PackABGR(Tether_Color c) {

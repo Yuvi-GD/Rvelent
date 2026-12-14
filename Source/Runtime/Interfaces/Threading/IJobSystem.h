@@ -4,6 +4,7 @@
 #include <functional>
 #include <string_view>
 
+#include "Runtime/Core/InterfaceId.h"
 #include "Runtime/Core/Types.h"
 
 namespace Rvelent {
@@ -21,6 +22,7 @@ namespace Rvelent {
      */
     class IJobSystem {
     public:
+        RV_INTERFACE_NAME(IJobSystem)
         virtual ~IJobSystem() = default;
 
         virtual Result<void> Initialize(uint32_t workerCount = 0) = 0;
@@ -35,8 +37,6 @@ namespace Rvelent {
 
         virtual uint32_t GetWorkerCount() const = 0;
         virtual std::string_view GetBackendName() const = 0;
-
-        static Scope<IJobSystem> CreateDefault();
     };
 
 }

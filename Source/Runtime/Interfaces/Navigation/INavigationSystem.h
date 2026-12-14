@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string_view>
+#include "Runtime/Core/InterfaceId.h"
 #include "Runtime/Core/Types.h"
 
 namespace Rvelent {
@@ -12,6 +13,7 @@ namespace Rvelent {
      */
     class INavigationSystem {
     public:
+        RV_INTERFACE_NAME(INavigationSystem)
         virtual ~INavigationSystem() = default;
 
         virtual Result<void> Initialize() = 0;

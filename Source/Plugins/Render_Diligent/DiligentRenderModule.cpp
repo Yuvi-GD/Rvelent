@@ -1,0 +1,60 @@
+#include "Plugins/Render_Diligent/DiligentRenderer.h"
+#include "Runtime/Engine/Core/ServiceRegistry.h"
+#include "Runtime/Interfaces/Assets/IAssetImporter.h"
+#include "Runtime/Interfaces/Core/IModule.h"
+#include "Runtime/Interfaces/Platform/IWindow.h"
+
+namespace Rvelent {
+
+#ifdef RVELENT_RENDERER_DILIGENT
+    class DiligentRenderModule final : public IModule {
+    public:
+        const ModuleDescriptor& GetDescriptor() const override {
+            static const ModuleDescriptor kDesc{
+                .abiVersion = kModuleAbiVersion,
+                .id = "Render_Diligent",
+                .displayName = "Diligent Engine Renderer",
+                .version = "0.1.0",
+                .scope = ModuleScope::EngineRuntime,
+                .provides = {"IRenderer"},
+                .requiresInterfaces = {"IWindow"},
+            };
+            return kDesc;
+        }
+
+        Result<void> Startup(IModuleHost& host) override {
+            auto* window = host.GetServices().TryGet<IWindow>();
+            if (!window || !window->GetNativeHandle()) {
+                return std::unexpected(Error{"DiligentRenderModule requires a valid IWindow service"});
+            }
+
+            auto renderer = CreateScope<DiligentRenderer>();
+            const RenderInitParams params{
+                .nativeWindowHandle = window->GetNativeHandle(),
+                .width = window->GetWidth(),
+                .height = window->GetHeight(),
+                .vsync = window->IsVSync(),
+                .assetImporter = host.GetServices().TryGet<IAssetImporter>(),
+            };
+            if (auto res = renderer->Initialize(params); !res) {
+                return std::unexpected(res.error());
+            }
+
+            host.GetServices().Register<IRenderer>(std::move(renderer));
+            return {};
+        }
+
+        void Shutdown(IModuleHost& host) override {
+            if (auto* renderer = host.GetServices().TryGet<IRenderer>()) {
+                renderer->Shutdown();
+            }
+            host.GetServices().Unregister<IRenderer>();
+        }
+    };
+
+    Scope<IModule> CreateDiligentRenderModule() {
+        return CreateScope<DiligentRenderModule>();
+    }
+#endif
+
+}
