@@ -21,6 +21,7 @@ namespace Rvelent {
     struct KeyPressedEvent;
     struct EntitySelectedEvent;
     class SettingsPanel;
+    class UndoHistoryPanel;
 
     class EditorLayer final : public Layer, public IEditorHost {
     public:
@@ -66,11 +67,13 @@ namespace Rvelent {
         std::vector<Scope<IEditorPanel>> m_Panels;
         std::vector<CustomMenuAction> m_ExtensionMenus;
         SettingsPanel* m_SettingsPanel = nullptr;
+        UndoHistoryPanel* m_UndoHistoryPanel = nullptr;
         ProjectModals m_Modals;
 
         std::string m_SceneBackupJson;
         bool m_FocusContentTabOnce = false;
         bool m_FocusSettingsTabOnce = false;
+        bool m_FocusUndoHistoryOnce = false;
     };
 
 }

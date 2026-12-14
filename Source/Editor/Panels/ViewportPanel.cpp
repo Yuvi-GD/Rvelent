@@ -3,7 +3,11 @@
 #include <imgui.h>
 
 #include "Editor/Core/EditorContext.h"
+#include "Runtime/Core/Events/Events.h"
 #include "Runtime/Engine/Core/RvelentEngine.h"
+#include "Runtime/Engine/Scene/Components.h"
+#include "Runtime/Engine/Scene/Scene.h"
+#include "Runtime/Engine/Scene/SceneSerializer.h"
 #include "Runtime/Interfaces/Render/IRenderer.h"
 #include "Runtime/Interfaces/UI/IUISystem.h"
 
@@ -77,6 +81,27 @@ namespace Rvelent {
                 if (sceneAvail.x > 0.0f && sceneAvail.y > 0.0f) {
                     ImGui::Image(reinterpret_cast<ImTextureID>(vpTex), sceneAvail);
                     ctx.viewportHovered = ImGui::IsItemHovered();
+                    if (ImGui::BeginDragDropTarget()) {
+                        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("RVELENT_ASSET_MESH")) {
+                            const char* vpath = static_cast<const char*>(payload->Data);
+                            if (vpath && vpath[0] != '\0') {
+                                auto& scene = ctx.engine->GetActiveScene();
+                                const std::string before = SceneSerializer::SerializeToString(scene);
+                                const std::filesystem::path p(vpath);
+                                const auto spawned = scene.CreateEntity(p.stem().string());
+                                auto& reg = scene.GetRegistry();
+                                reg.get<TransformComponent>(spawned).position = {0.0f, 0.0f, 0.5f};
+                                auto& mc = reg.emplace<MeshComponent>(spawned);
+                                mc.assetPath = vpath;
+                                mc.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                                if (ctx.commitSceneUndoFn) {
+                                    ctx.commitSceneUndoFn("Drop Mesh in Viewport", before);
+                                }
+                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{spawned});
+                            }
+                        }
+                        ImGui::EndDragDropTarget();
+                    }
                 } else {
                     ctx.viewportHovered = false;
                 }

@@ -77,25 +77,30 @@ namespace Rvelent {
                 m_ForwardHistory.clear();
             }
 
+            auto drawContentCreateMenu = [&]() {
+                std::vector<EditorWidgets::ContextMenuEntry> menu{
+                    EditorWidgets::ContextMenuEntry::Header("IMPORT"),
+                    EditorWidgets::ContextMenuEntry::Item("Import Asset...", [&]() {
+                        if (ctx.importAssetDialogFn) {
+                            ctx.importAssetDialogFn(ctx.contentCurrentDir, {});
+                        }
+                    }, static_cast<bool>(ctx.importAssetDialogFn)),
+                    EditorWidgets::ContextMenuEntry::Sep(),
+                    EditorWidgets::ContextMenuEntry::Header("CREATE"),
+                    EditorWidgets::ContextMenuEntry::Item("Folder...", [&]() { ctx.openNewFolderModal = true; }),
+                    EditorWidgets::ContextMenuEntry::Item("Level...", [&]() { ctx.openNewLevelModal = true; }),
+                    EditorWidgets::ContextMenuEntry::Sep(),
+                    EditorWidgets::ContextMenuEntry::Item("Refresh", []() { AssetManager::Refresh(); }),
+                };
+                EditorWidgets::DrawGroupedMenu(menu);
+            };
+
             if (EditorWidgets::GreenAddButton("+ Add")) {
-                ImGui::OpenPopup("ContentAddPopup");
+                EditorWidgets::OpenPopupBelowLastItem("ContentAddPopup");
             }
 
             if (ImGui::BeginPopup("ContentAddPopup")) {
-                if (ImGui::MenuItem("Import Asset...") && ctx.importAssetDialogFn) {
-                    ctx.importAssetDialogFn(ctx.contentCurrentDir, {});
-                }
-                ImGui::Separator();
-                if (ImGui::MenuItem("New Folder...")) {
-                    ctx.openNewFolderModal = true;
-                }
-                if (ImGui::MenuItem("Level...")) {
-                    ctx.openNewLevelModal = true;
-                }
-                ImGui::Separator();
-                if (ImGui::MenuItem("Refresh")) {
-                    AssetManager::Refresh();
-                }
+                drawContentCreateMenu();
                 ImGui::EndPopup();
             }
 
@@ -240,20 +245,7 @@ namespace Rvelent {
                 }
 
                 if (ImGui::BeginPopupContextWindow("ContentEmptyContext", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
-                    if (ImGui::MenuItem("Import Asset...") && ctx.importAssetDialogFn) {
-                        ctx.importAssetDialogFn(ctx.contentCurrentDir, {});
-                    }
-                    ImGui::Separator();
-                    if (ImGui::MenuItem("New Folder...")) {
-                        ctx.openNewFolderModal = true;
-                    }
-                    if (ImGui::MenuItem("New Level...")) {
-                        ctx.openNewLevelModal = true;
-                    }
-                    ImGui::Separator();
-                    if (ImGui::MenuItem("Refresh")) {
-                        AssetManager::Refresh();
-                    }
+                    drawContentCreateMenu();
                     ImGui::EndPopup();
                 }
 
@@ -302,6 +294,13 @@ namespace Rvelent {
                         ctx.selectedAssetPath = path;
                     }
                     const bool hovered = ImGui::IsItemHovered();
+                    if (!isDir && AssetManager::ClassifyExtension(path) == AssetType::Mesh &&
+                        ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
+                        const std::string vpath = VFS::ToVirtual(path);
+                        ImGui::SetDragDropPayload("RVELENT_ASSET_MESH", vpath.c_str(), vpath.size() + 1);
+                        ImGui::Text("Spawn %s", name.c_str());
+                        ImGui::EndDragDropSource();
+                    }
                     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                         if (isDir) {
                             NavigateTo(ctx, path);
