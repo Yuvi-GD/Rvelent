@@ -6,18 +6,19 @@ namespace Rvelent {
 
     class ProjectModals {
     public:
+        void DrawProjectBrowser(EditorContext& ctx, bool startupMode);
         void Draw(EditorContext& ctx);
-        void DrawStartupProjectBrowser(EditorContext& ctx);
 
     private:
-        char m_NewLevelName[64] = "NewLevel";
-        char m_NewFolderName[64] = "NewFolder";
-        char m_NewProjectName[64] = "MyProject";
+        void DrawProjectBrowserBody(EditorContext& ctx, bool startupMode, bool insidePopup);
 
-        int m_StartupTabIdx = 0; // 0 = Projects, 1 = Templates
-        int m_NewLevelTemplateIdx = 2; // 0 = Blank, 1 = BasicLit, 2 = Showcase
-        int m_SelectedTemplateIdx = 0;
+        int m_BrowserTabIdx = 0; // 0 = Projects, 1 = Templates
         int m_SelectedLocalProjectIdx = 0;
+        int m_SelectedTemplateIdx = 0;
+        int m_NewLevelTemplateIdx = 2;
+        char m_NewLevelName[128] = "NewLevel";
+        char m_NewFolderName[128] = "NewFolder";
+        char m_NewProjectName[128] = "MyRvelentGame";
     };
 
 }

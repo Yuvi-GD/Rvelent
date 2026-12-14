@@ -1,7 +1,6 @@
 #include "Editor/Panels/ContentBrowserPanel.h"
 
 #include <algorithm>
-#include <vector>
 #include <imgui.h>
 
 #include "Editor/Core/EditorContext.h"
@@ -11,11 +10,22 @@
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Assets/AssetManager.h"
 #include "Runtime/Engine/Core/RvelentEngine.h"
-#include "Runtime/Engine/Project/Project.h"
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
 
 namespace Rvelent {
+
+    void ContentBrowserPanel::NavigateTo(EditorContext& ctx, const std::filesystem::path& dir, bool recordHistory) {
+        if (dir.empty() || dir == ctx.contentCurrentDir) {
+            return;
+        }
+        if (recordHistory && !ctx.contentCurrentDir.empty()) {
+            m_BackHistory.push_back(ctx.contentCurrentDir);
+            m_ForwardHistory.clear();
+        }
+        ctx.contentCurrentDir = dir;
+        ctx.selectedAssetPath.clear();
+    }
 
     void ContentBrowserPanel::DrawMountTree(EditorContext& ctx, const std::filesystem::path& dir, const std::string& displayLabel) {
         std::error_code ec;
@@ -40,8 +50,7 @@ namespace Rvelent {
 
         const bool opened = ImGui::TreeNodeEx(dir.string().c_str(), flags, "%s", displayLabel.c_str());
         if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
-            ctx.contentCurrentDir = dir;
-            ctx.selectedAssetPath.clear();
+            NavigateTo(ctx, dir);
         }
 
         if (opened && !subDirs.empty()) {
@@ -57,10 +66,14 @@ namespace Rvelent {
             return;
         }
 
+        const auto& pal = EditorTheme::GetPalette();
+
         if (ImGui::Begin("Content Browser", &m_Open)) {
             if (ctx.contentCurrentDir.empty() || !std::filesystem::exists(ctx.contentCurrentDir)) {
                 ctx.contentActiveRoot = VFS::GetContentRoot();
                 ctx.contentCurrentDir = ctx.contentActiveRoot;
+                m_BackHistory.clear();
+                m_ForwardHistory.clear();
             }
 
             if (EditorWidgets::GreenAddButton("+ Add")) {
@@ -68,14 +81,15 @@ namespace Rvelent {
             }
 
             if (ImGui::BeginPopup("ContentAddPopup")) {
+                if (ImGui::MenuItem("Import Asset...") && ctx.importAssetDialogFn) {
+                    ctx.importAssetDialogFn(ctx.contentCurrentDir, {});
+                }
+                ImGui::Separator();
                 if (ImGui::MenuItem("New Folder...")) {
                     ctx.openNewFolderModal = true;
                 }
                 if (ImGui::MenuItem("Level...")) {
                     ctx.openNewLevelModal = true;
-                }
-                if (ImGui::MenuItem("Import Asset...") && ctx.importAssetDialogFn) {
-                    ctx.importAssetDialogFn(ctx.contentCurrentDir, {});
                 }
                 ImGui::Separator();
                 if (ImGui::MenuItem("Refresh")) {
@@ -85,16 +99,33 @@ namespace Rvelent {
             }
 
             ImGui::SameLine();
-            if (ImGui::Button("Import") && ctx.importAssetDialogFn) {
-                ctx.importAssetDialogFn(ctx.contentCurrentDir, {});
-            }
-
-            ImGui::SameLine();
             if (ImGui::Button("Save All") && ctx.saveLevelFn) {
                 ctx.saveLevelFn();
             }
 
-            ImGui::SameLine();
+            // Back / Forward / Up Navigation
+            ImGui::SameLine(0.0f, 10.0f);
+            const bool canBack = !m_BackHistory.empty();
+            if (!canBack) ImGui::BeginDisabled();
+            if (ImGui::Button("<##NavBack")) {
+                m_ForwardHistory.push_back(ctx.contentCurrentDir);
+                const auto prev = m_BackHistory.back();
+                m_BackHistory.pop_back();
+                NavigateTo(ctx, prev, false);
+            }
+            if (!canBack) ImGui::EndDisabled();
+
+            ImGui::SameLine(0.0f, 3.0f);
+            const bool canForward = !m_ForwardHistory.empty();
+            if (!canForward) ImGui::BeginDisabled();
+            if (ImGui::Button(">##NavForward")) {
+                m_BackHistory.push_back(ctx.contentCurrentDir);
+                const auto next = m_ForwardHistory.back();
+                m_ForwardHistory.pop_back();
+                NavigateTo(ctx, next, false);
+            }
+            if (!canForward) ImGui::EndDisabled();
+
             std::filesystem::path owningRoot = VFS::GetContentRoot();
             std::string owningLabel = VFS::HasProjectContentRoot() ? "Content" : "Engine";
             for (const auto& m : VFS::GetMounts()) {
@@ -107,21 +138,20 @@ namespace Rvelent {
                 }
             }
 
+            ImGui::SameLine(0.0f, 3.0f);
             const bool atMountRoot = (ctx.contentCurrentDir == owningRoot);
             if (atMountRoot) ImGui::BeginDisabled();
             if (ImGui::Button("Up")) {
-                ctx.contentCurrentDir = ctx.contentCurrentDir.parent_path();
-                ctx.selectedAssetPath.clear();
+                NavigateTo(ctx, ctx.contentCurrentDir.parent_path());
             }
             if (atMountRoot) ImGui::EndDisabled();
 
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, 8.0f);
             {
                 std::error_code ec;
                 const std::filesystem::path rel = std::filesystem::relative(ctx.contentCurrentDir, owningRoot, ec);
                 if (ImGui::Button(owningLabel.c_str())) {
-                    ctx.contentCurrentDir = owningRoot;
-                    ctx.selectedAssetPath.clear();
+                    NavigateTo(ctx, owningRoot);
                 }
                 if (!ec && rel != "." && !rel.generic_string().starts_with("..")) {
                     std::filesystem::path accum = owningRoot;
@@ -131,8 +161,7 @@ namespace Rvelent {
                         ImGui::TextDisabled(">");
                         ImGui::SameLine(0.0f, 3.0f);
                         if (ImGui::Button(part.string().c_str())) {
-                            ctx.contentCurrentDir = accum;
-                            ctx.selectedAssetPath.clear();
+                            NavigateTo(ctx, accum);
                         }
                     }
                 }
@@ -211,14 +240,15 @@ namespace Rvelent {
                 }
 
                 if (ImGui::BeginPopupContextWindow("ContentEmptyContext", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+                    if (ImGui::MenuItem("Import Asset...") && ctx.importAssetDialogFn) {
+                        ctx.importAssetDialogFn(ctx.contentCurrentDir, {});
+                    }
+                    ImGui::Separator();
                     if (ImGui::MenuItem("New Folder...")) {
                         ctx.openNewFolderModal = true;
                     }
                     if (ImGui::MenuItem("New Level...")) {
                         ctx.openNewLevelModal = true;
-                    }
-                    if (ImGui::MenuItem("Import Asset...") && ctx.importAssetDialogFn) {
-                        ctx.importAssetDialogFn(ctx.contentCurrentDir, {});
                     }
                     ImGui::Separator();
                     if (ImGui::MenuItem("Refresh")) {
@@ -250,8 +280,8 @@ namespace Rvelent {
                     }
                 }
 
-                constexpr float kTileW = 104.0f;
-                constexpr float kTileH = 82.0f;
+                constexpr float kTileW = 112.0f;
+                constexpr float kTileH = 86.0f;
                 const float availW = ImGui::GetContentRegionAvail().x;
                 const float cellSpan = kTileW + 10.0f;
                 const int cols = std::max(1, static_cast<int>(availW / cellSpan));
@@ -274,8 +304,7 @@ namespace Rvelent {
                     const bool hovered = ImGui::IsItemHovered();
                     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                         if (isDir) {
-                            ctx.contentCurrentDir = path;
-                            ctx.selectedAssetPath.clear();
+                            NavigateTo(ctx, path);
                         } else {
                             const AssetType clickedType = AssetManager::ClassifyExtension(path);
                             if (clickedType == AssetType::Level && ctx.openLevelFn) {
@@ -293,24 +322,27 @@ namespace Rvelent {
 
                     ImDrawList* dl = ImGui::GetWindowDrawList();
                     const ImVec2 pMax(pos.x + kTileW, pos.y + kTileH);
-                    const ImU32 bgCol = isSelected ? IM_COL32(36, 68, 108, 255)
-                                      : (hovered ? IM_COL32(44, 48, 56, 255) : IM_COL32(31, 33, 38, 255));
-                    const ImU32 borderCol = isSelected ? IM_COL32(56, 156, 255, 255)
-                                          : (isActiveLevel ? IM_COL32(52, 168, 112, 255) : IM_COL32(55, 58, 66, 255));
-                    dl->AddRectFilled(pos, pMax, bgCol, 4.0f);
+                    const ImVec4 bgCol = isSelected ? pal.cardSelectedBg : (hovered ? pal.cardHover : pal.cardBg);
+                    const ImVec4 borderCol = isSelected ? pal.selectionBorder : pal.cardBorder;
+                    dl->AddRectFilled(pos, pMax, EditorTheme::ToCol32(bgCol), 4.0f);
                     dl->AddRectFilled(pos, ImVec2(pMax.x, pos.y + 4.0f), stripCol, 4.0f, ImDrawFlags_RoundCornersTop);
-                    dl->AddRect(pos, pMax, borderCol, 4.0f);
+                    dl->AddRect(pos, pMax, EditorTheme::ToCol32(borderCol), 4.0f, 0, isSelected ? 1.5f : 1.0f);
 
-                    dl->AddText(ImVec2(pos.x + 8.0f, pos.y + 12.0f), stripCol, kindTag);
+                    dl->AddText(ImVec2(pos.x + 8.0f, pos.y + 11.0f), stripCol, kindTag);
                     if (isActiveLevel) {
-                        dl->AddText(ImVec2(pMax.x - 42.0f, pos.y + 12.0f), IM_COL32(84, 212, 138, 255), "ACTIVE");
+                        dl->AddCircleFilled(ImVec2(pMax.x - 12.0f, pos.y + 18.0f), 4.5f, EditorTheme::ToCol32(pal.successBadge));
                     }
-                    dl->PushClipRect(ImVec2(pos.x + 6.0f, pos.y + 34.0f), ImVec2(pMax.x - 6.0f, pMax.y - 6.0f), true);
-                    dl->AddText(nullptr, 0.0f, ImVec2(pos.x + 8.0f, pos.y + 36.0f), IM_COL32(230, 234, 240, 255), name.c_str(), nullptr, kTileW - 14.0f);
+
+                    dl->PushClipRect(ImVec2(pos.x + 6.0f, pos.y + 32.0f), ImVec2(pMax.x - 6.0f, pMax.y - 6.0f), true);
+                    dl->AddText(nullptr, 0.0f, ImVec2(pos.x + 8.0f, pos.y + 34.0f), EditorTheme::ToCol32(pal.textPrimary), name.c_str(), nullptr, kTileW - 14.0f);
                     dl->PopClipRect();
 
                     if (ImGui::IsItemHovered()) {
-                        ImGui::SetTooltip("%s", VFS::ToVirtual(path).c_str());
+                        if (isActiveLevel) {
+                            ImGui::SetTooltip("%s (Active Level)", VFS::ToVirtual(path).c_str());
+                        } else {
+                            ImGui::SetTooltip("%s", VFS::ToVirtual(path).c_str());
+                        }
                     }
 
                     ImGui::PopID();
@@ -326,7 +358,7 @@ namespace Rvelent {
                     ImU32 col = IM_COL32(150, 160, 175, 255);
                     if (type == AssetType::Level) {
                         tag = "Level";
-                        col = IM_COL32(56, 162, 250, 255);
+                        col = EditorTheme::ToCol32(pal.accentPrimary);
                     } else if (type == AssetType::Mesh) {
                         tag = "StaticMesh";
                         col = IM_COL32(72, 198, 162, 255);
