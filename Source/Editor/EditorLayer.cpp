@@ -250,8 +250,10 @@ namespace Rvelent {
         if (wantPlay) {
             m_SceneBackupJson = SceneSerializer::SerializeToString(scene);
             m_IsPIEPlaying = true;
+            m_Engine->BeginPlay(true);
             RV_INFO("Entered Play-In-Editor mode");
         } else {
+            m_Engine->EndPlay();
             m_IsPIEPlaying = false;
             if (!m_SceneBackupJson.empty()) {
                 SceneSerializer::DeserializeFromString(scene, m_SceneBackupJson);

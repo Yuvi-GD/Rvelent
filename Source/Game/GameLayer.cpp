@@ -1,23 +1,26 @@
 #include "Game/GameLayer.h"
+#include "Game/DefaultGameMode.h"
 #include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Core/RvelentEngine.h"
-#include "Runtime/Engine/Scene/SceneSerializer.h"
 
 namespace Rvelent {
 
     void GameLayer::OnAttach(RvelentEngine& engine) {
         m_Engine = &engine;
 
-        const auto levelPath = VFS::Resolve("content://Levels/Default.rlevel");
-        if (auto res = SceneSerializer::LoadFromFile(engine.GetActiveScene(), levelPath); !res) {
-            RV_WARN("Could not load Default.rlevel: {}", res.error().message);
-        }
+        auto& gi = engine.GetGameInstance();
+        gi.RegisterDefaultGameModeFactory([]() {
+            return CreateScope<DefaultGameMode>();
+        });
+        engine.BeginPlay(false);
 
         RV_INFO("GameLayer attached (standalone runtime)");
     }
 
     void GameLayer::OnDetach() {
+        if (m_Engine) {
+            m_Engine->EndPlay();
+        }
         m_Engine = nullptr;
     }
 

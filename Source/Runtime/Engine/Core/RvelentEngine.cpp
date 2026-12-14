@@ -46,6 +46,7 @@ namespace Rvelent {
         }
 
         m_ActiveScene = CreateScope<Scene>();
+        m_GameInstance = CreateScope<GameInstance>();
 
         m_RuntimeUI = IUISystem::CreateDefault();
         if (m_RuntimeUI) {
@@ -78,6 +79,34 @@ namespace Rvelent {
         }
         layer->OnAttach(*this);
         m_Layers.push_back(std::move(layer));
+    }
+
+    WorldContext RvelentEngine::MakeWorldContext(bool isEditorPIE) {
+        return WorldContext{
+            .scene = m_ActiveScene.get(),
+            .events = &m_EventBus,
+            .input = m_Input.get(),
+            .ui = m_RuntimeUI.get(),
+            .isEditorPIE = isEditorPIE,
+        };
+    }
+
+    void RvelentEngine::BeginPlay(bool isEditorPIE) {
+        if (!m_GameInstance) {
+            return;
+        }
+        m_IsPIE = isEditorPIE;
+        auto ctx = MakeWorldContext(m_IsPIE);
+        m_GameInstance->BeginPlay(ctx);
+    }
+
+    void RvelentEngine::EndPlay() {
+        if (!m_GameInstance) {
+            return;
+        }
+        auto ctx = MakeWorldContext(m_IsPIE);
+        m_GameInstance->EndPlay(ctx);
+        m_IsPIE = false;
     }
 
     void RvelentEngine::RenderFrame() {
@@ -124,8 +153,13 @@ namespace Rvelent {
                 m_Window->ClearResizedFlag();
             }
 
-            const bool isPlaying = m_RuntimeUI ? m_RuntimeUI->GetToolbarState().isPlaying : true;
+            const bool isPlaying = m_GameInstance && m_GameInstance->IsPlaying();
             SceneSystem::Update(*m_ActiveScene, dt, isPlaying);
+
+            if (isPlaying) {
+                auto ctx = MakeWorldContext(m_IsPIE);
+                m_GameInstance->Tick(ctx, dt);
+            }
 
             if (m_Physics) {
                 m_Physics->Step(*m_ActiveScene, dt);
@@ -149,6 +183,10 @@ namespace Rvelent {
 
         m_Running = false;
 
+        if (m_GameInstance && m_GameInstance->IsPlaying()) {
+            EndPlay();
+        }
+
         for (auto it = m_Layers.rbegin(); it != m_Layers.rend(); ++it) {
             (*it)->OnDetach();
         }
@@ -171,6 +209,7 @@ namespace Rvelent {
             m_RuntimeUI.reset();
         }
 
+        m_GameInstance.reset();
         m_ActiveScene.reset();
         m_Input.reset();
         m_Window.reset();
