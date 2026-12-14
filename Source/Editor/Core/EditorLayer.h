@@ -6,6 +6,8 @@
 #include <entt/entt.hpp>
 
 #include "Editor/Core/EditorContext.h"
+#include "Editor/Core/ImGuiEditorUI.h"
+#include "Editor/Interfaces/IEditorExtension.h"
 #include "Editor/Modals/ProjectModals.h"
 #include "Editor/Panels/IEditorPanel.h"
 #include "Runtime/Engine/Core/Layer.h"
@@ -20,7 +22,7 @@ namespace Rvelent {
     struct EntitySelectedEvent;
     class SettingsPanel;
 
-    class EditorLayer final : public Layer {
+    class EditorLayer final : public Layer, public IEditorHost {
     public:
         EditorLayer();
         ~EditorLayer() override;
@@ -31,7 +33,19 @@ namespace Rvelent {
         void OnUIRender() override;
         void OnRawEvent(const void* nativeEvent) override;
 
+        // IEditorHost (Guarded plugin / extension interface)
+        IEditorUI& GetUI() override { return m_EditorUI; }
+        void RegisterPanel(Scope<IEditorPanel> panel) override;
+        void RegisterSpawnItem(EditorSpawnItem item) override;
+        void RegisterMenuAction(std::string_view menuName, std::string_view itemLabel, std::function<void()> callback) override;
+
     private:
+        struct CustomMenuAction {
+            std::string menuName;
+            std::string itemLabel;
+            std::function<void()> callback;
+        };
+
         void BuildDefaultDockLayout(unsigned int dockspaceId);
         void DrawMainMenuBar();
         void DrawBottomStatusBar();
@@ -47,8 +61,10 @@ namespace Rvelent {
         void OnEntitySelected(const EntitySelectedEvent& e);
 
         EditorContext m_Context;
+        ImGuiEditorUI m_EditorUI;
         std::unique_ptr<Diligent::ImGuiImplDiligent> m_ImGuiDiligent;
         std::vector<Scope<IEditorPanel>> m_Panels;
+        std::vector<CustomMenuAction> m_ExtensionMenus;
         SettingsPanel* m_SettingsPanel = nullptr;
         ProjectModals m_Modals;
 

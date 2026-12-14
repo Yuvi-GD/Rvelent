@@ -4,7 +4,11 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <vector>
 #include <entt/entt.hpp>
+
+#include "Editor/Core/EditorCommandHistory.h"
+#include "Editor/Interfaces/IEditorExtension.h"
 #include "Runtime/Engine/Scene/SceneSerializer.h"
 
 namespace Rvelent {
@@ -50,8 +54,12 @@ namespace Rvelent {
 
         bool openNewLevelModal = false;
         bool openNewFolderModal = false;
-        bool openNewProjectModal = false;
-        bool openProjectModal = false;
+        bool openProjectBrowserModal = false;
+        int requestedProjectTab = 0; // 0 = Projects, 1 = Templates
+
+        EditorCommandHistory commandHistory;
+        std::string activeSceneEditBaseline;
+        std::vector<EditorSpawnItem> extensionSpawnItems;
 
         // Action callbacks wired by EditorLayer coordinator
         std::function<void(const std::filesystem::path&)> openProjectFn;
@@ -63,6 +71,9 @@ namespace Rvelent {
         std::function<void()> openSettingsFn;
         std::function<void(const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported)> importAssetDialogFn;
         std::function<void()> browseProjectDialogFn;
+        std::function<void(const std::string& label, const std::string& beforeJson)> commitSceneUndoFn;
+        std::function<void()> undoFn;
+        std::function<void()> redoFn;
     };
 
 }
