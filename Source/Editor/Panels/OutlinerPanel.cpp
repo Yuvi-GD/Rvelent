@@ -11,6 +11,7 @@
 #include "Runtime/Engine/Core/RvelentEngine.h"
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
+#include "Runtime/Engine/Scene/SceneSerializer.h"
 
 namespace Rvelent {
 
@@ -46,6 +47,7 @@ namespace Rvelent {
             flags |= ImGuiTreeNodeFlags_Selected;
         }
 
+        const auto& pal = EditorTheme::GetPalette();
         ImGui::PushID(static_cast<int>(entt::to_integral(entity)));
         const bool opened = ImGui::TreeNodeEx("##Node", flags, "%s", rowLabel);
 
@@ -53,7 +55,6 @@ namespace Rvelent {
             ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{entity});
         }
 
-        // Drag-and-drop reparenting source
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
             const uint32_t id = static_cast<uint32_t>(entt::to_integral(entity));
             ImGui::SetDragDropPayload("RVELENT_ENTITY", &id, sizeof(id));
@@ -61,16 +62,19 @@ namespace Rvelent {
             ImGui::EndDragDropSource();
         }
 
-        // Drop onto entity to make it parent
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* preview = ImGui::AcceptDragDropPayload("RVELENT_ENTITY", ImGuiDragDropFlags_AcceptBeforeDelivery)) {
                 const entt::entity dragged = static_cast<entt::entity>(*static_cast<const uint32_t*>(preview->Data));
                 if (dragged != entity && dragged != sceneRoot) {
                     ImGui::GetWindowDrawList()->AddRect(
                         ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-                        IM_COL32(60, 175, 255, 255), 3.0f, 0, 1.5f);
+                        EditorTheme::ToCol32(pal.selectionBorder), 3.0f, 0, 1.5f);
                     if (preview->IsDelivery()) {
+                        const std::string before = SceneSerializer::SerializeToString(scene);
                         scene.SetParent(dragged, entity);
+                        if (ctx.commitSceneUndoFn) {
+                            ctx.commitSceneUndoFn("Reparent Entity", before);
+                        }
                     }
                 }
             }
@@ -79,12 +83,20 @@ namespace Rvelent {
 
         if (ImGui::BeginPopupContextItem("EntityContextMenu")) {
             if (ImGui::MenuItem("Create Child Entity")) {
+                const std::string before = SceneSerializer::SerializeToString(scene);
                 const auto child = scene.CreateEntity("Child Entity");
                 scene.SetParent(child, entity);
+                if (ctx.commitSceneUndoFn) {
+                    ctx.commitSceneUndoFn("Create Child Entity", before);
+                }
                 ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{child});
             }
             if (hier && hier->parent != entt::null && ImGui::MenuItem("Detach to Root")) {
+                const std::string before = SceneSerializer::SerializeToString(scene);
                 scene.DetachFromParent(entity);
+                if (ctx.commitSceneUndoFn) {
+                    ctx.commitSceneUndoFn("Detach Entity", before);
+                }
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Delete")) {
@@ -116,23 +128,99 @@ namespace Rvelent {
         if (ImGui::Begin("Outliner", &m_Open)) {
             auto& scene = ctx.engine->GetActiveScene();
             auto& registry = scene.GetRegistry();
+            const auto& pal = EditorTheme::GetPalette();
 
             ImGui::SetNextItemWidth(-76.0f);
             ImGui::InputTextWithHint("##Filter", "Search entities...", m_Filter, sizeof(m_Filter));
             ImGui::SameLine();
             if (EditorWidgets::GreenAddButton("+ Add", ImVec2(-1.0f, 0.0f))) {
-                const auto e = scene.CreateEntity("Entity");
-                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                ImGui::OpenPopup("AddEntityPopup");
             }
+
+            if (ImGui::BeginPopup("AddEntityPopup")) {
+                auto spawnMesh = [&](const char* displayName, const char* meshAssetPath) {
+                    const std::string before = SceneSerializer::SerializeToString(scene);
+                    const auto e = scene.CreateEntity(displayName);
+                    auto& mc = registry.emplace<MeshComponent>(e);
+                    mc.assetPath = meshAssetPath;
+                    if (ctx.commitSceneUndoFn) {
+                        ctx.commitSceneUndoFn(std::string("Create ") + displayName, before);
+                    }
+                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                };
+
+                ImGui::TextDisabled("BASIC");
+                if (ImGui::MenuItem("Empty Entity")) {
+                    const std::string before = SceneSerializer::SerializeToString(scene);
+                    const auto e = scene.CreateEntity("Entity");
+                    if (ctx.commitSceneUndoFn) {
+                        ctx.commitSceneUndoFn("Create Empty Entity", before);
+                    }
+                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                }
+
+                ImGui::Separator();
+                ImGui::TextDisabled("SHAPES");
+                if (ImGui::MenuItem("Cube"))   spawnMesh("Cube",   "engine://Meshes/Cube.rmesh");
+                if (ImGui::MenuItem("Sphere")) spawnMesh("Sphere", "engine://Meshes/Sphere.rmesh");
+                if (ImGui::MenuItem("Torus"))  spawnMesh("Torus",  "engine://Meshes/Torus.rmesh");
+                if (ImGui::MenuItem("Cone"))   spawnMesh("Cone",   "engine://Meshes/Cone.rmesh");
+                if (ImGui::MenuItem("Plane"))  spawnMesh("Plane",  "engine://Meshes/Plane.rmesh");
+
+                ImGui::Separator();
+                ImGui::TextDisabled("LIGHTS & CINEMATICS");
+                if (ImGui::MenuItem("Directional Light")) {
+                    const std::string before = SceneSerializer::SerializeToString(scene);
+                    const auto e = scene.CreateEntity("Directional Light");
+                    registry.get<TransformComponent>(e).rotationEuler = {25.0f, 0.0f, 35.0f};
+                    registry.emplace<LightComponent>(e);
+                    if (ctx.commitSceneUndoFn) {
+                        ctx.commitSceneUndoFn("Create Directional Light", before);
+                    }
+                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                }
+                if (ImGui::MenuItem("Camera")) {
+                    const std::string before = SceneSerializer::SerializeToString(scene);
+                    const auto e = scene.CreateEntity("Camera");
+                    registry.emplace<CameraComponent>(e).primary = false;
+                    if (ctx.commitSceneUndoFn) {
+                        ctx.commitSceneUndoFn("Create Camera", before);
+                    }
+                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                }
+
+                if (!ctx.extensionSpawnItems.empty()) {
+                    ImGui::Separator();
+                    ImGui::TextDisabled("PLUGINS");
+                    for (const auto& item : ctx.extensionSpawnItems) {
+                        if (ImGui::MenuItem(item.label.c_str()) && item.spawnFn) {
+                            const std::string before = SceneSerializer::SerializeToString(scene);
+                            item.spawnFn(scene);
+                            if (ctx.commitSceneUndoFn) {
+                                ctx.commitSceneUndoFn("Create " + item.label, before);
+                            }
+                        }
+                    }
+                }
+
+                ImGui::Separator();
+                ImGui::TextDisabled("MODULES (COMING SOON)");
+                ImGui::BeginDisabled();
+                ImGui::MenuItem("Audio Source");
+                ImGui::MenuItem("RigidBody Collider");
+                ImGui::EndDisabled();
+
+                ImGui::EndPopup();
+            }
+
             ImGui::Separator();
 
-            // Pinned Scene Root (also acts as drop target to unparent entities to top level)
             const entt::entity sceneRoot = scene.EnsureSceneRoot("Scene Root");
             if (const auto* rootTag = registry.try_get<TagComponent>(sceneRoot)) {
                 if (EditorTheme::ContainsCaseInsensitive(rootTag->tag, m_Filter)) {
                     ImGui::PushID(static_cast<int>(entt::to_integral(sceneRoot)));
                     const bool rootSelected = (ctx.selectedEntity == sceneRoot);
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.78f, 1.0f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_Text, pal.accentHover);
                     char label[160]{};
                     std::snprintf(label, sizeof(label), "[Scene]  %s", rootTag->tag.c_str());
                     if (ImGui::Selectable(label, rootSelected)) {
@@ -145,9 +233,13 @@ namespace Rvelent {
                             const entt::entity dragged = static_cast<entt::entity>(*static_cast<const uint32_t*>(preview->Data));
                             ImGui::GetWindowDrawList()->AddRect(
                                 ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-                                IM_COL32(60, 175, 255, 255), 3.0f, 0, 1.5f);
+                                EditorTheme::ToCol32(pal.selectionBorder), 3.0f, 0, 1.5f);
                             if (preview->IsDelivery()) {
+                                const std::string before = SceneSerializer::SerializeToString(scene);
                                 scene.DetachFromParent(dragged);
+                                if (ctx.commitSceneUndoFn) {
+                                    ctx.commitSceneUndoFn("Detach Entity to Root", before);
+                                }
                             }
                         }
                         ImGui::EndDragDropTarget();
@@ -169,7 +261,6 @@ namespace Rvelent {
                 }
             }
 
-            // Remaining space below hierarchy acts as unparent drop target to move back to root
             const float availY = std::max(40.0f, ImGui::GetContentRegionAvail().y);
             ImGui::InvisibleButton("##RootUnparentZone", ImVec2(-1.0f, availY));
             if (ImGui::BeginDragDropTarget()) {
@@ -177,19 +268,27 @@ namespace Rvelent {
                     const entt::entity dragged = static_cast<entt::entity>(*static_cast<const uint32_t*>(preview->Data));
                     ImGui::GetWindowDrawList()->AddRect(
                         ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-                        IM_COL32(60, 175, 255, 160), 3.0f, 0, 1.5f);
+                        EditorTheme::ToCol32(pal.selectionBorder), 3.0f, 0, 1.5f);
                     if (preview->IsDelivery()) {
+                        const std::string before = SceneSerializer::SerializeToString(scene);
                         scene.DetachFromParent(dragged);
+                        if (ctx.commitSceneUndoFn) {
+                            ctx.commitSceneUndoFn("Detach Entity to Root", before);
+                        }
                     }
                 }
                 ImGui::EndDragDropTarget();
             }
 
             if (m_PendingDelete != entt::null && m_PendingDelete != sceneRoot) {
+                const std::string before = SceneSerializer::SerializeToString(scene);
                 if (ctx.selectedEntity == m_PendingDelete) {
                     ctx.selectedEntity = sceneRoot;
                 }
                 scene.DestroyEntity(m_PendingDelete);
+                if (ctx.commitSceneUndoFn) {
+                    ctx.commitSceneUndoFn("Delete Entity", before);
+                }
             }
         }
         ImGui::End();
