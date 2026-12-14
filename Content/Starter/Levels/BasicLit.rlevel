@@ -1,0 +1,61 @@
+{
+  "version": 2,
+  "entities": [
+    {
+      "tag": "Scene Root",
+      "sceneSettings": {
+        "controllerName": "DefaultSceneController",
+        "skyClearColor": [0.085, 0.095, 0.125],
+        "gravity": [0.0, 0.0, -9.81],
+        "description": "Basic lit engine level template"
+      },
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      }
+    },
+    {
+      "tag": "Main Camera",
+      "transform": {
+        "position": [0.0, -6.2, 2.8],
+        "rotation": [-16.0, 0.0, 90.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "camera": {
+        "fov": 45.0,
+        "near": 0.1,
+        "far": 200.0,
+        "primary": true
+      }
+    },
+    {
+      "tag": "Directional Light",
+      "transform": {
+        "position": [0.0, 0.0, 4.0],
+        "rotation": [25.0, 0.0, 35.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "light": {
+        "type": 0,
+        "color": [1.0, 0.96, 0.90],
+        "intensity": 1.25
+      }
+    },
+    {
+      "tag": "Ground Plane",
+      "transform": {
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [4.0, 4.0, 1.0]
+      },
+      "mesh": {
+        "preset": 4,
+        "type": 0,
+        "color": [0.22, 0.24, 0.28, 1.0],
+        "assetPath": "",
+        "visible": true
+      }
+    }
+  ]
+}
