@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "Runtime/Core/Export.h"
 #include "Runtime/Core/Types.h"
 #include "Runtime/Interfaces/Platform/IWindow.h"
 
@@ -14,6 +15,12 @@ namespace Rvelent {
     class UpdateScheduler;
 
     inline constexpr uint32_t kModuleAbiVersion = 1;
+    inline constexpr uint32_t kModuleMagic = 0x52564D44u; // 'RVMD'
+#if defined(NDEBUG)
+    inline constexpr bool kModuleIsDebugBuild = false;
+#else
+    inline constexpr bool kModuleIsDebugBuild = true;
+#endif
 
     enum class BootStage : uint8_t {
         Uninitialized = 0,
@@ -71,4 +78,29 @@ namespace Rvelent {
         virtual void Shutdown(IModuleHost& host) = 0;
     };
 
+    /**
+     * @brief Versioned C ABI handshake exported by external dynamic .rmodule / .rplugin binaries.
+     */
+    struct ModuleBinaryExport {
+        uint32_t magic = kModuleMagic;
+        uint32_t abiVersion = kModuleAbiVersion;
+        bool isDebugBuild = kModuleIsDebugBuild;
+        const char* moduleId = nullptr;
+        IModule* (*createModuleFn)() = nullptr;
+        void (*destroyModuleFn)(IModule*) = nullptr;
+    };
+
 }
+
+#define RV_EXPORT_DYNAMIC_MODULE(ModuleClass, ModuleIdStr)                                  \
+    extern "C" RV_EXPORT const ::Rvelent::ModuleBinaryExport* RvelentExportModule() {       \
+        static const ::Rvelent::ModuleBinaryExport kExport{                                 \
+            .magic = ::Rvelent::kModuleMagic,                                               \
+            .abiVersion = ::Rvelent::kModuleAbiVersion,                                     \
+            .isDebugBuild = ::Rvelent::kModuleIsDebugBuild,                                 \
+            .moduleId = ModuleIdStr,                                                        \
+            .createModuleFn = []() -> ::Rvelent::IModule* { return new ModuleClass(); },    \
+            .destroyModuleFn = [](::Rvelent::IModule* mod) { delete mod; }                  \
+        };                                                                                  \
+        return &kExport;                                                                    \
+    }

@@ -32,9 +32,10 @@ namespace Rvelent {
         RvelentEngine();
         ~RvelentEngine() override;
 
+        void SetExecutablePath(const std::filesystem::path& exePath);
         void RegisterModule(Scope<IModule> module);
 
-        Result<void> Initialize(const WindowProps& windowProps = {});
+        Result<void> Initialize(const WindowProps& windowProps = {}, bool editorMode = false);
         void Run();
         void Shutdown();
 
@@ -85,6 +86,7 @@ namespace Rvelent {
         bool m_Running = false;
         bool m_IsRenderingFrame = false;
         bool m_IsPIE = false;
+        bool m_EditorMode = false;
     };
 
 }

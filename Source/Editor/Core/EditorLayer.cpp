@@ -297,17 +297,18 @@ namespace Rvelent {
         if (!m_Context.engine) {
             return;
         }
-        auto res = ProjectManager::LoadProject(rprojPath);
+        auto res = m_Context.engine->OpenProject(rprojPath);
         if (!res) {
             RV_ERROR("Failed to open project: {}", res.error().message);
             return;
         }
+        const auto& proj = ProjectManager::GetActiveProject();
 
         m_Context.contentActiveRoot = VFS::GetProjectContentRoot();
         m_Context.contentCurrentDir = m_Context.contentActiveRoot;
         m_Context.preferences.showEngineContent = false;
 
-        const auto startupPath = VFS::Resolve(res->startupLevel);
+        const auto startupPath = VFS::Resolve(proj.startupLevel);
         if (std::filesystem::exists(startupPath)) {
             OpenLevel(startupPath);
         } else {

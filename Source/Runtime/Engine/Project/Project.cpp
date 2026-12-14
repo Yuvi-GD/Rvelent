@@ -35,6 +35,13 @@ namespace Rvelent {
             desc.engineVersion = root.value("engineVersion", "0.1");
             desc.startupLevel = root.value("startupLevel", "project://Levels/Main.rlevel");
             desc.gameManagerClass = root.value("gameManagerClass", "GameManager");
+            if (root.contains("enabledPlugins") && root["enabledPlugins"].is_array()) {
+                for (const auto& p : root["enabledPlugins"]) {
+                    if (p.is_string()) {
+                        desc.enabledPlugins.push_back(p.get<std::string>());
+                    }
+                }
+            }
             desc.projectDir = rprojPath.parent_path();
             desc.projectFilePath = std::filesystem::weakly_canonical(rprojPath);
             return desc;
@@ -50,6 +57,7 @@ namespace Rvelent {
                 {"engineVersion", desc.engineVersion},
                 {"startupLevel", desc.startupLevel},
                 {"gameManagerClass", desc.gameManagerClass},
+                {"enabledPlugins", desc.enabledPlugins},
             };
 
             std::ofstream out(desc.projectFilePath, std::ios::binary | std::ios::trunc);
