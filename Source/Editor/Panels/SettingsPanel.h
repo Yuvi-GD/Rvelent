@@ -16,7 +16,9 @@ namespace Rvelent {
         static void SaveEngineConfig(const EditorContext& ctx);
 
     private:
-        int m_CategoryIdx = 0; // 0 = Preferences, 1 = Project, 2 = Configuration
+        int m_SegmentIdx = 0;     // 0 = Preferences, 1 = Project, 2 = Configuration
+        int m_SubCategoryIdx = 0; // 0 = All, 1..N = Subcategories for active segment
+        char m_Search[128]{};
     };
 
 }
