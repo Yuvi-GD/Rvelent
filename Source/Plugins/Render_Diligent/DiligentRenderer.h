@@ -1,0 +1,112 @@
+#pragma once
+
+#include <array>
+#include <filesystem>
+#include <string>
+#include <unordered_map>
+#include "Runtime/Engine/Assets/Mesh.h"
+#include "Runtime/Interfaces/Assets/IAssetImporter.h"
+#include "Runtime/Interfaces/Render/IRenderer.h"
+
+#include <Common/interface/RefCntAutoPtr.hpp>
+#include <Graphics/GraphicsEngine/interface/Buffer.h>
+#include <Graphics/GraphicsEngine/interface/DeviceContext.h>
+#include <Graphics/GraphicsEngine/interface/PipelineState.h>
+#include <Graphics/GraphicsEngine/interface/RenderDevice.h>
+#include <Graphics/GraphicsEngine/interface/ShaderResourceBinding.h>
+#include <Graphics/GraphicsEngine/interface/SwapChain.h>
+#include <Graphics/GraphicsEngine/interface/Texture.h>
+
+namespace Rvelent {
+
+    class DiligentRenderer final : public IRenderer {
+    public:
+        DiligentRenderer() = default;
+        ~DiligentRenderer() override;
+
+        Result<void> Initialize(const RenderInitParams& params) override;
+        void Shutdown() override;
+
+        void BeginFrame() override;
+        void RenderScene(const Scene& scene) override;
+        void EndFrame() override;
+
+        void Resize(uint32_t width, uint32_t height) override;
+        void ResizeViewport(uint32_t width, uint32_t height) override;
+        void SetGridVisible(bool visible) override { m_ShowGrid = visible; }
+        void SetScenePaused(bool paused) override { m_Paused = paused; }
+        void SetOrthographic(bool ortho) override { m_Orthographic = ortho; }
+        void SetShadingMode(uint8_t mode) override { m_ShadingMode = mode; }
+        std::string_view GetBackendName() const override { return "DiligentEngine"; }
+
+        void SetUIOverlayCallback(UIOverlayCallback callback) override {
+            m_UIOverlayCallback = std::move(callback);
+        }
+
+        void* GetNativeDevice() const override { return m_Device.RawPtr(); }
+        void* GetNativeContext() const override { return m_ImmediateContext.RawPtr(); }
+        void* GetNativeSwapChain() const override { return m_SwapChain.RawPtr(); }
+        void* GetViewportTexture() const override { return m_ViewportSRV.RawPtr(); }
+
+    private:
+        struct GPUMesh {
+            Diligent::RefCntAutoPtr<Diligent::IBuffer> vertexBuffer;
+            Diligent::RefCntAutoPtr<Diligent::IBuffer> indexBuffer;
+            uint32_t indexCount = 0;
+            bool failed = false;
+            std::filesystem::file_time_type lastWriteTime{};
+        };
+
+        void CreateMeshPipeline();
+        void CreateSkyPipeline();
+        void CreateGridPipeline();
+        void CreateSceneBuffers();
+        void CreateViewportTargets(uint32_t width, uint32_t height);
+        GPUMesh UploadMeshData(const MeshData& data);
+        const GPUMesh* ResolveImportedMesh(const std::string& virtualPath);
+
+        Diligent::RefCntAutoPtr<Diligent::IRenderDevice> m_Device;
+        Diligent::RefCntAutoPtr<Diligent::IDeviceContext> m_ImmediateContext;
+        Diligent::RefCntAutoPtr<Diligent::ISwapChain> m_SwapChain;
+
+        // Lit 3D Mesh Pipeline & Preset Cache
+        Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_MeshPSO;
+        Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_MeshWireframePSO;
+        Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> m_MeshSRB;
+        Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> m_MeshWireframeSRB;
+        Diligent::RefCntAutoPtr<Diligent::IBuffer> m_MeshCB;
+        std::array<GPUMesh, 5> m_PresetMeshes;
+        std::unordered_map<std::string, GPUMesh> m_ImportedMeshCache;
+        Scope<IAssetImporter> m_AssetImporter;
+
+        // Procedural Atmospheric Sky
+        Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_SkyPSO;
+        Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> m_SkySRB;
+        Diligent::RefCntAutoPtr<Diligent::IBuffer> m_SkyCB;
+
+        // Procedural Ground Grid
+        Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_GridPSO;
+        Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> m_GridSRB;
+        Diligent::RefCntAutoPtr<Diligent::IBuffer> m_GridVB;
+        Diligent::RefCntAutoPtr<Diligent::IBuffer> m_GridIB;
+        Diligent::RefCntAutoPtr<Diligent::IBuffer> m_GridCB;
+
+        // Offscreen Viewport Targets
+        Diligent::RefCntAutoPtr<Diligent::ITexture> m_ViewportColorTex;
+        Diligent::RefCntAutoPtr<Diligent::ITextureView> m_ViewportRTV;
+        Diligent::RefCntAutoPtr<Diligent::ITextureView> m_ViewportSRV;
+        Diligent::RefCntAutoPtr<Diligent::ITexture> m_ViewportDepthTex;
+        Diligent::RefCntAutoPtr<Diligent::ITextureView> m_ViewportDSV;
+
+        uint32_t m_ViewportWidth = 1280;
+        uint32_t m_ViewportHeight = 720;
+        bool m_ShowGrid = true;
+        bool m_Paused = false;
+        bool m_Orthographic = false;
+        uint8_t m_ShadingMode = 0;
+
+        UIOverlayCallback m_UIOverlayCallback;
+        bool m_VSync = true;
+    };
+
+}
