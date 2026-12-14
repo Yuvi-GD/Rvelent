@@ -31,6 +31,7 @@ namespace Rvelent::EditorTheme {
         style.WindowBorderSize = 1.0f;
         style.FrameBorderSize = 1.0f;
         style.TabBarBorderSize = 1.0f;
+        style.DockingNodeHasCloseButton = false; // Keep only the per-tab close button next to the title
         style.WindowPadding = ImVec2(8.0f, 8.0f);
         style.FramePadding = ImVec2(6.0f, 4.0f);
         style.ItemSpacing = ImVec2(6.0f, 5.0f);

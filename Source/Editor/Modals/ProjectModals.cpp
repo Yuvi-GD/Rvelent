@@ -1,16 +1,183 @@
 #include "Editor/Modals/ProjectModals.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <filesystem>
 #include <imgui.h>
+#include <SDL3/SDL.h>
 
 #include "Editor/Core/EditorContext.h"
+#include "Editor/Core/EditorWidgets.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Project/Project.h"
 
 namespace Rvelent {
+
+    void ProjectModals::DrawStartupProjectBrowser(EditorContext& ctx) {
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(vp->WorkPos);
+        ImGui::SetNextWindowSize(vp->WorkSize);
+
+        const ImGuiWindowFlags winFlags =
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings;
+
+        if (ImGui::Begin("Rvelent Project Browser", nullptr, winFlags)) {
+            const ImVec2 avail = ImGui::GetContentRegionAvail();
+            const float boxW = std::min(880.0f, avail.x - 48.0f);
+            const float boxH = std::min(560.0f, avail.y - 48.0f);
+            ImGui::SetCursorPos(ImVec2((avail.x - boxW) * 0.5f, (avail.y - boxH) * 0.5f));
+
+            ImGui::BeginChild("ProjectLauncherCard", ImVec2(boxW, boxH), true);
+
+            // Header + Top Segment Bar
+            ImGui::TextColored(ImVec4(0.35f, 0.72f, 1.0f, 1.0f), "RVELENT PROJECT BROWSER");
+            ImGui::SameLine();
+            ImGui::TextDisabled("  Select an existing project or create one from a template");
+            ImGui::Separator();
+            ImGui::Spacing();
+
+            auto drawSegmentBtn = [&](const char* label, int idx) {
+                const bool active = (m_StartupTabIdx == idx);
+                if (active) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.50f, 0.88f, 1.0f));
+                }
+                if (ImGui::Button(label, ImVec2(140.0f, 30.0f))) {
+                    m_StartupTabIdx = idx;
+                }
+                if (active) {
+                    ImGui::PopStyleColor();
+                }
+            };
+            drawSegmentBtn("Projects", 0);
+            ImGui::SameLine(0.0f, 8.0f);
+            drawSegmentBtn("Templates", 1);
+
+            ImGui::SameLine();
+            const float exitX = ImGui::GetWindowContentRegionMax().x - 224.0f;
+            if (exitX > ImGui::GetCursorPosX() + 12.0f) {
+                ImGui::SetCursorPosX(exitX);
+            }
+            if (ImGui::Button("Browse .rproj...", ImVec2(130.0f, 30.0f)) && ctx.browseProjectDialogFn) {
+                ctx.browseProjectDialogFn();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Exit", ImVec2(80.0f, 30.0f))) {
+                SDL_Event quitEvent{};
+                quitEvent.type = SDL_EVENT_QUIT;
+                SDL_PushEvent(&quitEvent);
+            }
+
+            ImGui::Spacing();
+            ImGui::Separator();
+
+            const float bodyH = ImGui::GetContentRegionAvail().y - 60.0f;
+
+            if (m_StartupTabIdx == 0) {
+                const auto localProjects = ProjectManager::DiscoverLocalProjects();
+                ImGui::BeginChild("LauncherProjectsBody", ImVec2(0.0f, bodyH));
+                if (localProjects.empty()) {
+                    ImGui::Spacing();
+                    ImGui::TextDisabled("No projects found in Projects/. Switch to 'Templates' to create your first project, or click 'Browse .rproj...'.");
+                } else {
+                    if (m_SelectedLocalProjectIdx >= static_cast<int>(localProjects.size())) {
+                        m_SelectedLocalProjectIdx = 0;
+                    }
+                    constexpr float cardW = 240.0f;
+                    constexpr float cardH = 110.0f;
+                    const int cols = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / (cardW + 12.0f)));
+                    for (int i = 0; i < static_cast<int>(localProjects.size()); ++i) {
+                        if (i % cols != 0) ImGui::SameLine(0.0f, 12.0f);
+                        const auto& proj = localProjects[i];
+                        const bool sel = (i == m_SelectedLocalProjectIdx);
+                        ImGui::PushID(i);
+                        const ImVec2 pos = ImGui::GetCursorScreenPos();
+                        if (ImGui::InvisibleButton("##ProjCard", ImVec2(cardW, cardH))) {
+                            m_SelectedLocalProjectIdx = i;
+                        }
+                        const bool hovered = ImGui::IsItemHovered();
+                        if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && ctx.openProjectFn) {
+                            ctx.openProjectFn(proj.projectFilePath);
+                        }
+                        ImDrawList* dl = ImGui::GetWindowDrawList();
+                        const ImVec2 pMax(pos.x + cardW, pos.y + cardH);
+                        dl->AddRectFilled(pos, pMax, sel ? IM_COL32(34, 58, 92, 255) : (hovered ? IM_COL32(42, 46, 54, 255) : IM_COL32(28, 30, 35, 255)), 5.0f);
+                        dl->AddRectFilled(pos, ImVec2(pMax.x, pos.y + 4.0f), IM_COL32(56, 162, 250, 255), 5.0f, ImDrawFlags_RoundCornersTop);
+                        dl->AddRect(pos, pMax, sel ? IM_COL32(46, 146, 248, 255) : IM_COL32(55, 58, 66, 255), 5.0f, 0, sel ? 2.0f : 1.0f);
+                        dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 16.0f), IM_COL32(236, 240, 246, 255), proj.name.c_str());
+                        dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 42.0f), IM_COL32(150, 158, 172, 255), proj.projectDir.filename().string().c_str());
+                        dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 68.0f), IM_COL32(118, 126, 140, 255), proj.startupLevel.c_str());
+                        ImGui::PopID();
+                    }
+                }
+                ImGui::EndChild();
+
+                ImGui::Separator();
+                ImGui::Spacing();
+                const bool canOpen = !localProjects.empty();
+                if (!canOpen) ImGui::BeginDisabled();
+                if (ImGui::Button("Open Project", ImVec2(160.0f, 32.0f)) && canOpen && ctx.openProjectFn) {
+                    ctx.openProjectFn(localProjects[m_SelectedLocalProjectIdx].projectFilePath);
+                }
+                if (!canOpen) ImGui::EndDisabled();
+            } else {
+                const auto templates = ProjectManager::DiscoverTemplates();
+                if (ImGui::BeginTable("LauncherTplSplit", 2, ImGuiTableFlags_BordersInnerV)) {
+                    ImGui::TableSetupColumn("List", ImGuiTableColumnFlags_WidthFixed, 220.0f);
+                    ImGui::TableSetupColumn("Detail", ImGuiTableColumnFlags_WidthStretch);
+                    ImGui::TableNextRow();
+
+                    ImGui::TableSetColumnIndex(0);
+                    ImGui::BeginChild("LauncherTplList", ImVec2(0.0f, bodyH));
+                    if (m_SelectedTemplateIdx >= static_cast<int>(templates.size())) {
+                        m_SelectedTemplateIdx = 0;
+                    }
+                    for (int i = 0; i < static_cast<int>(templates.size()); ++i) {
+                        if (ImGui::Selectable(templates[i].name.c_str(), i == m_SelectedTemplateIdx, ImGuiSelectableFlags_NoAutoClosePopups)) {
+                            m_SelectedTemplateIdx = i;
+                        }
+                    }
+                    ImGui::EndChild();
+
+                    ImGui::TableSetColumnIndex(1);
+                    ImGui::BeginChild("LauncherTplDetail", ImVec2(0.0f, bodyH));
+                    if (!templates.empty()) {
+                        const auto& tpl = templates[m_SelectedTemplateIdx];
+                        ImGui::TextColored(ImVec4(0.35f, 0.72f, 1.0f, 1.0f), "%s", tpl.name.c_str());
+                        ImGui::Separator();
+                        ImGui::Spacing();
+                        ImGui::TextWrapped("%s", tpl.description.empty() ? "Starter project template." : tpl.description.c_str());
+                        ImGui::Spacing();
+                        ImGui::TextDisabled("Target Folder: Projects/%s/", m_NewProjectName);
+                    }
+                    ImGui::EndChild();
+                    ImGui::EndTable();
+                }
+
+                ImGui::Separator();
+                ImGui::Spacing();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted("Project Name");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(260.0f);
+                const bool enterPressed = ImGui::InputText("##StartupNewProjName", m_NewProjectName, sizeof(m_NewProjectName), ImGuiInputTextFlags_EnterReturnsTrue);
+                ImGui::SameLine();
+                const bool canCreate = !templates.empty() && m_NewProjectName[0] != '\0';
+                if (!canCreate) ImGui::BeginDisabled();
+                if (EditorWidgets::GreenAddButton("Create Project", ImVec2(150.0f, 0.0f)) || (canCreate && enterPressed)) {
+                    auto res = ProjectManager::CreateProjectFromTemplate(templates[m_SelectedTemplateIdx].templateDir, m_NewProjectName);
+                    if (res && ctx.openProjectFn) {
+                        ctx.openProjectFn(res->projectFilePath);
+                    } else if (!res) {
+                        RV_ERROR("Project creation failed: {}", res.error().message);
+                    }
+                }
+                if (!canCreate) ImGui::EndDisabled();
+            }
+
+            ImGui::EndChild();
+        }
+        ImGui::End();
+    }
 
     void ProjectModals::Draw(EditorContext& ctx) {
         if (ctx.openNewLevelModal) {
@@ -86,7 +253,7 @@ namespace Rvelent {
             ImGui::Separator();
             ImGui::Spacing();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("Level Name:");
+            ImGui::TextUnformatted("Level Name");
             ImGui::SameLine();
             ImGui::SetNextItemWidth(260.0f);
             const bool enterPressed = ImGui::InputText("##NewLevelName", m_NewLevelName, sizeof(m_NewLevelName), ImGuiInputTextFlags_EnterReturnsTrue);
@@ -105,8 +272,10 @@ namespace Rvelent {
 
         // 2. New Folder
         if (ImGui::BeginPopupModal("New Folder", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::Text("Create Folder inside current directory:");
-            ImGui::SetNextItemWidth(300.0f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Folder Name");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(240.0f);
             const bool enterPressed = ImGui::InputText("##NewFolderName", m_NewFolderName, sizeof(m_NewFolderName), ImGuiInputTextFlags_EnterReturnsTrue);
             ImGui::Spacing();
 
@@ -170,7 +339,7 @@ namespace Rvelent {
 
             ImGui::Separator();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("Project Name:");
+            ImGui::TextUnformatted("Project Name");
             ImGui::SameLine();
             ImGui::SetNextItemWidth(260.0f);
             const bool enterPressed = ImGui::InputText("##NewProjectName", m_NewProjectName, sizeof(m_NewProjectName), ImGuiInputTextFlags_EnterReturnsTrue);
@@ -202,14 +371,14 @@ namespace Rvelent {
             ImGui::EndPopup();
         }
 
-        // 4. Open Existing Local Project
-        ImGui::SetNextWindowSize(ImVec2(600.0f, 360.0f), ImGuiCond_Appearing);
+        // 4. Open Existing Project (using native Browse .rproj OS dialog — no path pasting required!)
+        ImGui::SetNextWindowSize(ImVec2(560.0f, 320.0f), ImGuiCond_Appearing);
         if (ImGui::BeginPopupModal("Open Project", nullptr, ImGuiWindowFlags_NoResize)) {
             const auto localProjects = ProjectManager::DiscoverLocalProjects();
             ImGui::Text("Local Projects (Projects/):");
-            ImGui::BeginChild("LocalProjectsList", ImVec2(0.0f, 180.0f), true);
+            ImGui::BeginChild("LocalProjectsList", ImVec2(0.0f, 200.0f), true);
             if (localProjects.empty()) {
-                ImGui::TextDisabled("No local projects yet. Use File -> New Project...");
+                ImGui::TextDisabled("No local projects yet. Use File -> New Project... or Browse .rproj...");
             } else {
                 if (m_SelectedLocalProjectIdx >= static_cast<int>(localProjects.size())) {
                     m_SelectedLocalProjectIdx = 0;
@@ -220,7 +389,6 @@ namespace Rvelent {
                     if (ImGui::Selectable((proj.name + "   [" + proj.projectDir.filename().string() + "]").c_str(),
                                           sel, ImGuiSelectableFlags_NoAutoClosePopups | ImGuiSelectableFlags_AllowDoubleClick)) {
                         m_SelectedLocalProjectIdx = i;
-                        std::snprintf(m_OpenProjectPathBuf, sizeof(m_OpenProjectPathBuf), "%s", proj.projectFilePath.string().c_str());
                         if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && ctx.openProjectFn) {
                             ctx.openProjectFn(proj.projectFilePath);
                             ImGui::CloseCurrentPopup();
@@ -231,22 +399,21 @@ namespace Rvelent {
             ImGui::EndChild();
 
             ImGui::Spacing();
-            ImGui::Text("Project File (.rproj):");
-            ImGui::SetNextItemWidth(-1.0f);
-            ImGui::InputTextWithHint("##RprojPath", "C:/path/to/MyProject.rproj", m_OpenProjectPathBuf, sizeof(m_OpenProjectPathBuf));
-            ImGui::Spacing();
+            const bool hasSel = !localProjects.empty();
+            if (!hasSel) ImGui::BeginDisabled();
+            if (ImGui::Button("Open Selected", ImVec2(130.0f, 0.0f)) && hasSel && ctx.openProjectFn) {
+                ctx.openProjectFn(localProjects[m_SelectedLocalProjectIdx].projectFilePath);
+                ImGui::CloseCurrentPopup();
+            }
+            if (!hasSel) ImGui::EndDisabled();
 
-            if (ImGui::Button("Open", ImVec2(130.0f, 0.0f)) && ctx.openProjectFn) {
-                if (m_OpenProjectPathBuf[0] != '\0') {
-                    ctx.openProjectFn(m_OpenProjectPathBuf);
-                    ImGui::CloseCurrentPopup();
-                } else if (!localProjects.empty()) {
-                    ctx.openProjectFn(localProjects[m_SelectedLocalProjectIdx].projectFilePath);
-                    ImGui::CloseCurrentPopup();
-                }
+            ImGui::SameLine();
+            if (ImGui::Button("Browse .rproj...", ImVec2(140.0f, 0.0f)) && ctx.browseProjectDialogFn) {
+                ctx.browseProjectDialogFn();
+                ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if (ImGui::Button("Cancel", ImVec2(130.0f, 0.0f))) {
+            if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f))) {
                 ImGui::CloseCurrentPopup();
             }
             ImGui::EndPopup();
