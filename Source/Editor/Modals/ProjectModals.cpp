@@ -14,6 +14,92 @@
 
 namespace Rvelent {
 
+    namespace {
+        struct BrowserCardItem {
+            std::string title;
+            std::string subtitle;
+            std::string description;
+            std::string location;
+            ImVec4 accent;
+        };
+
+        void DrawCardGridWithInspector(
+            const char* tableId,
+            const std::vector<BrowserCardItem>& items,
+            int& selectedIdx,
+            float bodyH,
+            const std::function<void(int)>& onDoubleClick = {}) {
+
+            const auto& pal = EditorTheme::GetPalette();
+            if (!items.empty() && selectedIdx >= static_cast<int>(items.size())) {
+                selectedIdx = 0;
+            }
+
+            if (ImGui::BeginTable(tableId, 2, ImGuiTableFlags_BordersInnerV)) {
+                ImGui::TableSetupColumn("Cards", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Inspector", ImGuiTableColumnFlags_WidthFixed, 230.0f);
+                ImGui::TableNextRow();
+
+                ImGui::TableSetColumnIndex(0);
+                ImGui::BeginChild("CardsGrid", ImVec2(0.0f, bodyH));
+                if (items.empty()) {
+                    ImGui::TextDisabled("No items found.");
+                } else {
+                    constexpr float cardW = 176.0f;
+                    constexpr float cardH = 84.0f;
+                    const int cols = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / (cardW + 10.0f)));
+                    for (int i = 0; i < static_cast<int>(items.size()); ++i) {
+                        if (i % cols != 0) ImGui::SameLine(0.0f, 10.0f);
+                        const auto& item = items[i];
+                        const bool sel = (i == selectedIdx);
+
+                        ImGui::PushID(i);
+                        const ImVec2 pos = ImGui::GetCursorScreenPos();
+                        if (ImGui::InvisibleButton("##Card", ImVec2(cardW, cardH))) {
+                            selectedIdx = i;
+                        }
+                        const bool hovered = ImGui::IsItemHovered();
+                        if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && onDoubleClick) {
+                            onDoubleClick(i);
+                        }
+
+                        ImDrawList* dl = ImGui::GetWindowDrawList();
+                        const ImVec2 pMax(pos.x + cardW, pos.y + cardH);
+                        const ImVec4 bg = sel ? pal.cardSelectedBg : (hovered ? pal.cardHover : pal.cardBg);
+                        const ImVec4 brd = sel ? pal.selectionBorder : pal.cardBorder;
+                        dl->AddRectFilled(pos, pMax, EditorTheme::ToCol32(bg), 4.0f);
+                        dl->AddRectFilled(pos, ImVec2(pMax.x, pos.y + 3.0f), EditorTheme::ToCol32(item.accent), 4.0f, ImDrawFlags_RoundCornersTop);
+                        dl->AddRect(pos, pMax, EditorTheme::ToCol32(brd), 4.0f, 0, sel ? 1.5f : 1.0f);
+
+                        dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 16.0f), EditorTheme::ToCol32(pal.textPrimary), item.title.c_str());
+                        dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 42.0f), EditorTheme::ToCol32(pal.textMuted), item.subtitle.c_str());
+                        ImGui::PopID();
+                    }
+                }
+                ImGui::EndChild();
+
+                ImGui::TableSetColumnIndex(1);
+                ImGui::BeginChild("CardsInfo", ImVec2(0.0f, bodyH));
+                if (!items.empty()) {
+                    const auto& active = items[selectedIdx];
+                    ImGui::TextColored(pal.accentHover, "%s", active.title.c_str());
+                    ImGui::Separator();
+                    ImGui::Spacing();
+                    if (!active.description.empty()) {
+                        ImGui::TextWrapped("%s", active.description.c_str());
+                        ImGui::Spacing();
+                    }
+                    if (!active.location.empty()) {
+                        ImGui::TextDisabled("Location");
+                        ImGui::TextWrapped("%s", active.location.c_str());
+                    }
+                }
+                ImGui::EndChild();
+                ImGui::EndTable();
+            }
+        }
+    }
+
     void ProjectModals::DrawProjectBrowserBody(EditorContext& ctx, bool startupMode, bool insidePopup) {
         const auto& pal = EditorTheme::GetPalette();
 
@@ -33,9 +119,7 @@ namespace Rvelent {
         }
         if (ImGui::Button("Browse...", ImVec2(110.0f, 28.0f)) && ctx.browseProjectDialogFn) {
             ctx.browseProjectDialogFn();
-            if (insidePopup) {
-                ImGui::CloseCurrentPopup();
-            }
+            if (insidePopup) ImGui::CloseCurrentPopup();
         }
         if (startupMode) {
             ImGui::SameLine();
@@ -50,76 +134,28 @@ namespace Rvelent {
         ImGui::Separator();
         ImGui::Spacing();
 
-        const float bodyH = std::max(200.0f, ImGui::GetContentRegionAvail().y - 52.0f);
+        const float bodyH = std::max(180.0f, ImGui::GetContentRegionAvail().y - 52.0f);
 
-        // Identical 2-column layout for both Recent Projects and New Project
         if (m_BrowserTabIdx == 0) {
             const auto localProjects = ProjectManager::DiscoverLocalProjects();
-            if (m_SelectedLocalProjectIdx >= static_cast<int>(localProjects.size())) {
-                m_SelectedLocalProjectIdx = 0;
+            std::vector<BrowserCardItem> cards;
+            cards.reserve(localProjects.size());
+            for (const auto& p : localProjects) {
+                cards.push_back(BrowserCardItem{
+                    .title = p.name,
+                    .subtitle = p.projectDir.filename().string(),
+                    .description = p.description.empty() ? "Local Rvelent project." : p.description,
+                    .location = p.projectDir.string(),
+                    .accent = pal.accentPrimary
+                });
             }
 
-            if (ImGui::BeginTable("ProjectBrowserSplit", 2, ImGuiTableFlags_BordersInnerV)) {
-                ImGui::TableSetupColumn("Grid", ImGuiTableColumnFlags_WidthStretch);
-                ImGui::TableSetupColumn("Info", ImGuiTableColumnFlags_WidthFixed, 250.0f);
-                ImGui::TableNextRow();
-
-                ImGui::TableSetColumnIndex(0);
-                ImGui::BeginChild("ProjectsGridPane", ImVec2(0.0f, bodyH));
-                if (localProjects.empty()) {
-                    ImGui::TextDisabled("No projects found in Projects/. Create one under 'New Project' or click 'Browse...'.");
-                } else {
-                    constexpr float cardW = 190.0f;
-                    constexpr float cardH = 88.0f;
-                    const int cols = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / (cardW + 10.0f)));
-                    for (int i = 0; i < static_cast<int>(localProjects.size()); ++i) {
-                        if (i % cols != 0) ImGui::SameLine(0.0f, 10.0f);
-                        const auto& proj = localProjects[i];
-                        const bool sel = (i == m_SelectedLocalProjectIdx);
-
-                        ImGui::PushID(i);
-                        const ImVec2 pos = ImGui::GetCursorScreenPos();
-                        if (ImGui::InvisibleButton("##ProjCard", ImVec2(cardW, cardH))) {
-                            m_SelectedLocalProjectIdx = i;
-                        }
-                        const bool hovered = ImGui::IsItemHovered();
-                        if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && ctx.openProjectFn) {
-                            ctx.openProjectFn(proj.projectFilePath);
-                            if (insidePopup) ImGui::CloseCurrentPopup();
-                        }
-
-                        ImDrawList* dl = ImGui::GetWindowDrawList();
-                        const ImVec2 pMax(pos.x + cardW, pos.y + cardH);
-                        const ImVec4 bg = sel ? pal.cardSelectedBg : (hovered ? pal.cardHover : pal.cardBg);
-                        const ImVec4 brd = sel ? pal.selectionBorder : pal.cardBorder;
-                        dl->AddRectFilled(pos, pMax, EditorTheme::ToCol32(bg), 4.0f);
-                        dl->AddRectFilled(pos, ImVec2(pMax.x, pos.y + 3.0f), EditorTheme::ToCol32(pal.accentPrimary), 4.0f, ImDrawFlags_RoundCornersTop);
-                        dl->AddRect(pos, pMax, EditorTheme::ToCol32(brd), 4.0f, 0, sel ? 1.5f : 1.0f);
-
-                        dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 16.0f), EditorTheme::ToCol32(pal.textPrimary), proj.name.c_str());
-                        dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 42.0f), EditorTheme::ToCol32(pal.textMuted), proj.projectDir.filename().string().c_str());
-                        ImGui::PopID();
-                    }
+            DrawCardGridWithInspector("ProjBrowserSplit", cards, m_SelectedLocalProjectIdx, bodyH, [&](int idx) {
+                if (ctx.openProjectFn) {
+                    ctx.openProjectFn(localProjects[idx].projectFilePath);
+                    if (insidePopup) ImGui::CloseCurrentPopup();
                 }
-                ImGui::EndChild();
-
-                ImGui::TableSetColumnIndex(1);
-                ImGui::BeginChild("ProjectsInfoPane", ImVec2(0.0f, bodyH));
-                if (!localProjects.empty()) {
-                    const auto& activeSel = localProjects[m_SelectedLocalProjectIdx];
-                    ImGui::TextColored(pal.accentHover, "%s", activeSel.name.c_str());
-                    ImGui::Separator();
-                    ImGui::Spacing();
-                    if (!activeSel.description.empty()) {
-                        ImGui::TextWrapped("%s", activeSel.description.c_str());
-                        ImGui::Spacing();
-                    }
-                    ImGui::TextDisabled("Location");
-                    ImGui::TextWrapped("%s", activeSel.projectDir.string().c_str());
-                }
-                ImGui::EndChild();
-                ImGui::EndTable();
-            }
+            });
 
             ImGui::Separator();
             ImGui::Spacing();
@@ -138,61 +174,19 @@ namespace Rvelent {
             }
         } else {
             const auto templates = ProjectManager::DiscoverTemplates();
-            if (m_SelectedTemplateIdx >= static_cast<int>(templates.size())) {
-                m_SelectedTemplateIdx = 0;
+            std::vector<BrowserCardItem> cards;
+            cards.reserve(templates.size());
+            for (const auto& t : templates) {
+                cards.push_back(BrowserCardItem{
+                    .title = t.name,
+                    .subtitle = "Template",
+                    .description = t.description.empty() ? "Starter project template." : t.description,
+                    .location = std::string("Projects/") + m_NewProjectName,
+                    .accent = pal.successBadge
+                });
             }
 
-            if (ImGui::BeginTable("TemplateBrowserSplit", 2, ImGuiTableFlags_BordersInnerV)) {
-                ImGui::TableSetupColumn("Grid", ImGuiTableColumnFlags_WidthStretch);
-                ImGui::TableSetupColumn("Info", ImGuiTableColumnFlags_WidthFixed, 250.0f);
-                ImGui::TableNextRow();
-
-                ImGui::TableSetColumnIndex(0);
-                ImGui::BeginChild("TemplatesGridPane", ImVec2(0.0f, bodyH));
-                constexpr float cardW = 190.0f;
-                constexpr float cardH = 88.0f;
-                const int cols = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / (cardW + 10.0f)));
-                for (int i = 0; i < static_cast<int>(templates.size()); ++i) {
-                    if (i % cols != 0) ImGui::SameLine(0.0f, 10.0f);
-                    const auto& tpl = templates[i];
-                    const bool sel = (i == m_SelectedTemplateIdx);
-
-                    ImGui::PushID(i);
-                    const ImVec2 pos = ImGui::GetCursorScreenPos();
-                    if (ImGui::InvisibleButton("##TplCard", ImVec2(cardW, cardH))) {
-                        m_SelectedTemplateIdx = i;
-                    }
-                    const bool hovered = ImGui::IsItemHovered();
-
-                    ImDrawList* dl = ImGui::GetWindowDrawList();
-                    const ImVec2 pMax(pos.x + cardW, pos.y + cardH);
-                    const ImVec4 bg = sel ? pal.cardSelectedBg : (hovered ? pal.cardHover : pal.cardBg);
-                    const ImVec4 brd = sel ? pal.selectionBorder : pal.cardBorder;
-                    dl->AddRectFilled(pos, pMax, EditorTheme::ToCol32(bg), 4.0f);
-                    dl->AddRectFilled(pos, ImVec2(pMax.x, pos.y + 3.0f), EditorTheme::ToCol32(pal.successBadge), 4.0f, ImDrawFlags_RoundCornersTop);
-                    dl->AddRect(pos, pMax, EditorTheme::ToCol32(brd), 4.0f, 0, sel ? 1.5f : 1.0f);
-
-                    dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 16.0f), EditorTheme::ToCol32(pal.textPrimary), tpl.name.c_str());
-                    dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 42.0f), EditorTheme::ToCol32(pal.textMuted), "Template");
-                    ImGui::PopID();
-                }
-                ImGui::EndChild();
-
-                ImGui::TableSetColumnIndex(1);
-                ImGui::BeginChild("TemplateDetailPane", ImVec2(0.0f, bodyH));
-                if (!templates.empty()) {
-                    const auto& tpl = templates[m_SelectedTemplateIdx];
-                    ImGui::TextColored(pal.accentHover, "%s", tpl.name.c_str());
-                    ImGui::Separator();
-                    ImGui::Spacing();
-                    ImGui::TextWrapped("%s", tpl.description.empty() ? "Starter project template." : tpl.description.c_str());
-                    ImGui::Spacing();
-                    ImGui::TextDisabled("Target Folder");
-                    ImGui::Text("Projects/%s/", m_NewProjectName);
-                }
-                ImGui::EndChild();
-                ImGui::EndTable();
-            }
+            DrawCardGridWithInspector("TplBrowserSplit", cards, m_SelectedTemplateIdx, bodyH);
 
             ImGui::Separator();
             ImGui::Spacing();
@@ -256,62 +250,30 @@ namespace Rvelent {
 
         const auto& pal = EditorTheme::GetPalette();
 
-        // 1. Unified Project Browser Modal Window
+        // 1. Unified Project Browser Window
         ImGui::SetNextWindowSize(ImVec2(840.0f, 520.0f), ImGuiCond_Appearing);
         if (ImGui::BeginPopupModal("Project Browser", nullptr, ImGuiWindowFlags_NoResize)) {
             DrawProjectBrowserBody(ctx, false, true);
             ImGui::EndPopup();
         }
 
-        // 2. Standardized New Level Modal Window
-        ImGui::SetNextWindowSize(ImVec2(640.0f, 320.0f), ImGuiCond_Appearing);
+        // 2. Unified New Level Window (Matches Project Browser 2-column card + inspector + footer)
+        ImGui::SetNextWindowSize(ImVec2(760.0f, 440.0f), ImGuiCond_Appearing);
         if (ImGui::BeginPopupModal("New Level", nullptr, ImGuiWindowFlags_NoResize)) {
-            struct LevelCardInfo {
-                const char* title;
-                const char* desc;
-                ImVec4 accentCol;
-            };
-            const LevelCardInfo cards[] = {
-                {"Blank",       "Clean empty scene with a starting camera.",          pal.textMuted},
-                {"Basic Lit",   "Directional light, sky atmosphere, and ground.",     pal.accentPrimary},
-                {"Basic Scene", "Well-lit showcase stage with sphere & accent cube.", pal.successBadge},
+            const std::vector<BrowserCardItem> levelCards{
+                {"Blank",       "Empty",     "Clean blank scene with only a starting camera.",                        "", pal.textMuted},
+                {"Basic Lit",   "Starter",   "Atmospheric sky, directional sunlight, and floor platform.",         "", pal.accentPrimary},
+                {"Basic Scene", "Showcase",  "Sky atmosphere, floor platform, directional sun, and sample meshes.", "", pal.successBadge},
             };
 
-            const float cardW = (ImGui::GetContentRegionAvail().x - 16.0f) / 3.0f;
-            const float cardH = 132.0f;
-            for (int i = 0; i < 3; ++i) {
-                if (i > 0) ImGui::SameLine(0.0f, 8.0f);
-                ImGui::PushID(i);
-                const ImVec2 pos = ImGui::GetCursorScreenPos();
-                const bool selected = (m_NewLevelTemplateIdx == i);
-                if (ImGui::InvisibleButton("##LevelCard", ImVec2(cardW, cardH))) {
-                    m_NewLevelTemplateIdx = i;
-                }
-                const bool hovered = ImGui::IsItemHovered();
-                const bool dblClick = hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-
-                ImDrawList* dl = ImGui::GetWindowDrawList();
-                const ImVec2 pMax(pos.x + cardW, pos.y + cardH);
-                const ImVec4 bgCol = selected ? pal.cardSelectedBg : (hovered ? pal.cardHover : pal.cardBg);
-                const ImVec4 borderCol = selected ? pal.selectionBorder : pal.cardBorder;
-                dl->AddRectFilled(pos, pMax, EditorTheme::ToCol32(bgCol), 4.0f);
-                dl->AddRectFilled(pos, ImVec2(pMax.x, pos.y + 4.0f), EditorTheme::ToCol32(cards[i].accentCol), 4.0f, ImDrawFlags_RoundCornersTop);
-                dl->AddRect(pos, pMax, EditorTheme::ToCol32(borderCol), 4.0f, 0, selected ? 1.5f : 1.0f);
-
-                dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 18.0f), EditorTheme::ToCol32(pal.textPrimary), cards[i].title);
-                dl->PushClipRect(ImVec2(pos.x + 10.0f, pos.y + 44.0f), ImVec2(pMax.x - 10.0f, pMax.y - 10.0f), true);
-                dl->AddText(nullptr, 0.0f, ImVec2(pos.x + 12.0f, pos.y + 48.0f), EditorTheme::ToCol32(pal.textMuted), cards[i].desc, nullptr, cardW - 22.0f);
-                dl->PopClipRect();
-
-                ImGui::PopID();
-
-                if (dblClick && ctx.createLevelFn) {
-                    ctx.createLevelFn(m_NewLevelName, static_cast<LevelTemplateKind>(i), {});
+            const float bodyH = std::max(180.0f, ImGui::GetContentRegionAvail().y - 52.0f);
+            DrawCardGridWithInspector("NewLevelSplit", levelCards, m_NewLevelTemplateIdx, bodyH, [&](int idx) {
+                if (ctx.createLevelFn) {
+                    ctx.createLevelFn(m_NewLevelName, static_cast<LevelTemplateKind>(idx), {});
                     ImGui::CloseCurrentPopup();
                 }
-            }
+            });
 
-            ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
             ImGui::AlignTextToFramePadding();
@@ -332,7 +294,7 @@ namespace Rvelent {
             ImGui::EndPopup();
         }
 
-        // 3. New Folder Modal Window
+        // 3. New Folder Window
         if (ImGui::BeginPopupModal("New Folder", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted("Folder Name");

@@ -146,6 +146,8 @@ namespace Rvelent {
                                                 if (std::filesystem::exists(depSrc, ec)) {
                                                     std::filesystem::create_directories(depDst.parent_path(), ec);
                                                     safeCopy(depSrc, depDst);
+                                                } else {
+                                                    RV_WARN("Missing companion glTF buffer '{}' next to '{}'", uri, src.filename().string());
                                                 }
                                             }
                                         }
@@ -235,7 +237,9 @@ namespace Rvelent {
         m_Panels.push_back(CreateScope<DetailsPanel>());
         m_Panels.push_back(CreateScope<ContentBrowserPanel>());
         m_Panels.push_back(CreateScope<OutputLogPanel>());
-        m_Panels.push_back(CreateScope<UndoHistoryPanel>());
+        auto undoPanel = CreateScope<UndoHistoryPanel>();
+        m_UndoHistoryPanel = undoPanel.get();
+        m_Panels.push_back(std::move(undoPanel));
         m_Panels.push_back(CreateScope<ViewportPanel>());
         auto settings = CreateScope<SettingsPanel>();
         m_SettingsPanel = settings.get();
@@ -277,6 +281,7 @@ namespace Rvelent {
         }
         m_Panels.clear();
         m_SettingsPanel = nullptr;
+        m_UndoHistoryPanel = nullptr;
 
         ImGui_ImplSDL3_Shutdown();
         m_ImGuiDiligent.reset();
@@ -498,7 +503,30 @@ namespace Rvelent {
             camTr->position += forward * (scrollY * 0.65f);
         }
 
-        if (input.IsMouseButtonDown(MouseButton::Right)) {
+        const bool altHeld = input.IsKeyDown(KeyCode::LeftAlt) || input.IsKeyDown(KeyCode::RightAlt);
+        if (altHeld && input.IsMouseButtonDown(MouseButton::Left)) {
+            glm::vec3 pivot{0.0f, 0.0f, 0.0f};
+            if (m_Context.selectedEntity != entt::null && reg.valid(m_Context.selectedEntity) &&
+                !reg.all_of<SceneSettingsComponent>(m_Context.selectedEntity)) {
+                if (const auto* targetTr = reg.try_get<TransformComponent>(m_Context.selectedEntity)) {
+                    pivot = glm::vec3(targetTr->worldMatrix[3]);
+                }
+            }
+            const float dist = std::max(0.75f, glm::length(camTr->position - pivot));
+            const glm::vec2 delta = input.GetMouseDelta();
+            const float sens = m_Context.preferences.mouseSensitivity;
+            camTr->rotationEuler.z -= delta.x * sens;
+            camTr->rotationEuler.x = std::clamp(camTr->rotationEuler.x - delta.y * sens, -89.0f, 89.0f);
+
+            const float newPitch = glm::radians(camTr->rotationEuler.x);
+            const float newYaw = glm::radians(camTr->rotationEuler.z);
+            const glm::vec3 newForward = glm::normalize(glm::vec3{
+                std::cos(newPitch) * std::cos(newYaw),
+                std::cos(newPitch) * std::sin(newYaw),
+                std::sin(newPitch)
+            });
+            camTr->position = pivot - newForward * dist;
+        } else if (input.IsMouseButtonDown(MouseButton::Right)) {
             const glm::vec2 delta = input.GetMouseDelta();
             const float sens = m_Context.preferences.mouseSensitivity;
             camTr->rotationEuler.z -= delta.x * sens;
@@ -595,6 +623,10 @@ namespace Rvelent {
             ImGui::SetWindowFocus("Settings");
             m_FocusSettingsTabOnce = false;
         }
+        if (m_FocusUndoHistoryOnce) {
+            ImGui::SetWindowFocus("Undo History");
+            m_FocusUndoHistoryOnce = false;
+        }
 
         ImGui::Render();
         m_ImGuiDiligent->Render(context);
@@ -642,6 +674,10 @@ namespace Rvelent {
                 }
                 if (ImGui::MenuItem(redoText.c_str(), "Ctrl+Y", false, m_Context.commandHistory.CanRedo())) {
                     m_Context.commandHistory.Redo();
+                }
+                if (ImGui::MenuItem("Undo History...") && m_UndoHistoryPanel) {
+                    m_UndoHistoryPanel->SetOpen(true);
+                    m_FocusUndoHistoryOnce = true;
                 }
                 ImGui::Separator();
                 if (ImGui::MenuItem("Settings...", "Ctrl+,")) {

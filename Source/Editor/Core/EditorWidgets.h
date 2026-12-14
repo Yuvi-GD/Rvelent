@@ -209,4 +209,57 @@ namespace Rvelent::EditorWidgets {
         return changed;
     }
 
+    struct ContextMenuEntry {
+        enum class Kind { Item, GroupHeader, SubMenu, Separator };
+        Kind kind = Kind::Item;
+        std::string label;
+        std::function<void()> action;
+        bool enabled = true;
+        std::vector<ContextMenuEntry> children;
+
+        static ContextMenuEntry Header(std::string title) {
+            return ContextMenuEntry{Kind::GroupHeader, std::move(title), {}, true, {}};
+        }
+        static ContextMenuEntry Item(std::string lbl, std::function<void()> fn, bool en = true) {
+            return ContextMenuEntry{Kind::Item, std::move(lbl), std::move(fn), en, {}};
+        }
+        static ContextMenuEntry SubMenu(std::string lbl, std::vector<ContextMenuEntry> sub, bool en = true) {
+            return ContextMenuEntry{Kind::SubMenu, std::move(lbl), {}, en, std::move(sub)};
+        }
+        static ContextMenuEntry Sep() {
+            return ContextMenuEntry{Kind::Separator, {}, {}, true, {}};
+        }
+    };
+
+    inline void OpenPopupBelowLastItem(const char* popupId) {
+        const ImVec2 min = ImGui::GetItemRectMin();
+        const ImVec2 max = ImGui::GetItemRectMax();
+        ImGui::SetNextWindowPos(ImVec2(min.x, max.y + 2.0f), ImGuiCond_Always);
+        ImGui::OpenPopup(popupId);
+    }
+
+    inline void DrawGroupedMenu(const std::vector<ContextMenuEntry>& entries) {
+        for (const auto& entry : entries) {
+            switch (entry.kind) {
+                case ContextMenuEntry::Kind::Separator:
+                    ImGui::Separator();
+                    break;
+                case ContextMenuEntry::Kind::GroupHeader:
+                    ImGui::TextDisabled("%s", entry.label.c_str());
+                    break;
+                case ContextMenuEntry::Kind::Item:
+                    if (ImGui::MenuItem(entry.label.c_str(), nullptr, false, entry.enabled) && entry.action) {
+                        entry.action();
+                    }
+                    break;
+                case ContextMenuEntry::Kind::SubMenu:
+                    if (ImGui::BeginMenu(entry.label.c_str(), entry.enabled)) {
+                        DrawGroupedMenu(entry.children);
+                        ImGui::EndMenu();
+                    }
+                    break;
+            }
+        }
+    }
+
 }

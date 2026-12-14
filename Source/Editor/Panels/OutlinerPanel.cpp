@@ -134,10 +134,18 @@ namespace Rvelent {
             ImGui::InputTextWithHint("##Filter", "Search entities...", m_Filter, sizeof(m_Filter));
             ImGui::SameLine();
             if (EditorWidgets::GreenAddButton("+ Add", ImVec2(-1.0f, 0.0f))) {
-                ImGui::OpenPopup("AddEntityPopup");
+                EditorWidgets::OpenPopupBelowLastItem("AddEntityPopup");
             }
 
             if (ImGui::BeginPopup("AddEntityPopup")) {
+                auto spawnEmpty = [&]() {
+                    const std::string before = SceneSerializer::SerializeToString(scene);
+                    const auto e = scene.CreateEntity("Entity");
+                    if (ctx.commitSceneUndoFn) {
+                        ctx.commitSceneUndoFn("Create Empty Entity", before);
+                    }
+                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                };
                 auto spawnMesh = [&](const char* displayName, const char* meshAssetPath) {
                     const std::string before = SceneSerializer::SerializeToString(scene);
                     const auto e = scene.CreateEntity(displayName);
@@ -149,67 +157,60 @@ namespace Rvelent {
                     ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
                 };
 
-                ImGui::TextDisabled("BASIC");
-                if (ImGui::MenuItem("Empty Entity")) {
-                    const std::string before = SceneSerializer::SerializeToString(scene);
-                    const auto e = scene.CreateEntity("Entity");
-                    if (ctx.commitSceneUndoFn) {
-                        ctx.commitSceneUndoFn("Create Empty Entity", before);
-                    }
-                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
-                }
-
-                ImGui::Separator();
-                ImGui::TextDisabled("SHAPES");
-                if (ImGui::MenuItem("Cube"))   spawnMesh("Cube",   "engine://Meshes/Cube.rmesh");
-                if (ImGui::MenuItem("Sphere")) spawnMesh("Sphere", "engine://Meshes/Sphere.rmesh");
-                if (ImGui::MenuItem("Torus"))  spawnMesh("Torus",  "engine://Meshes/Torus.rmesh");
-                if (ImGui::MenuItem("Cone"))   spawnMesh("Cone",   "engine://Meshes/Cone.rmesh");
-                if (ImGui::MenuItem("Plane"))  spawnMesh("Plane",  "engine://Meshes/Plane.rmesh");
-
-                ImGui::Separator();
-                ImGui::TextDisabled("LIGHTS & CINEMATICS");
-                if (ImGui::MenuItem("Directional Light")) {
-                    const std::string before = SceneSerializer::SerializeToString(scene);
-                    const auto e = scene.CreateEntity("Directional Light");
-                    registry.get<TransformComponent>(e).rotationEuler = {25.0f, 0.0f, 35.0f};
-                    registry.emplace<LightComponent>(e);
-                    if (ctx.commitSceneUndoFn) {
-                        ctx.commitSceneUndoFn("Create Directional Light", before);
-                    }
-                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
-                }
-                if (ImGui::MenuItem("Camera")) {
-                    const std::string before = SceneSerializer::SerializeToString(scene);
-                    const auto e = scene.CreateEntity("Camera");
-                    registry.emplace<CameraComponent>(e).primary = false;
-                    if (ctx.commitSceneUndoFn) {
-                        ctx.commitSceneUndoFn("Create Camera", before);
-                    }
-                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
-                }
+                std::vector<EditorWidgets::ContextMenuEntry> menu{
+                    EditorWidgets::ContextMenuEntry::Header("BASIC"),
+                    EditorWidgets::ContextMenuEntry::Item("Empty Entity", spawnEmpty),
+                    EditorWidgets::ContextMenuEntry::Sep(),
+                    EditorWidgets::ContextMenuEntry::Header("OBJECTS"),
+                    EditorWidgets::ContextMenuEntry::SubMenu("Shapes", {
+                        EditorWidgets::ContextMenuEntry::Item("Cube",   [&]() { spawnMesh("Cube",   "engine://Meshes/Cube.rmesh"); }),
+                        EditorWidgets::ContextMenuEntry::Item("Sphere", [&]() { spawnMesh("Sphere", "engine://Meshes/Sphere.rmesh"); }),
+                        EditorWidgets::ContextMenuEntry::Item("Torus",  [&]() { spawnMesh("Torus",  "engine://Meshes/Torus.rmesh"); }),
+                        EditorWidgets::ContextMenuEntry::Item("Cone",   [&]() { spawnMesh("Cone",   "engine://Meshes/Cone.rmesh"); }),
+                        EditorWidgets::ContextMenuEntry::Item("Plane",  [&]() { spawnMesh("Plane",  "engine://Meshes/Plane.rmesh"); }),
+                    }),
+                    EditorWidgets::ContextMenuEntry::SubMenu("Lights", {
+                        EditorWidgets::ContextMenuEntry::Item("Directional Light", [&]() {
+                            const std::string before = SceneSerializer::SerializeToString(scene);
+                            const auto e = scene.CreateEntity("Directional Light");
+                            registry.get<TransformComponent>(e).rotationEuler = {32.0f, 0.0f, 40.0f};
+                            registry.emplace<LightComponent>(e);
+                            if (ctx.commitSceneUndoFn) {
+                                ctx.commitSceneUndoFn("Create Directional Light", before);
+                            }
+                            ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                        }),
+                    }),
+                    EditorWidgets::ContextMenuEntry::SubMenu("Cinematics", {
+                        EditorWidgets::ContextMenuEntry::Item("Camera", [&]() {
+                            const std::string before = SceneSerializer::SerializeToString(scene);
+                            const auto e = scene.CreateEntity("Camera");
+                            registry.emplace<CameraComponent>(e).primary = false;
+                            if (ctx.commitSceneUndoFn) {
+                                ctx.commitSceneUndoFn("Create Camera", before);
+                            }
+                            ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                        }),
+                    }),
+                };
 
                 if (!ctx.extensionSpawnItems.empty()) {
-                    ImGui::Separator();
-                    ImGui::TextDisabled("PLUGINS");
+                    menu.push_back(EditorWidgets::ContextMenuEntry::Sep());
+                    menu.push_back(EditorWidgets::ContextMenuEntry::Header("PLUGINS"));
                     for (const auto& item : ctx.extensionSpawnItems) {
-                        if (ImGui::MenuItem(item.label.c_str()) && item.spawnFn) {
-                            const std::string before = SceneSerializer::SerializeToString(scene);
-                            item.spawnFn(scene);
-                            if (ctx.commitSceneUndoFn) {
-                                ctx.commitSceneUndoFn("Create " + item.label, before);
+                        menu.push_back(EditorWidgets::ContextMenuEntry::Item(item.label, [&scene, &ctx, &item]() {
+                            if (item.spawnFn) {
+                                const std::string before = SceneSerializer::SerializeToString(scene);
+                                item.spawnFn(scene);
+                                if (ctx.commitSceneUndoFn) {
+                                    ctx.commitSceneUndoFn("Create " + item.label, before);
+                                }
                             }
-                        }
+                        }));
                     }
                 }
 
-                ImGui::Separator();
-                ImGui::TextDisabled("MODULES (COMING SOON)");
-                ImGui::BeginDisabled();
-                ImGui::MenuItem("Audio Source");
-                ImGui::MenuItem("RigidBody Collider");
-                ImGui::EndDisabled();
-
+                EditorWidgets::DrawGroupedMenu(menu);
                 ImGui::EndPopup();
             }
 
