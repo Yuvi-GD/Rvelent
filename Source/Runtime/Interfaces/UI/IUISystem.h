@@ -21,9 +21,22 @@ namespace Rvelent {
         bool alignRight = false;
     };
 
+    enum class ViewportProjection : uint8_t {
+        Perspective = 0,
+        Orthographic
+    };
+
+    enum class ViewportShading : uint8_t {
+        Lit = 0,
+        Unlit,
+        Wireframe
+    };
+
     struct UIToolbarState {
         bool isPlaying = true;
         bool showGrid = true;
+        ViewportProjection projection = ViewportProjection::Perspective;
+        ViewportShading shading = ViewportShading::Lit;
     };
 
     /**

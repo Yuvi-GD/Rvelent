@@ -21,7 +21,7 @@ namespace Rvelent {
             bool mouseClicked = false,
             float fps = 0.0f) override;
 
-        UIToolbarState GetToolbarState() const override { return {m_IsPlaying, m_ShowGrid}; }
+        UIToolbarState GetToolbarState() const override { return {m_IsPlaying, m_ShowGrid, m_Projection, m_Shading}; }
         void SetPlaying(bool playing) override;
 
     private:
@@ -33,6 +33,8 @@ namespace Rvelent {
         uint64_t m_GridButton = 0;
         bool m_IsPlaying = true;
         bool m_ShowGrid = true;
+        ViewportProjection m_Projection = ViewportProjection::Perspective;
+        ViewportShading m_Shading = ViewportShading::Lit;
     };
 
 }
