@@ -1,0 +1,7 @@
+{
+  "name": "BlankProject",
+  "description": "Clean empty starter project with a basic scene camera.",
+  "engineVersion": "0.1",
+  "startupLevel": "project://Levels/Main.rlevel",
+  "gameManagerClass": "GameManager"
+}

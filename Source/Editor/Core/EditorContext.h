@@ -1,0 +1,80 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+#include <entt/entt.hpp>
+
+#include "Editor/Core/EditorCommandHistory.h"
+#include "Editor/Interfaces/IEditorExtension.h"
+#include "Runtime/Engine/Scene/SceneSerializer.h"
+
+namespace Rvelent {
+
+    class RvelentEngine;
+
+    struct EditorPreferences {
+        float cameraMoveSpeed = 4.0f;
+        float cameraFastMultiplier = 2.5f;
+        float mouseSensitivity = 0.18f;
+        bool showEngineContent = false;
+        bool showPluginContent = true;
+        bool lockLayout = false;
+        int32_t maxUndoSteps = 64;
+    };
+
+    struct EngineLaunchConfig {
+        std::string rendererBackend = "Diligent";
+        uint32_t defaultWindowWidth = 1600;
+        uint32_t defaultWindowHeight = 900;
+        bool defaultVSync = true;
+        int32_t workerThreadCount = 0; // 0 = Auto
+    };
+
+    /**
+     * @brief Shared Editor state passed to all modular IEditorPanel implementations.
+     */
+    struct EditorContext {
+        RvelentEngine* engine = nullptr;
+        entt::entity selectedEntity = entt::null;
+
+        std::filesystem::path currentLevelPath;
+        std::filesystem::path contentCurrentDir;
+        std::filesystem::path contentActiveRoot;
+        std::filesystem::path selectedAssetPath;
+
+        EditorPreferences preferences;
+        EngineLaunchConfig engineConfig;
+        bool restartRequired = false;
+
+        bool isPIEPlaying = false;
+        bool viewportHovered = false;
+        bool resetLayoutRequested = false;
+
+        bool openNewLevelModal = false;
+        bool openNewFolderModal = false;
+        bool openProjectBrowserModal = false;
+        int requestedProjectTab = 0; // 0 = Projects, 1 = Templates
+
+        EditorCommandHistory commandHistory;
+        std::string activeSceneEditBaseline;
+        std::vector<EditorSpawnItem> extensionSpawnItems;
+
+        // Action callbacks wired by EditorLayer coordinator
+        std::function<void(const std::filesystem::path&)> openProjectFn;
+        std::function<void(const std::filesystem::path&)> openLevelFn;
+        std::function<void(const std::string&, LevelTemplateKind, const std::filesystem::path&)> createLevelFn;
+        std::function<void(const std::string&)> createFolderFn;
+        std::function<void()> saveLevelFn;
+        std::function<void(bool)> syncPIEFn;
+        std::function<void()> openSettingsFn;
+        std::function<void(const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported)> importAssetDialogFn;
+        std::function<void()> browseProjectDialogFn;
+        std::function<void(const std::string& label, const std::string& beforeJson)> commitSceneUndoFn;
+        std::function<void()> undoFn;
+        std::function<void()> redoFn;
+    };
+
+}
