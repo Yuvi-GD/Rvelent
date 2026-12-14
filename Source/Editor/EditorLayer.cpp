@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <vector>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui_impl_sdl3.h>
@@ -15,17 +16,35 @@
 #include <Graphics/GraphicsEngine/interface/RenderDevice.h>
 #include <Graphics/GraphicsEngine/interface/SwapChain.h>
 
-#include "Base/Core/Events.h"
-#include "Base/Core/Log.h"
-#include "Engine/Core/RvelentEngine.h"
-#include "Engine/Render/Mesh.h"
-#include "Base/Platform/IInputSystem.h"
-#include "Engine/Scene/Components.h"
-#include "Engine/UI/TetherHost.h"
+#include "Runtime/Core/Diagnostics/Log.h"
+#include "Runtime/Core/Events/Events.h"
+#include "Runtime/Core/IO/VFS.h"
+#include "Runtime/Engine/Assets/AssetManager.h"
+#include "Runtime/Engine/Assets/Mesh.h"
+#include "Runtime/Engine/Core/RvelentEngine.h"
+#include "Runtime/Engine/Scene/Components.h"
+#include "Runtime/Engine/Scene/SceneSerializer.h"
+#include "Runtime/Interfaces/Platform/IInputSystem.h"
+#include "Runtime/Interfaces/UI/IUISystem.h"
 
 namespace Rvelent {
 
     namespace {
+        std::string ToLowerCopy(std::string_view text) {
+            std::string result(text);
+            std::transform(result.begin(), result.end(), result.begin(), [](unsigned char ch) {
+                return static_cast<char>(std::tolower(ch));
+            });
+            return result;
+        }
+
+        bool ContainsCaseInsensitive(std::string_view haystack, std::string_view needle) {
+            if (needle.empty()) {
+                return true;
+            }
+            return ToLowerCopy(haystack).find(ToLowerCopy(needle)) != std::string::npos;
+        }
+
         bool DrawVec3Control(const char* label, float* values, float resetValue = 0.0f, float speed = 0.05f) {
             bool changed = false;
             ImGui::PushID(label);
@@ -100,7 +119,6 @@ namespace Rvelent {
 #endif
 
         ApplyEditorTheme();
-
         ImGui_ImplSDL3_InitForOther(sdlWindow);
 
         auto* device = static_cast<Diligent::IRenderDevice*>(engine.GetRenderer().GetNativeDevice());
@@ -110,38 +128,17 @@ namespace Rvelent {
         Diligent::ImGuiDiligentCreateInfo imguiCI{device, scDesc};
         m_ImGuiDiligent = std::make_unique<Diligent::ImGuiImplDiligent>(imguiCI);
 
-        auto& scene = engine.GetActiveScene();
-        auto& reg = scene.GetRegistry();
+        m_ContentCurrentDir = VFS::GetContentRoot();
+        m_CurrentLevelPath = VFS::Resolve("content://Levels/Default.rlevel");
 
-        auto cam = scene.CreateEntity("Main Camera");
-        reg.get<TransformComponent>(cam).position = {0.0f, 2.8f, 6.2f};
-        reg.get<TransformComponent>(cam).rotationEuler = {-16.0f, -90.0f, 0.0f};
-        reg.emplace<CameraComponent>(cam);
+        if (std::filesystem::exists(m_CurrentLevelPath)) {
+            OpenLevel(m_CurrentLevelPath);
+        } else {
+            CreateNewLevelAsset("Default", VFS::GetContentRoot() / "Levels");
+        }
 
-        auto sun = scene.CreateEntity("Directional Light");
-        reg.get<TransformComponent>(sun).rotationEuler = {25.0f, 35.0f, 0.0f};
-        reg.emplace<LightComponent>(sun);
-
-        auto torus = scene.CreateEntity("Hero Torus");
-        reg.get<TransformComponent>(torus).position = {0.0f, 1.5f, 0.0f};
-        reg.emplace<MeshComponent>(torus, MeshPreset::Torus, MeshType::Static, glm::vec4{0.20f, 0.65f, 0.98f, 1.0f});
-        reg.emplace<RotatorComponent>(torus, glm::vec3{20.0f, 45.0f, 10.0f});
-
-        auto sphere = scene.CreateEntity("Orbit Sphere");
-        reg.get<TransformComponent>(sphere).position = {-2.4f, 1.1f, 0.0f};
-        reg.emplace<MeshComponent>(sphere, MeshPreset::Sphere, MeshType::Static, glm::vec4{0.95f, 0.55f, 0.22f, 1.0f});
-        reg.emplace<RotatorComponent>(sphere, glm::vec3{0.0f, 60.0f, 0.0f});
-
-        auto cube = scene.CreateEntity("Orbit Cube");
-        reg.get<TransformComponent>(cube).position = {2.4f, 1.1f, 0.0f};
-        reg.emplace<MeshComponent>(cube, MeshPreset::Cube, MeshType::Static, glm::vec4{0.30f, 0.85f, 0.55f, 1.0f});
-        reg.emplace<RotatorComponent>(cube, glm::vec3{15.0f, -50.0f, 0.0f});
-
-        auto cone = scene.CreateEntity("Accent Cone");
-        reg.get<TransformComponent>(cone).position = {0.0f, 0.65f, -2.5f};
-        reg.emplace<MeshComponent>(cone, MeshPreset::Cone, MeshType::Static, glm::vec4{0.85f, 0.35f, 0.75f, 1.0f});
-
-        m_SelectedEntity = torus;
+        engine.GetRuntimeUI().SetPlaying(false);
+        m_IsPIEPlaying = false;
         m_ResetLayout = !std::filesystem::exists("imgui.ini");
 
         engine.GetEventBus().Sink<KeyPressedEvent>().connect<&EditorLayer::OnKeyPressed>(this);
@@ -161,6 +158,108 @@ namespace Rvelent {
             ImGui::DestroyContext();
         }
         m_Engine = nullptr;
+    }
+
+    void EditorLayer::CreateNewFolder(const std::string& folderName) {
+        if (folderName.empty()) {
+            return;
+        }
+        const auto baseDir = std::filesystem::exists(m_ContentCurrentDir) ? m_ContentCurrentDir : VFS::GetContentRoot();
+        const auto newDir = baseDir / folderName;
+        std::error_code ec;
+        if (std::filesystem::create_directories(newDir, ec)) {
+            RV_INFO("Created folder {}", VFS::ToVirtual(newDir));
+            AssetManager::Refresh();
+        } else if (ec) {
+            RV_ERROR("Failed to create folder '{}': {}", folderName, ec.message());
+        }
+    }
+
+    void EditorLayer::CreateNewLevelAsset(const std::string& levelName, const std::filesystem::path& targetDir) {
+        if (!m_Engine || levelName.empty()) {
+            return;
+        }
+        SyncPlayInEditorState(false);
+        m_Engine->GetRuntimeUI().SetPlaying(false);
+
+        auto& scene = m_Engine->GetActiveScene();
+        auto& reg = scene.GetRegistry();
+        reg.clear();
+
+        auto cam = scene.CreateEntity("Main Camera");
+        reg.get<TransformComponent>(cam).position = {0.0f, 2.8f, 6.2f};
+        reg.get<TransformComponent>(cam).rotationEuler = {-16.0f, -90.0f, 0.0f};
+        reg.emplace<CameraComponent>(cam);
+
+        auto sun = scene.CreateEntity("Directional Light");
+        reg.get<TransformComponent>(sun).rotationEuler = {25.0f, 35.0f, 0.0f};
+        reg.emplace<LightComponent>(sun);
+
+        auto stage = scene.CreateEntity("Stage Cube");
+        reg.get<TransformComponent>(stage).position = {0.0f, 0.8f, 0.0f};
+        reg.emplace<MeshComponent>(stage, MeshPreset::Cube, MeshType::Static, glm::vec4{0.25f, 0.60f, 0.95f, 1.0f});
+
+        const auto folder = targetDir.empty()
+            ? (std::filesystem::exists(m_ContentCurrentDir) ? m_ContentCurrentDir : VFS::GetContentRoot() / "Levels")
+            : targetDir;
+        m_CurrentLevelPath = folder / (levelName + ".rlevel");
+        m_SelectedEntity = stage;
+        SaveCurrentLevel();
+    }
+
+    void EditorLayer::OpenLevel(const std::filesystem::path& path) {
+        if (!m_Engine) {
+            return;
+        }
+        SyncPlayInEditorState(false);
+        m_Engine->GetRuntimeUI().SetPlaying(false);
+
+        if (auto res = SceneSerializer::LoadFromFile(m_Engine->GetActiveScene(), path); res) {
+            m_CurrentLevelPath = path;
+            m_SelectedEntity = entt::null;
+            auto view = m_Engine->GetActiveScene().GetRegistry().view<MeshComponent>();
+            if (view.begin() != view.end()) {
+                m_SelectedEntity = *view.begin();
+            }
+        } else {
+            RV_ERROR("Failed to open level: {}", res.error().message);
+        }
+    }
+
+    void EditorLayer::SaveCurrentLevel() {
+        if (!m_Engine || m_CurrentLevelPath.empty()) {
+            return;
+        }
+        if (m_IsPIEPlaying) {
+            RV_WARN("Stop Play-In-Editor before saving level");
+            return;
+        }
+        if (auto res = SceneSerializer::SaveToFile(m_Engine->GetActiveScene(), m_CurrentLevelPath); !res) {
+            RV_ERROR("Failed to save level: {}", res.error().message);
+        } else {
+            AssetManager::Refresh();
+        }
+    }
+
+    void EditorLayer::SyncPlayInEditorState(bool wantPlay) {
+        if (!m_Engine || wantPlay == m_IsPIEPlaying) {
+            return;
+        }
+
+        auto& scene = m_Engine->GetActiveScene();
+        if (wantPlay) {
+            m_SceneBackupJson = SceneSerializer::SerializeToString(scene);
+            m_IsPIEPlaying = true;
+            RV_INFO("Entered Play-In-Editor mode");
+        } else {
+            m_IsPIEPlaying = false;
+            if (!m_SceneBackupJson.empty()) {
+                SceneSerializer::DeserializeFromString(scene, m_SceneBackupJson);
+                m_SceneBackupJson.clear();
+                m_SelectedEntity = entt::null;
+            }
+            RV_INFO("Exited Play-In-Editor mode (scene restored)");
+        }
     }
 
     void EditorLayer::OnKeyPressed(const KeyPressedEvent& e) {
@@ -217,13 +316,11 @@ namespace Rvelent {
         const glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3{0.0f, 1.0f, 0.0f}));
         const glm::vec3 up{0.0f, 1.0f, 0.0f};
 
-        // Scroll wheel dolly along camera forward
         const float scrollY = input.GetScrollDelta().y;
         if (std::abs(scrollY) > 0.001f) {
             camTr->position += forward * (scrollY * 0.65f);
         }
 
-        // Right-click + drag to look, plus WASD/QE fly navigation
         if (input.IsMouseButtonDown(MouseButton::Right)) {
             const glm::vec2 delta = input.GetMouseDelta();
             constexpr float sensitivity = 0.18f;
@@ -249,7 +346,7 @@ namespace Rvelent {
     void EditorLayer::ApplyEditorTheme() {
         ImGuiStyle& style = ImGui::GetStyle();
         style.WindowRounding = 0.0f;
-        style.ChildRounding = 2.0f;
+        style.ChildRounding = 3.0f;
         style.FrameRounding = 3.0f;
         style.GrabRounding = 2.0f;
         style.PopupRounding = 3.0f;
@@ -308,17 +405,19 @@ namespace Rvelent {
         ImGui::DockBuilderSetNodeSize(dockspaceId, viewport->WorkSize);
 
         ImGuiID dockMain = dockspaceId;
-        // Split Right first so Details spans full editor height
+        // Split Right first so Details spans full height; dock Content Browser & Output Log together as tabs in dockBottom
         ImGuiID dockRight = ImGui::DockBuilderSplitNode(dockMain, ImGuiDir_Right, 0.24f, nullptr, &dockMain);
-        ImGuiID dockBottom = ImGui::DockBuilderSplitNode(dockMain, ImGuiDir_Down, 0.24f, nullptr, &dockMain);
+        ImGuiID dockBottom = ImGui::DockBuilderSplitNode(dockMain, ImGuiDir_Down, 0.27f, nullptr, &dockMain);
         ImGuiID dockLeft = ImGui::DockBuilderSplitNode(dockMain, ImGuiDir_Left, 0.22f, nullptr, &dockMain);
 
         ImGui::DockBuilderDockWindow("Outliner", dockLeft);
         ImGui::DockBuilderDockWindow("Details", dockRight);
+        ImGui::DockBuilderDockWindow("Content Browser", dockBottom);
         ImGui::DockBuilderDockWindow("Output Log", dockBottom);
         ImGui::DockBuilderDockWindow("Viewport", dockMain);
 
         ImGui::DockBuilderFinish(dockspaceId);
+        m_FocusContentTabOnce = true;
     }
 
     void EditorLayer::OnUIRender() {
@@ -349,8 +448,15 @@ namespace Rvelent {
 
         DrawOutliner();
         DrawDetails();
+        DrawContentBrowser();
         DrawOutputLog();
         DrawViewport();
+        DrawModals();
+
+        if (m_FocusContentTabOnce) {
+            ImGui::SetWindowFocus("Content Browser");
+            m_FocusContentTabOnce = false;
+        }
 
         ImGui::Render();
         m_ImGuiDiligent->Render(context);
@@ -360,8 +466,15 @@ namespace Rvelent {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 8.0f));
         if (ImGui::BeginMainMenuBar()) {
             if (ImGui::BeginMenu("File")) {
-                ImGui::MenuItem("New Scene", "Ctrl+N");
-                ImGui::MenuItem("Open Scene...", "Ctrl+O");
+                if (ImGui::MenuItem("New Level...", "Ctrl+N")) {
+                    m_OpenNewLevelModal = true;
+                }
+                if (ImGui::MenuItem("Reload Level", "Ctrl+O")) {
+                    OpenLevel(m_CurrentLevelPath);
+                }
+                if (ImGui::MenuItem("Save Level", "Ctrl+S")) {
+                    SaveCurrentLevel();
+                }
                 ImGui::Separator();
                 if (ImGui::MenuItem("Exit", "Alt+F4")) {
                     SDL_Event quitEvent{};
@@ -383,12 +496,14 @@ namespace Rvelent {
                 ImGui::Separator();
                 ImGui::MenuItem("Outliner", nullptr, true);
                 ImGui::MenuItem("Details", nullptr, true);
+                ImGui::MenuItem("Content Browser", nullptr, true);
                 ImGui::MenuItem("Output Log", nullptr, true);
                 ImGui::EndMenu();
             }
 
-            char rightText[128]{};
-            std::snprintf(rightText, sizeof(rightText), "Rvelent Engine  |  C++23  |  %.*s",
+            char rightText[160]{};
+            std::snprintf(rightText, sizeof(rightText), "Rvelent Engine  |  %s  |  %.*s",
+                          m_CurrentLevelPath.filename().string().c_str(),
                           static_cast<int>(m_Engine->GetRenderer().GetBackendName().size()),
                           m_Engine->GetRenderer().GetBackendName().data());
             const float textW = ImGui::CalcTextSize(rightText).x;
@@ -403,13 +518,59 @@ namespace Rvelent {
         ImGui::PopStyleVar();
     }
 
+    void EditorLayer::DrawModals() {
+        if (m_OpenNewLevelModal) {
+            ImGui::OpenPopup("Create New Level");
+            m_OpenNewLevelModal = false;
+        }
+        if (m_OpenNewFolderModal) {
+            ImGui::OpenPopup("Create New Folder");
+            m_OpenNewFolderModal = false;
+        }
+
+        if (ImGui::BeginPopupModal("Create New Level", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("Create Level in: %s", VFS::ToVirtual(m_ContentCurrentDir).c_str());
+            ImGui::SetNextItemWidth(300.0f);
+            const bool enterPressed = ImGui::InputText("##NewLevelName", m_NewLevelName, sizeof(m_NewLevelName), ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::Spacing();
+
+            if (ImGui::Button("Create", ImVec2(120.0f, 0.0f)) || enterPressed) {
+                CreateNewLevelAsset(m_NewLevelName, m_ContentCurrentDir);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f))) {
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+
+        if (ImGui::BeginPopupModal("Create New Folder", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("Create Folder in: %s", VFS::ToVirtual(m_ContentCurrentDir).c_str());
+            ImGui::SetNextItemWidth(300.0f);
+            const bool enterPressed = ImGui::InputText("##NewFolderName", m_NewFolderName, sizeof(m_NewFolderName), ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::Spacing();
+
+            if (ImGui::Button("Create", ImVec2(120.0f, 0.0f)) || enterPressed) {
+                CreateNewFolder(m_NewFolderName);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f))) {
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+    }
+
     void EditorLayer::DrawBottomStatusBar() {
         const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar;
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 4.0f));
         if (ImGui::BeginViewportSideBar("##BottomStatusBar", ImGui::GetMainViewport(), ImGuiDir_Down, 26.0f, flags)) {
             if (ImGui::BeginMenuBar()) {
                 const auto entityCount = m_Engine->GetActiveScene().GetRegistry().storage<entt::entity>().size();
-                ImGui::TextDisabled("Ready   |   Entities: %zu   |   Layout: %s",
+                ImGui::TextDisabled("%s   |   Entities: %zu   |   Layout: %s",
+                                    m_IsPIEPlaying ? "Playing (PIE)" : "Editing",
                                     entityCount,
                                     m_LockLayout ? "Locked" : "Unlocked");
 
@@ -444,14 +605,8 @@ namespace Rvelent {
         auto view = registry.view<TagComponent>();
         for (auto entity : view) {
             const auto& tag = view.get<TagComponent>(entity);
-            if (m_OutlinerFilter[0] != '\0') {
-                std::string nameLower = tag.tag;
-                std::string filterLower = m_OutlinerFilter;
-                std::transform(nameLower.begin(), nameLower.end(), nameLower.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-                std::transform(filterLower.begin(), filterLower.end(), filterLower.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-                if (nameLower.find(filterLower) == std::string::npos) {
-                    continue;
-                }
+            if (!ContainsCaseInsensitive(tag.tag, m_OutlinerFilter)) {
+                continue;
             }
 
             const char* typeTag = "Entity";
@@ -571,13 +726,290 @@ namespace Rvelent {
         ImGui::End();
     }
 
+    void EditorLayer::DrawContentFolderTree(const std::filesystem::path& dir) {
+        std::error_code ec;
+        std::vector<std::filesystem::path> subDirs;
+        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+            if (entry.is_directory()) {
+                subDirs.push_back(entry.path());
+            }
+        }
+        std::sort(subDirs.begin(), subDirs.end());
+
+        const std::string label = (dir == VFS::GetContentRoot()) ? "Content" : dir.filename().string();
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
+        if (dir == VFS::GetContentRoot()) {
+            flags |= ImGuiTreeNodeFlags_DefaultOpen;
+        }
+        if (subDirs.empty()) {
+            flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+        }
+        if (m_ContentCurrentDir == dir) {
+            flags |= ImGuiTreeNodeFlags_Selected;
+        }
+
+        const bool opened = ImGui::TreeNodeEx(dir.string().c_str(), flags, "%s", label.c_str());
+        if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
+            m_ContentCurrentDir = dir;
+        }
+
+        if (opened && !subDirs.empty()) {
+            for (const auto& sub : subDirs) {
+                DrawContentFolderTree(sub);
+            }
+            ImGui::TreePop();
+        }
+    }
+
+    void EditorLayer::DrawContentBrowser() {
+        ImGui::Begin("Content Browser");
+
+        const auto& contentRoot = VFS::GetContentRoot();
+        if (m_ContentCurrentDir.empty() || !std::filesystem::exists(m_ContentCurrentDir)) {
+            m_ContentCurrentDir = contentRoot;
+        }
+
+        // Top Unreal-style generic Content Browser bar
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.10f, 0.44f, 0.24f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.14f, 0.56f, 0.32f, 1.0f));
+        if (ImGui::Button("+ Add")) {
+            ImGui::OpenPopup("ContentAddPopup");
+        }
+        ImGui::PopStyleColor(2);
+
+        if (ImGui::BeginPopup("ContentAddPopup")) {
+            if (ImGui::MenuItem("New Folder...")) {
+                m_OpenNewFolderModal = true;
+            }
+            if (ImGui::MenuItem("Level Asset (.rlevel)...")) {
+                m_OpenNewLevelModal = true;
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Rescan Content")) {
+                AssetManager::Refresh();
+            }
+            ImGui::EndPopup();
+        }
+
+        ImGui::SameLine();
+        if (ImGui::Button("Save All")) {
+            SaveCurrentLevel();
+        }
+
+        ImGui::SameLine();
+        const bool atRoot = (m_ContentCurrentDir == contentRoot);
+        if (atRoot) ImGui::BeginDisabled();
+        if (ImGui::Button("Up")) {
+            m_ContentCurrentDir = m_ContentCurrentDir.parent_path();
+        }
+        if (atRoot) ImGui::EndDisabled();
+
+        ImGui::SameLine();
+        // Clickable breadcrumbs for current virtual directory
+        {
+            std::filesystem::path rel = std::filesystem::relative(m_ContentCurrentDir, contentRoot);
+            if (ImGui::Button("Content")) {
+                m_ContentCurrentDir = contentRoot;
+            }
+            if (rel != ".") {
+                std::filesystem::path accum = contentRoot;
+                for (const auto& part : rel) {
+                    accum /= part;
+                    ImGui::SameLine(0.0f, 3.0f);
+                    ImGui::TextDisabled(">");
+                    ImGui::SameLine(0.0f, 3.0f);
+                    if (ImGui::Button(part.string().c_str())) {
+                        m_ContentCurrentDir = accum;
+                    }
+                }
+            }
+        }
+
+        ImGui::SameLine();
+        const float filterAreaW = 285.0f;
+        const float rightX = ImGui::GetWindowContentRegionMax().x - filterAreaW;
+        if (rightX > ImGui::GetCursorPosX() + 12.0f) {
+            ImGui::SetCursorPosX(rightX);
+        }
+        ImGui::SetNextItemWidth(165.0f);
+        ImGui::InputTextWithHint("##ContentSearch", "Search Content...", m_ContentFilter, sizeof(m_ContentFilter));
+        ImGui::SameLine();
+        const char* typeLabels[] = {"All", "Level", "Mesh", "Texture", "Shader"};
+        ImGui::SetNextItemWidth(110.0f);
+        ImGui::Combo("##ContentType", &m_ContentTypeFilter, typeLabels, IM_ARRAYSIZE(typeLabels));
+
+        ImGui::Separator();
+
+        // Split: Left folder tree + Right asset tile grid
+        if (ImGui::BeginTable("ContentSplit", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
+            ImGui::TableSetupColumn("Folders", ImGuiTableColumnFlags_WidthFixed, 200.0f);
+            ImGui::TableSetupColumn("Assets", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableNextRow();
+
+            ImGui::TableSetColumnIndex(0);
+            ImGui::BeginChild("ContentFolderTree", ImVec2(0.0f, 0.0f));
+            DrawContentFolderTree(contentRoot);
+            ImGui::EndChild();
+
+            ImGui::TableSetColumnIndex(1);
+            ImGui::BeginChild("ContentAssetGrid", ImVec2(0.0f, 0.0f));
+
+            if (ImGui::BeginPopupContextWindow("ContentEmptyContext", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+                if (ImGui::MenuItem("New Folder...")) {
+                    m_OpenNewFolderModal = true;
+                }
+                if (ImGui::MenuItem("New Level Asset...")) {
+                    m_OpenNewLevelModal = true;
+                }
+                ImGui::Separator();
+                if (ImGui::MenuItem("Refresh")) {
+                    AssetManager::Refresh();
+                }
+                ImGui::EndPopup();
+            }
+
+            std::error_code ec;
+            std::vector<std::filesystem::directory_entry> dirs;
+            std::vector<std::filesystem::directory_entry> files;
+            for (const auto& entry : std::filesystem::directory_iterator(m_ContentCurrentDir, ec)) {
+                if (!ContainsCaseInsensitive(entry.path().filename().string(), m_ContentFilter)) {
+                    continue;
+                }
+                if (entry.is_directory()) {
+                    if (m_ContentTypeFilter == 0) {
+                        dirs.push_back(entry);
+                    }
+                } else if (entry.is_regular_file()) {
+                    const AssetType t = AssetManager::ClassifyExtension(entry.path());
+                    if (m_ContentTypeFilter == 0 ||
+                        (m_ContentTypeFilter == 1 && t == AssetType::Level) ||
+                        (m_ContentTypeFilter == 2 && t == AssetType::Mesh) ||
+                        (m_ContentTypeFilter == 3 && t == AssetType::Texture) ||
+                        (m_ContentTypeFilter == 4 && t == AssetType::Shader)) {
+                        files.push_back(entry);
+                    }
+                }
+            }
+
+            constexpr float kTileW = 104.0f;
+            constexpr float kTileH = 82.0f;
+            const float availW = ImGui::GetContentRegionAvail().x;
+            const float cellSpan = kTileW + 10.0f;
+            const int cols = std::max(1, static_cast<int>(availW / cellSpan));
+            int colIdx = 0;
+
+            auto drawTile = [&](const std::filesystem::path& path, bool isDir, const char* kindTag, ImU32 stripCol) {
+                if (colIdx > 0) {
+                    ImGui::SameLine(0.0f, 10.0f);
+                }
+
+                const std::string name = isDir ? path.filename().string() : path.stem().string();
+                const bool isSelected = (path == m_SelectedAssetPath) || (!isDir && path == m_CurrentLevelPath);
+
+                ImGui::PushID(path.string().c_str());
+                const ImVec2 pos = ImGui::GetCursorScreenPos();
+                if (ImGui::InvisibleButton("##Tile", ImVec2(kTileW, kTileH))) {
+                    m_SelectedAssetPath = path;
+                }
+                const bool hovered = ImGui::IsItemHovered();
+                if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                    if (isDir) {
+                        m_ContentCurrentDir = path;
+                    } else if (AssetManager::ClassifyExtension(path) == AssetType::Level) {
+                        OpenLevel(path);
+                    }
+                }
+
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                const ImVec2 pMax(pos.x + kTileW, pos.y + kTileH);
+                const ImU32 bgCol = isSelected ? IM_COL32(36, 62, 96, 255)
+                                  : (hovered ? IM_COL32(44, 48, 56, 255) : IM_COL32(31, 33, 38, 255));
+                const ImU32 borderCol = isSelected ? IM_COL32(46, 146, 248, 255) : IM_COL32(55, 58, 66, 255);
+                dl->AddRectFilled(pos, pMax, bgCol, 4.0f);
+                dl->AddRectFilled(pos, ImVec2(pMax.x, pos.y + 4.0f), stripCol, 4.0f, ImDrawFlags_RoundCornersTop);
+                dl->AddRect(pos, pMax, borderCol, 4.0f);
+
+                dl->AddText(ImVec2(pos.x + 8.0f, pos.y + 12.0f), stripCol, kindTag);
+                dl->PushClipRect(ImVec2(pos.x + 6.0f, pos.y + 34.0f), ImVec2(pMax.x - 6.0f, pMax.y - 6.0f), true);
+                dl->AddText(nullptr, 0.0f, ImVec2(pos.x + 8.0f, pos.y + 36.0f), IM_COL32(230, 234, 240, 255), name.c_str(), nullptr, kTileW - 14.0f);
+                dl->PopClipRect();
+
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", VFS::ToVirtual(path).c_str());
+                }
+
+                ImGui::PopID();
+                colIdx = (colIdx + 1) % cols;
+            };
+
+            for (const auto& d : dirs) {
+                drawTile(d.path(), true, "Folder", IM_COL32(226, 178, 72, 255));
+            }
+            for (const auto& f : files) {
+                const AssetType type = AssetManager::ClassifyExtension(f.path());
+                const char* tag = "Asset";
+                ImU32 col = IM_COL32(150, 160, 175, 255);
+                if (type == AssetType::Level) {
+                    tag = "Level";
+                    col = IM_COL32(56, 162, 250, 255);
+                } else if (type == AssetType::Mesh) {
+                    tag = "StaticMesh";
+                    col = IM_COL32(72, 198, 162, 255);
+                } else if (type == AssetType::Texture) {
+                    tag = "Texture";
+                    col = IM_COL32(224, 98, 92, 255);
+                } else if (type == AssetType::Shader) {
+                    tag = "Shader";
+                    col = IM_COL32(178, 118, 232, 255);
+                }
+                drawTile(f.path(), false, tag, col);
+            }
+
+            ImGui::EndChild();
+            ImGui::EndTable();
+        }
+
+        ImGui::End();
+    }
+
     void EditorLayer::DrawOutputLog() {
         ImGui::Begin("Output Log");
-        ImGui::TextDisabled("[RVELENT] Engine initialized (C++23, DiligentEngine D3D12)");
-        ImGui::TextDisabled("[RVELENT] ECS Registry active (EnTT + SceneSystem + Runtime UI ECS)");
-        ImGui::Text("Viewport: %ux%u   |   Mesh Presets: Cube, Sphere, Torus, Cone, Plane",
-                    m_Engine->GetWindow().GetWidth(),
-                    m_Engine->GetWindow().GetHeight());
+
+        if (ImGui::Button("Clear")) {
+            Log::ClearEntries();
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(240.0f);
+        ImGui::InputTextWithHint("##LogFilter", "Filter log...", m_LogFilter, sizeof(m_LogFilter));
+        ImGui::SameLine();
+        ImGui::TextDisabled("Active Level: %s  |  Indexed Assets: %zu",
+                            VFS::ToVirtual(m_CurrentLevelPath).c_str(),
+                            AssetManager::GetAllAssets().size());
+        ImGui::Separator();
+
+        ImGui::BeginChild("OutputLogScroll", ImVec2(0.0f, 0.0f), false, ImGuiWindowFlags_HorizontalScrollbar);
+        const auto entries = Log::GetEntriesSnapshot();
+        for (const auto& entry : entries) {
+            if (!ContainsCaseInsensitive(entry.message, m_LogFilter)) {
+                continue;
+            }
+            ImVec4 color(0.84f, 0.87f, 0.91f, 1.0f);
+            if (entry.level == spdlog::level::warn) {
+                color = ImVec4(0.95f, 0.78f, 0.30f, 1.0f);
+            } else if (entry.level >= spdlog::level::err) {
+                color = ImVec4(0.96f, 0.42f, 0.42f, 1.0f);
+            } else if (entry.level == spdlog::level::trace) {
+                color = ImVec4(0.60f, 0.64f, 0.70f, 1.0f);
+            }
+            ImGui::PushStyleColor(ImGuiCol_Text, color);
+            ImGui::TextUnformatted(entry.message.c_str());
+            ImGui::PopStyleColor();
+        }
+        if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 8.0f) {
+            ImGui::SetScrollHereY(1.0f);
+        }
+        ImGui::EndChild();
+
         ImGui::End();
     }
 
@@ -601,10 +1033,12 @@ namespace Rvelent {
             const float localMouseY = mousePos.y - origin.y;
             const bool mouseClicked = ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 
-            const auto rects = TetherHost::EvaluateOverlay(
+            auto& ui = m_Engine->GetRuntimeUI();
+            const auto rects = ui.EvaluateOverlay(
                 barAvail.x, barAvail.y, localMouseX, localMouseY, mouseClicked, ImGui::GetIO().Framerate);
 
-            const auto tbState = TetherHost::GetToolbarState();
+            const auto tbState = ui.GetToolbarState();
+            SyncPlayInEditorState(tbState.isPlaying);
             m_Engine->GetRenderer().SetScenePaused(!tbState.isPlaying);
             m_Engine->GetRenderer().SetGridVisible(tbState.showGrid);
 
