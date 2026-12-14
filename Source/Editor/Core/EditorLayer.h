@@ -20,6 +20,7 @@ namespace Rvelent {
 
     struct KeyPressedEvent;
     struct EntitySelectedEvent;
+    class PackagesPanel;
     class SettingsPanel;
     class UndoHistoryPanel;
 
@@ -66,12 +67,14 @@ namespace Rvelent {
         std::unique_ptr<Diligent::ImGuiImplDiligent> m_ImGuiDiligent;
         std::vector<Scope<IEditorPanel>> m_Panels;
         std::vector<CustomMenuAction> m_ExtensionMenus;
+        PackagesPanel* m_PackagesPanel = nullptr;
         SettingsPanel* m_SettingsPanel = nullptr;
         UndoHistoryPanel* m_UndoHistoryPanel = nullptr;
         ProjectModals m_Modals;
 
         std::string m_SceneBackupJson;
         bool m_FocusContentTabOnce = false;
+        bool m_FocusPackagesOnce = false;
         bool m_FocusSettingsTabOnce = false;
         bool m_FocusUndoHistoryOnce = false;
     };

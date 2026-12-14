@@ -33,6 +33,7 @@ namespace Rvelent {
         ~RvelentEngine() override;
 
         void SetExecutablePath(const std::filesystem::path& exePath);
+        const std::filesystem::path& GetExecutablePath() const { return m_ExecutablePath; }
         void RegisterModule(Scope<IModule> module);
 
         Result<void> Initialize(const WindowProps& windowProps = {}, bool editorMode = false);
@@ -72,6 +73,7 @@ namespace Rvelent {
         SceneContext MakeSceneContext(bool isPIE);
 
         WindowProps m_BootWindowProps;
+        std::filesystem::path m_ExecutablePath;
         ServiceRegistry m_Services;
         ModuleRegistry m_Modules;
         UpdateScheduler m_Scheduler;

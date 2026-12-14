@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 #include <entt/entt.hpp>
@@ -31,6 +32,7 @@ namespace Rvelent {
         uint32_t defaultWindowHeight = 900;
         bool defaultVSync = true;
         int32_t workerThreadCount = 0; // 0 = Auto
+        std::map<std::string, std::string> activeModules;
     };
 
     /**
@@ -70,6 +72,8 @@ namespace Rvelent {
         std::function<void()> saveLevelFn;
         std::function<void(bool)> syncPIEFn;
         std::function<void()> openSettingsFn;
+        std::function<void()> openPackagesFn;
+        std::function<void()> saveAndRestartFn;
         std::function<void(const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported)> importAssetDialogFn;
         std::function<void()> browseProjectDialogFn;
         std::function<void(const std::string& label, const std::string& beforeJson)> commitSceneUndoFn;

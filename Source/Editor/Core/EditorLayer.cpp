@@ -10,6 +10,7 @@
 #include <imgui_impl_sdl3.h>
 #include <nlohmann/json.hpp>
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_process.h>
 #include <sstream>
 
 #include <ImGui/interface/ImGuiImplDiligent.hpp>
@@ -22,6 +23,7 @@
 #include "Editor/Panels/DetailsPanel.h"
 #include "Editor/Panels/OutlinerPanel.h"
 #include "Editor/Panels/OutputLogPanel.h"
+#include "Editor/Panels/PackagesPanel.h"
 #include "Editor/Panels/SettingsPanel.h"
 #include "Editor/Panels/UndoHistoryPanel.h"
 #include "Editor/Panels/ViewportPanel.h"
@@ -76,6 +78,50 @@ namespace Rvelent {
             if (m_SettingsPanel) {
                 m_SettingsPanel->SetOpen(true);
                 m_FocusSettingsTabOnce = true;
+            }
+        };
+        m_Context.openPackagesFn = [this]() {
+            if (m_PackagesPanel) {
+                m_PackagesPanel->SetOpen(true);
+                m_FocusPackagesOnce = true;
+            }
+        };
+        m_Context.saveAndRestartFn = [this]() {
+            if (!m_Context.engine) {
+                return;
+            }
+            SettingsPanel::SavePreferences(m_Context);
+            SettingsPanel::SaveEngineConfig(m_Context);
+            if (ProjectManager::HasActiveProject()) {
+                if (auto saveRes = ProjectManager::SaveActiveProject(); !saveRes) {
+                    RV_ERROR("Failed to save active project before restart: {}", saveRes.error().message);
+                }
+            }
+            if (!m_Context.currentLevelPath.empty()) {
+                SaveCurrentLevel();
+            }
+
+            std::filesystem::path exePath = m_Context.engine->GetExecutablePath();
+            if (exePath.empty()) {
+                exePath = VFS::GetEngineRoot() / "Bin" / "Debug" / "RvelentEditor.exe";
+            }
+            const std::string exeStr = exePath.string();
+            std::string projStr;
+            std::vector<const char*> args{exeStr.c_str()};
+            if (ProjectManager::HasActiveProject() && !ProjectManager::GetActiveProject().projectFilePath.empty()) {
+                projStr = ProjectManager::GetActiveProject().projectFilePath.string();
+                args.push_back("--project");
+                args.push_back(projStr.c_str());
+            }
+            args.push_back(nullptr);
+
+            if (SDL_Process* proc = SDL_CreateProcess(args.data(), false)) {
+                SDL_DestroyProcess(proc);
+                SDL_Event quitEvent{};
+                quitEvent.type = SDL_EVENT_QUIT;
+                SDL_PushEvent(&quitEvent);
+            } else {
+                RV_ERROR("Failed to restart Rvelent Editor: {}", SDL_GetError());
             }
         };
         m_Context.importAssetDialogFn = [this](const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported) {
@@ -244,6 +290,9 @@ namespace Rvelent {
         auto settings = CreateScope<SettingsPanel>();
         m_SettingsPanel = settings.get();
         m_Panels.push_back(std::move(settings));
+        auto packages = CreateScope<PackagesPanel>();
+        m_PackagesPanel = packages.get();
+        m_Panels.push_back(std::move(packages));
 
         if (ProjectManager::HasActiveProject()) {
             m_Context.contentActiveRoot = VFS::GetProjectContentRoot();
@@ -282,6 +331,7 @@ namespace Rvelent {
             m_Context.engine->GetEventBus().Sink<EntitySelectedEvent>().disconnect<&EditorLayer::OnEntitySelected>(this);
         }
         m_Panels.clear();
+        m_PackagesPanel = nullptr;
         m_SettingsPanel = nullptr;
         m_UndoHistoryPanel = nullptr;
 
@@ -579,6 +629,7 @@ namespace Rvelent {
         ImGui::DockBuilderDockWindow("Output Log", dockBottom);
         ImGui::DockBuilderDockWindow("Viewport", dockMain);
         ImGui::DockBuilderDockWindow("Settings", dockMain);
+        ImGui::DockBuilderDockWindow("Modules & Plugins", dockMain);
 
         ImGui::DockBuilderFinish(dockspaceId);
         m_FocusContentTabOnce = true;
@@ -629,6 +680,10 @@ namespace Rvelent {
         if (m_FocusSettingsTabOnce) {
             ImGui::SetWindowFocus("Settings");
             m_FocusSettingsTabOnce = false;
+        }
+        if (m_FocusPackagesOnce) {
+            ImGui::SetWindowFocus("Modules & Plugins");
+            m_FocusPackagesOnce = false;
         }
         if (m_FocusUndoHistoryOnce) {
             ImGui::SetWindowFocus("Undo History");
@@ -692,6 +747,11 @@ namespace Rvelent {
                         m_Context.openSettingsFn();
                     }
                 }
+                if (ImGui::MenuItem("Modules & Plugins...")) {
+                    if (m_Context.openPackagesFn) {
+                        m_Context.openPackagesFn();
+                    }
+                }
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Window")) {
@@ -709,6 +769,8 @@ namespace Rvelent {
                         panel->SetOpen(open);
                         if (open && panel.get() == m_SettingsPanel) {
                             m_FocusSettingsTabOnce = true;
+                        } else if (open && panel.get() == m_PackagesPanel) {
+                            m_FocusPackagesOnce = true;
                         }
                     }
                 }
