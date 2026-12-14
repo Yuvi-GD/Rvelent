@@ -1,0 +1,13 @@
+{
+  "abiVersion": 1,
+  "id": "Sample_SceneStats",
+  "name": "Sample Scene Stats Extension",
+  "version": "0.1.0",
+  "description": "Custom Editor-only extension adding scene diagnostics menu actions and spawn presets.",
+  "scope": "EditorOnly",
+  "binary": "Sample_SceneStats",
+  "provides": [],
+  "requiresModules": [],
+  "requiresInterfaces": ["IRenderer"],
+  "capabilities": ["EditorMenuAction", "EditorSpawnPreset"]
+}

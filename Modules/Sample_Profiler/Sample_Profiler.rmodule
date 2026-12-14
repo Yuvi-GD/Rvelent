@@ -1,0 +1,13 @@
+{
+  "abiVersion": 1,
+  "id": "Sample_Profiler",
+  "name": "Sample Telemetry Profiler",
+  "version": "0.1.0",
+  "description": "Custom dynamic Engine Module providing IProfiler via RvelentSDK.",
+  "scope": "EngineRuntime",
+  "binary": "Sample_Profiler",
+  "provides": ["IProfiler"],
+  "requiresModules": [],
+  "requiresInterfaces": ["IJobSystem"],
+  "capabilities": ["TelemetryProfiler"]
+}
