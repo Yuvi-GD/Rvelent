@@ -61,6 +61,7 @@ compile_commands.json
 *.VC.opendb
 
 # --- Engine Runtime Outputs & Local Cache ---
+Config/EditorPreferences.json
 Projects/
 imgui.ini
 log.txt
