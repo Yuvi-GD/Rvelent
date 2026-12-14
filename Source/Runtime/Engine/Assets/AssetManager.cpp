@@ -34,31 +34,32 @@ namespace Rvelent {
         s_Assets.clear();
         s_IndexById.clear();
 
-        const auto& contentRoot = VFS::GetContentRoot();
-        if (!std::filesystem::exists(contentRoot)) {
-            return;
-        }
-
         std::error_code ec;
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(contentRoot, ec)) {
-            if (!entry.is_regular_file()) {
+        for (const auto& mount : VFS::GetMounts()) {
+            if (!std::filesystem::exists(mount.physicalRoot, ec)) {
                 continue;
             }
-            const auto& path = entry.path();
-            const std::string vpath = VFS::ToVirtual(path);
-            const uint64_t id = HashPath(vpath);
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(mount.physicalRoot, ec)) {
+                if (!entry.is_regular_file()) {
+                    continue;
+                }
+                const auto& path = entry.path();
+                const std::string vpath = VFS::ToVirtual(path);
+                const uint64_t id = HashPath(vpath);
 
-            s_IndexById[id] = s_Assets.size();
-            s_Assets.push_back(AssetMetadata{
-                .id = id,
-                .type = ClassifyExtension(path),
-                .name = path.filename().string(),
-                .virtualPath = vpath,
-                .physicalPath = path
-            });
+                s_IndexById[id] = s_Assets.size();
+                s_Assets.push_back(AssetMetadata{
+                    .id = id,
+                    .type = ClassifyExtension(path),
+                    .mountScheme = mount.scheme,
+                    .name = path.filename().string(),
+                    .virtualPath = vpath,
+                    .physicalPath = path
+                });
+            }
         }
 
-        RV_CORE_INFO("AssetManager indexed {} asset(s) from content://", s_Assets.size());
+        RV_CORE_INFO("AssetManager indexed {} asset(s) across {} mount(s)", s_Assets.size(), VFS::GetMounts().size());
     }
 
     const std::vector<AssetMetadata>& AssetManager::GetAllAssets() {

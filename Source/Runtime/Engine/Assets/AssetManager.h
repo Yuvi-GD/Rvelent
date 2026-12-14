@@ -19,6 +19,7 @@ namespace Rvelent {
     struct AssetMetadata {
         uint64_t id = 0;
         AssetType type = AssetType::Unknown;
+        std::string mountScheme;
         std::string name;
         std::string virtualPath;
         std::filesystem::path physicalPath;
