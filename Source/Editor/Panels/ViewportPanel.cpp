@@ -34,41 +34,44 @@ namespace Rvelent {
                 const float localMouseY = mousePos.y - origin.y;
                 const bool mouseClicked = ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 
-                auto& ui = ctx.engine->GetRuntimeUI();
-                const auto rects = ui.EvaluateOverlay(
-                    barAvail.x, barAvail.y, localMouseX, localMouseY, mouseClicked, ImGui::GetIO().Framerate);
+                if (auto* ui = ctx.engine->GetServices().TryGet<IUISystem>()) {
+                    const auto rects = ui->EvaluateOverlay(
+                        barAvail.x, barAvail.y, localMouseX, localMouseY, mouseClicked, ImGui::GetIO().Framerate);
 
-                const auto tbState = ui.GetToolbarState();
-                if (ctx.syncPIEFn) {
-                    ctx.syncPIEFn(tbState.isPlaying);
-                }
-                ctx.engine->GetRenderer().SetScenePaused(!tbState.isPlaying);
-                ctx.engine->GetRenderer().SetGridVisible(tbState.showGrid);
-                ctx.engine->GetRenderer().SetOrthographic(tbState.projection == ViewportProjection::Orthographic);
-                ctx.engine->GetRenderer().SetShadingMode(static_cast<uint8_t>(tbState.shading));
+                    const auto tbState = ui->GetToolbarState();
+                    if (ctx.syncPIEFn) {
+                        ctx.syncPIEFn(tbState.isPlaying);
+                    }
+                    ctx.engine->GetRenderer().SetScenePaused(!tbState.isPlaying);
+                    ctx.engine->GetRenderer().SetGridVisible(tbState.showGrid);
+                    ctx.engine->GetRenderer().SetOrthographic(tbState.projection == ViewportProjection::Orthographic);
+                    ctx.engine->GetRenderer().SetShadingMode(static_cast<uint8_t>(tbState.shading));
 
-                ImDrawList* drawList = ImGui::GetWindowDrawList();
-                for (const auto& r : rects) {
-                    const ImVec2 p0(origin.x + r.x, origin.y + r.y);
-                    const ImVec2 p1(p0.x + r.width, p0.y + r.height);
-                    if (r.bgColor != 0) {
-                        drawList->AddRectFilled(p0, p1, r.bgColor, r.rounding);
-                    }
-                    if (r.borderWidth > 0.0f && r.borderColor != 0) {
-                        drawList->AddRect(p0, p1, r.borderColor, r.rounding, 0, r.borderWidth);
-                    }
-                    if (!r.label.empty()) {
-                        const ImVec2 textSize = ImGui::CalcTextSize(r.label.c_str());
-                        float tx = p0.x;
-                        if (r.isButton) {
-                            tx = p0.x + (r.width - textSize.x) * 0.5f;
-                        } else if (r.alignRight) {
-                            tx = p1.x - textSize.x;
+                    ImDrawList* drawList = ImGui::GetWindowDrawList();
+                    for (const auto& r : rects) {
+                        const ImVec2 p0(origin.x + r.x, origin.y + r.y);
+                        const ImVec2 p1(p0.x + r.width, p0.y + r.height);
+                        if (r.bgColor != 0) {
+                            drawList->AddRectFilled(p0, p1, r.bgColor, r.rounding);
                         }
-                        const float ty = p0.y + (r.height - textSize.y) * 0.5f;
-                        const ImU32 textCol = r.alignRight ? IM_COL32(160, 168, 182, 255) : IM_COL32(235, 240, 248, 255);
-                        drawList->AddText(ImVec2(tx, ty), textCol, r.label.c_str());
+                        if (r.borderWidth > 0.0f && r.borderColor != 0) {
+                            drawList->AddRect(p0, p1, r.borderColor, r.rounding, 0, r.borderWidth);
+                        }
+                        if (!r.label.empty()) {
+                            const ImVec2 textSize = ImGui::CalcTextSize(r.label.c_str());
+                            float tx = p0.x;
+                            if (r.isButton) {
+                                tx = p0.x + (r.width - textSize.x) * 0.5f;
+                            } else if (r.alignRight) {
+                                tx = p1.x - textSize.x;
+                            }
+                            const float ty = p0.y + (r.height - textSize.y) * 0.5f;
+                            const ImU32 textCol = r.alignRight ? IM_COL32(160, 168, 182, 255) : IM_COL32(235, 240, 248, 255);
+                            drawList->AddText(ImVec2(tx, ty), textCol, r.label.c_str());
+                        }
                     }
+                } else {
+                    ctx.engine->GetRenderer().SetScenePaused(true);
                 }
             }
             ImGui::EndChild();

@@ -6,13 +6,14 @@
 #include "Runtime/Core/Events/Events.h"
 #include "Runtime/Core/Types.h"
 #include "Runtime/Engine/Core/Layer.h"
+#include "Runtime/Engine/Core/ModuleRegistry.h"
+#include "Runtime/Engine/Core/ServiceRegistry.h"
+#include "Runtime/Engine/Core/UpdateScheduler.h"
 #include "Runtime/Engine/Framework/GameManager.h"
 #include "Runtime/Engine/Framework/SceneContext.h"
 #include "Runtime/Engine/Scene/Scene.h"
 #include "Runtime/Interfaces/Audio/IAudioSystem.h"
-#include "Runtime/Interfaces/Animation/IAnimationSystem.h"
-#include "Runtime/Interfaces/Navigation/INavigationSystem.h"
-#include "Runtime/Interfaces/Physics/IPhysicsSystem.h"
+#include "Runtime/Interfaces/Core/IModule.h"
 #include "Runtime/Interfaces/Platform/IInputSystem.h"
 #include "Runtime/Interfaces/Platform/IWindow.h"
 #include "Runtime/Interfaces/Profiling/IProfiler.h"
@@ -22,10 +23,16 @@
 
 namespace Rvelent {
 
-    class RvelentEngine {
+    /**
+     * @brief Thin multi-domain Engine Kernel implementing IModuleHost.
+     * Owns core services, module lifecycle, stage scheduler, active scene, and layers.
+     */
+    class RvelentEngine final : public IModuleHost {
     public:
         RvelentEngine();
-        ~RvelentEngine();
+        ~RvelentEngine() override;
+
+        void RegisterModule(Scope<IModule> module);
 
         Result<void> Initialize(const WindowProps& windowProps = {});
         void Run();
@@ -38,30 +45,37 @@ namespace Rvelent {
         void BeginPlay(bool isPIE);
         void EndPlay();
 
-        IWindow& GetWindow() { return *m_Window; }
-        IInputSystem& GetInput() { return *m_Input; }
-        IRenderer& GetRenderer() { return *m_Renderer; }
-        IUISystem& GetRuntimeUI() { return *m_RuntimeUI; }
-        IJobSystem& GetJobSystem() { return *m_JobSystem; }
-        IProfiler* GetProfiler() const { return m_Profiler.get(); }
+        // IModuleHost
+        ServiceRegistry& GetServices() override { return m_Services; }
+        const ServiceRegistry& GetServices() const { return m_Services; }
+        UpdateScheduler& GetScheduler() override { return m_Scheduler; }
+        EventBus& GetEventBus() override { return m_EventBus; }
+        const WindowProps& GetBootWindowProps() const override { return m_BootWindowProps; }
+        bool IsShippingBuild() const override;
+
+        ModuleRegistry& GetModules() { return m_Modules; }
+        BootStage GetBootStage() const { return m_BootStage; }
+
+        // Service-backed convenience getters
+        IWindow& GetWindow() { return m_Services.Get<IWindow>(); }
+        IInputSystem& GetInput() { return m_Services.Get<IInputSystem>(); }
+        IRenderer& GetRenderer() { return m_Services.Get<IRenderer>(); }
+        IUISystem& GetRuntimeUI() { return m_Services.Get<IUISystem>(); }
+        IJobSystem& GetJobSystem() { return m_Services.Get<IJobSystem>(); }
+        IProfiler* GetProfiler() const { return m_Services.TryGet<IProfiler>(); }
         Scene& GetActiveScene() { return *m_ActiveScene; }
-        EventBus& GetEventBus() { return m_EventBus; }
         GameManager& GetGameManager() { return *m_GameManager; }
 
     private:
         void RenderFrame();
         SceneContext MakeSceneContext(bool isPIE);
 
-        Scope<IWindow> m_Window;
-        Scope<IInputSystem> m_Input;
-        Scope<IRenderer> m_Renderer;
-        Scope<IUISystem> m_RuntimeUI;
-        Scope<IJobSystem> m_JobSystem;
-        Scope<IPhysicsSystem> m_Physics;
-        Scope<IAudioSystem> m_Audio;
-        Scope<IAnimationSystem> m_Animation;
-        Scope<INavigationSystem> m_Navigation;
-        Scope<IProfiler> m_Profiler;
+        WindowProps m_BootWindowProps;
+        ServiceRegistry m_Services;
+        ModuleRegistry m_Modules;
+        UpdateScheduler m_Scheduler;
+        BootStage m_BootStage = BootStage::Uninitialized;
+
         Scope<Scene> m_ActiveScene;
         Scope<GameManager> m_GameManager;
         EventBus m_EventBus;

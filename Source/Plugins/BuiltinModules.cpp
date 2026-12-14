@@ -1,0 +1,40 @@
+#include "Plugins/BuiltinModules.h"
+
+#include "Runtime/Core/Types.h"
+#include "Runtime/Engine/Core/ModuleRegistry.h"
+
+namespace Rvelent {
+
+    Scope<IModule> CreateThreadingModule();
+    Scope<IModule> CreateSDLPlatformModule();
+    Scope<IModule> CreateGltfImporterModule();
+#ifdef RVELENT_RENDERER_DILIGENT
+    Scope<IModule> CreateDiligentRenderModule();
+#endif
+#ifdef RVELENT_HAS_TETHER
+    Scope<IModule> CreateTetherUIModule();
+#endif
+
+    void RegisterBuiltinModules(ModuleRegistry& registry) {
+        if (!registry.HasProvider("IJobSystem")) {
+            registry.RegisterFactory("Threading_Default", CreateThreadingModule);
+        }
+        if (!registry.HasProvider("IWindow") && !registry.HasProvider("IInputSystem")) {
+            registry.RegisterFactory("Platform_SDL", CreateSDLPlatformModule);
+        }
+        if (!registry.HasProvider("IAssetImporter")) {
+            registry.RegisterFactory("Assets_glTF", CreateGltfImporterModule);
+        }
+#ifdef RVELENT_RENDERER_DILIGENT
+        if (!registry.HasProvider("IRenderer")) {
+            registry.RegisterFactory("Render_Diligent", CreateDiligentRenderModule);
+        }
+#endif
+#ifdef RVELENT_HAS_TETHER
+        if (!registry.HasProvider("IUISystem")) {
+            registry.RegisterFactory("UI_Tether", CreateTetherUIModule);
+        }
+#endif
+    }
+
+}

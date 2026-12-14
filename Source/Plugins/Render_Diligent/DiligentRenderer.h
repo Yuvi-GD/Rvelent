@@ -77,7 +77,7 @@ namespace Rvelent {
         Diligent::RefCntAutoPtr<Diligent::IBuffer> m_MeshCB;
         std::array<GPUMesh, 5> m_PresetMeshes;
         std::unordered_map<std::string, GPUMesh> m_ImportedMeshCache;
-        Scope<IAssetImporter> m_AssetImporter;
+        IAssetImporter* m_AssetImporter = nullptr;
 
         // Procedural Atmospheric Sky
         Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_SkyPSO;

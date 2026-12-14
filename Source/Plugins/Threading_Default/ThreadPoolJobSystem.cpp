@@ -5,10 +5,6 @@
 
 namespace Rvelent {
 
-    Scope<IJobSystem> IJobSystem::CreateDefault() {
-        return CreateScope<ThreadPoolJobSystem>();
-    }
-
     ThreadPoolJobSystem::~ThreadPoolJobSystem() {
         Shutdown();
     }

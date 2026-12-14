@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <string_view>
 
+#include "Runtime/Core/InterfaceId.h"
+
 namespace Rvelent {
 
     /**
@@ -10,6 +12,7 @@ namespace Rvelent {
      */
     class IProfiler {
     public:
+        RV_INTERFACE_NAME(IProfiler)
         virtual ~IProfiler() = default;
 
         virtual void BeginFrame() = 0;

@@ -3,10 +3,6 @@
 
 namespace Rvelent {
 
-    Scope<IInputSystem> IInputSystem::Create() {
-        return CreateScope<SDLInput>();
-    }
-
     void SDLInput::BeginFrame() {
         m_PrevKeysDown = m_KeysDown;
         m_PrevMouseDown = m_MouseDown;

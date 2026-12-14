@@ -4,10 +4,12 @@
 #include <functional>
 #include <string_view>
 
+#include "Runtime/Core/InterfaceId.h"
 #include "Runtime/Core/Types.h"
 
 namespace Rvelent {
 
+    class IAssetImporter;
     class Scene;
 
     struct RenderInitParams {
@@ -15,6 +17,7 @@ namespace Rvelent {
         uint32_t width = 1600;
         uint32_t height = 900;
         bool vsync = true;
+        IAssetImporter* assetImporter = nullptr;
     };
 
     /**
@@ -25,6 +28,7 @@ namespace Rvelent {
      */
     class IRenderer {
     public:
+        RV_INTERFACE_NAME(IRenderer)
         using UIOverlayCallback = std::function<void()>;
 
         virtual ~IRenderer() = default;
@@ -52,8 +56,6 @@ namespace Rvelent {
         virtual void* GetNativeContext() const = 0;
         virtual void* GetNativeSwapChain() const = 0;
         virtual void* GetViewportTexture() const = 0;
-
-        static Scope<IRenderer> CreateDefault();
     };
 
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Runtime/Core/InterfaceId.h"
 #include "Runtime/Core/Types.h"
 
 namespace Rvelent {
@@ -9,6 +10,7 @@ namespace Rvelent {
      */
     class IAudioSystem {
     public:
+        RV_INTERFACE_NAME(IAudioSystem)
         virtual ~IAudioSystem() = default;
 
         virtual Result<void> Initialize() = 0;

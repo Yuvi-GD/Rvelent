@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Runtime/Core/InterfaceId.h"
 #include "Runtime/Core/Types.h"
 
 namespace Rvelent {
@@ -11,6 +12,7 @@ namespace Rvelent {
      */
     class IPhysicsSystem {
     public:
+        RV_INTERFACE_NAME(IPhysicsSystem)
         virtual ~IPhysicsSystem() = default;
 
         virtual Result<void> Initialize() = 0;

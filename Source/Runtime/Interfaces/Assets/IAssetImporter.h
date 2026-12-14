@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "Runtime/Core/InterfaceId.h"
 #include "Runtime/Core/Types.h"
 #include "Runtime/Engine/Assets/Mesh.h"
 
@@ -20,13 +21,12 @@ namespace Rvelent {
      */
     class IAssetImporter {
     public:
+        RV_INTERFACE_NAME(IAssetImporter)
         virtual ~IAssetImporter() = default;
 
         virtual bool CanImport(const std::filesystem::path& filePath) const = 0;
         virtual Result<std::vector<ImportedSceneMesh>> ImportMeshes(const std::filesystem::path& filePath) = 0;
         virtual std::string_view GetBackendName() const = 0;
-
-        static Scope<IAssetImporter> CreateDefault();
     };
 
 }

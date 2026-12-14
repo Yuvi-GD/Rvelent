@@ -1,11 +1,13 @@
 #include "Runtime/Engine/Core/RvelentEngine.h"
 
 #include <chrono>
+#include "Plugins/BuiltinModules.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Assets/AssetManager.h"
 #include "Runtime/Engine/Project/Project.h"
 #include "Runtime/Engine/Scene/SceneSystem.h"
+#include "Runtime/Interfaces/Physics/IPhysicsSystem.h"
 
 namespace Rvelent {
 
@@ -17,67 +19,72 @@ namespace Rvelent {
         }
     }
 
+    bool RvelentEngine::IsShippingBuild() const {
+#if defined(RVELENT_SHIPPING) && RVELENT_SHIPPING
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    void RvelentEngine::RegisterModule(Scope<IModule> module) {
+        m_Modules.RegisterModule(std::move(module));
+    }
+
     Result<void> RvelentEngine::Initialize(const WindowProps& windowProps) {
+        m_BootWindowProps = windowProps;
+
+        // 1. Core Foundation
         Log::Init();
-        RV_CORE_INFO("Initializing Rvelent Engine...");
+        RV_CORE_INFO("Initializing Rvelent Kernel...");
         VFS::Initialize();
+        m_BootStage = BootStage::CoreReady;
+
         AssetManager::Refresh();
+        m_BootStage = BootStage::ConfigReady;
 
-        m_JobSystem = IJobSystem::CreateDefault();
-        if (m_JobSystem) {
-            if (auto jobRes = m_JobSystem->Initialize(); !jobRes) {
-                RV_CORE_WARN("JobSystem init warning: {}", jobRes.error().message);
-            }
+        // 2. Module Registration & Topological Startup
+        RegisterBuiltinModules(m_Modules);
+        m_BootStage = BootStage::ModulesLoaded;
+
+        if (auto modRes = m_Modules.StartupAll(*this); !modRes) {
+            return std::unexpected(modRes.error());
         }
 
-        m_Window = IWindow::Create(windowProps);
-        if (!m_Window || !m_Window->GetNativeHandle()) {
-            return std::unexpected(Error{"Failed to create platform window"});
+        auto* window = m_Services.TryGet<IWindow>();
+        if (!window || !window->GetNativeHandle()) {
+            return std::unexpected(Error{"No valid IWindow service registered by platform module"});
         }
 
-        m_Input = IInputSystem::Create();
-
-        m_Renderer = IRenderer::CreateDefault();
-        if (!m_Renderer) {
-            return std::unexpected(Error{"No default renderer backend configured"});
-        }
-
-        const RenderInitParams renderParams{
-            .nativeWindowHandle = m_Window->GetNativeHandle(),
-            .width = m_Window->GetWidth(),
-            .height = m_Window->GetHeight(),
-            .vsync = m_Window->IsVSync(),
-        };
-
-        if (auto res = m_Renderer->Initialize(renderParams); !res) {
-            return std::unexpected(res.error());
+        auto* renderer = m_Services.TryGet<IRenderer>();
+        if (!renderer) {
+            return std::unexpected(Error{"No IRenderer service registered by render module"});
         }
 
         m_ActiveScene = CreateScope<Scene>();
         m_GameManager = CreateScope<GameManager>();
+        m_BootStage = BootStage::ServicesReady;
 
-        m_RuntimeUI = IUISystem::CreateDefault();
-        if (m_RuntimeUI) {
-            m_RuntimeUI->Initialize();
-        }
-
-        m_Renderer->SetUIOverlayCallback([this]() {
+        renderer->SetUIOverlayCallback([this]() {
             for (const auto& layer : m_Layers) {
                 layer->OnUIRender();
             }
         });
 
-        // Live-render while user drags window border on Windows modal resize loop
-        m_Window->SetLiveResizeCallback([this](uint32_t width, uint32_t height) {
-            if (!m_Initialized || !m_Running || m_IsRenderingFrame) {
+        window->SetLiveResizeCallback([this](uint32_t width, uint32_t height) {
+            auto* r = m_Services.TryGet<IRenderer>();
+            if (!m_Initialized || !m_Running || m_IsRenderingFrame || !r) {
                 return;
             }
-            m_Renderer->Resize(width, height);
+            r->Resize(width, height);
             RenderFrame();
         });
 
+        m_BootStage = BootStage::AssetsReady;
         m_Initialized = true;
-        RV_CORE_INFO("Rvelent Engine initialized with '{}' backend", m_Renderer->GetBackendName());
+        RV_CORE_INFO("Rvelent Kernel initialized ({} modules, renderer '{}')",
+                     m_Modules.GetLoadedDescriptors().size(),
+                     renderer->GetBackendName());
         return {};
     }
 
@@ -101,8 +108,8 @@ namespace Rvelent {
         return SceneContext{
             .scene = m_ActiveScene.get(),
             .events = &m_EventBus,
-            .input = m_Input.get(),
-            .ui = m_RuntimeUI.get(),
+            .input = m_Services.TryGet<IInputSystem>(),
+            .ui = m_Services.TryGet<IUISystem>(),
             .isPIE = isPIE,
         };
     }
@@ -126,17 +133,21 @@ namespace Rvelent {
     }
 
     void RvelentEngine::RenderFrame() {
-        if (m_IsRenderingFrame || !m_Renderer || !m_ActiveScene) {
+        auto* renderer = m_Services.TryGet<IRenderer>();
+        if (m_IsRenderingFrame || !renderer || !m_ActiveScene) {
             return;
         }
         m_IsRenderingFrame = true;
+        m_Scheduler.DispatchStage(UpdateStage::PreRender, 0.0f);
         SceneSystem::UpdateWorldTransforms(*m_ActiveScene);
-        m_Renderer->BeginFrame();
-        m_Renderer->RenderScene(*m_ActiveScene);
+        renderer->BeginFrame();
+        renderer->RenderScene(*m_ActiveScene);
+        m_Scheduler.DispatchStage(UpdateStage::Render, 0.0f);
         for (const auto& layer : m_Layers) {
             layer->OnRender();
         }
-        m_Renderer->EndFrame();
+        renderer->EndFrame();
+        m_Scheduler.DispatchStage(UpdateStage::PostRender, 0.0f);
         m_IsRenderingFrame = false;
     }
 
@@ -146,50 +157,74 @@ namespace Rvelent {
             return;
         }
 
+        auto* window = m_Services.TryGet<IWindow>();
+        if (!window) {
+            return;
+        }
+
+        m_BootStage = BootStage::Running;
         m_Running = true;
         auto lastTime = std::chrono::steady_clock::now();
 
-        while (m_Running && !m_Window->IsCloseRequested()) {
+        while (m_Running && !window->IsCloseRequested()) {
             const auto now = std::chrono::steady_clock::now();
             const float dt = std::chrono::duration<float>(now - lastTime).count();
             lastTime = now;
 
-            m_Input->BeginFrame();
+            m_Scheduler.DispatchStage(UpdateStage::FrameStart, dt);
 
-            m_Window->PollEvents([this](const void* nativeEvent) {
-                m_Input->ProcessNativeEvent(nativeEvent, m_EventBus);
+            auto* input = m_Services.TryGet<IInputSystem>();
+            if (input) {
+                input->BeginFrame();
+            }
+
+            window->PollEvents([this, input](const void* nativeEvent) {
+                if (input) {
+                    input->ProcessNativeEvent(nativeEvent, m_EventBus);
+                }
                 for (const auto& layer : m_Layers) {
                     layer->OnRawEvent(nativeEvent);
                 }
             });
 
+            m_Scheduler.DispatchStage(UpdateStage::Input, dt);
             m_EventBus.Dispatch();
 
-            if (m_Window->WasResized()) {
-                m_Renderer->Resize(m_Window->GetWidth(), m_Window->GetHeight());
-                m_Window->ClearResizedFlag();
+            if (window->WasResized()) {
+                if (auto* renderer = m_Services.TryGet<IRenderer>()) {
+                    renderer->Resize(window->GetWidth(), window->GetHeight());
+                }
+                window->ClearResizedFlag();
             }
 
             const bool isPlaying = m_GameManager && m_GameManager->IsPlaying();
+            if (isPlaying) {
+                m_Scheduler.DispatchStage(UpdateStage::FixedSimulation, dt);
+            } else {
+                m_Scheduler.DispatchStage(UpdateStage::Paused, dt);
+            }
+
             SceneSystem::Update(*m_ActiveScene, dt, isPlaying);
 
             if (isPlaying) {
                 auto ctx = MakeSceneContext(m_IsPIE);
                 m_GameManager->Tick(ctx, dt);
+                if (auto* physics = m_Services.TryGet<IPhysicsSystem>()) {
+                    physics->Step(*m_ActiveScene, dt);
+                }
             }
 
-            if (m_Physics) {
-                m_Physics->Step(*m_ActiveScene, dt);
-            }
-            if (m_Audio) {
-                m_Audio->Update();
+            if (auto* audio = m_Services.TryGet<IAudioSystem>()) {
+                audio->Update();
             }
 
+            m_Scheduler.DispatchStage(UpdateStage::Update, dt);
             for (const auto& layer : m_Layers) {
                 layer->OnUpdate(dt);
             }
 
             RenderFrame();
+            m_Scheduler.DispatchStage(UpdateStage::FrameEnd, dt);
         }
     }
 
@@ -198,6 +233,7 @@ namespace Rvelent {
             return;
         }
 
+        m_BootStage = BootStage::ShuttingDown;
         m_Running = false;
 
         if (m_GameManager && m_GameManager->IsPlaying()) {
@@ -209,34 +245,16 @@ namespace Rvelent {
         }
         m_Layers.clear();
 
-        if (m_Physics) {
-            m_Physics->Shutdown();
-            m_Physics.reset();
-        }
-        if (m_Audio) {
-            m_Audio->Shutdown();
-            m_Audio.reset();
-        }
-        if (m_Renderer) {
-            m_Renderer->Shutdown();
-            m_Renderer.reset();
-        }
-        if (m_RuntimeUI) {
-            m_RuntimeUI->Shutdown();
-            m_RuntimeUI.reset();
-        }
-        if (m_JobSystem) {
-            m_JobSystem->Shutdown();
-            m_JobSystem.reset();
-        }
-
+        m_Scheduler.Clear();
         m_GameManager.reset();
         m_ActiveScene.reset();
-        m_Input.reset();
-        m_Window.reset();
 
-        RV_CORE_INFO("Rvelent Engine shutdown complete");
+        m_Modules.ShutdownAll(*this);
+        m_Services.Clear();
+
+        RV_CORE_INFO("Rvelent Kernel shutdown complete");
         Log::Shutdown();
+        m_BootStage = BootStage::Uninitialized;
         m_Initialized = false;
     }
 
