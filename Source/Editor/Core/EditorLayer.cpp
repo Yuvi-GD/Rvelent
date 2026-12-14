@@ -46,6 +46,10 @@ namespace Rvelent {
 
     EditorLayer::~EditorLayer() = default;
 
+    Scene* EditorLayer::GetActiveScene() {
+        return m_Context.engine ? &m_Context.engine->GetActiveScene() : nullptr;
+    }
+
     void EditorLayer::RegisterPanel(Scope<IEditorPanel> panel) {
         if (panel) {
             m_Panels.push_back(std::move(panel));
@@ -62,6 +66,60 @@ namespace Rvelent {
             .itemLabel = std::string(itemLabel),
             .callback = std::move(callback)
         });
+    }
+
+    void EditorLayer::BindLoadedEditorExtensions() {
+        if (!m_Context.engine) {
+            return;
+        }
+        const auto loaded = m_Context.engine->GetModules().GetLoadedSharedObjects();
+        for (const auto& info : loaded) {
+            if (!info.handle || info.kind != PackageKind::Extension) {
+                continue;
+            }
+            const bool alreadyBound = std::any_of(m_BoundExtensions.begin(), m_BoundExtensions.end(),
+                [&](const BoundEditorExtension& b) { return b.moduleId == info.moduleId; });
+            if (alreadyBound) {
+                continue;
+            }
+
+            using ExportExtFn = const EditorExtensionBinaryExport* (*)();
+            auto fn = reinterpret_cast<ExportExtFn>(SDL_LoadFunction(info.handle, "RvelentExportEditorExtension"));
+            if (!fn) {
+                continue;
+            }
+            const EditorExtensionBinaryExport* exp = fn();
+            if (!exp || exp->magic != kModuleMagic || exp->abiVersion != kModuleAbiVersion ||
+                exp->isDebugBuild != kModuleIsDebugBuild || !exp->createExtensionFn || !exp->destroyExtensionFn) {
+                RV_ERROR("Editor extension '{}' ABI/build mismatch during IEditorExtension binding", info.moduleId);
+                continue;
+            }
+
+            IEditorExtension* ext = exp->createExtensionFn();
+            if (!ext) {
+                continue;
+            }
+            ext->OnRegister(*this);
+            m_BoundExtensions.push_back(BoundEditorExtension{
+                .moduleId = info.moduleId,
+                .instance = ext,
+                .destroyFn = exp->destroyExtensionFn
+            });
+            RV_INFO("Bound editor extension '{}' ({}) to IEditorHost", ext->GetName(), info.moduleId);
+        }
+    }
+
+    void EditorLayer::UnbindLoadedEditorExtensions() {
+        while (!m_BoundExtensions.empty()) {
+            auto bound = m_BoundExtensions.back();
+            m_BoundExtensions.pop_back();
+            if (bound.instance) {
+                bound.instance->OnUnregister();
+                if (bound.destroyFn) {
+                    bound.destroyFn(bound.instance);
+                }
+            }
+        }
     }
 
     void EditorLayer::OnAttach(RvelentEngine& engine) {
@@ -322,10 +380,14 @@ namespace Rvelent {
         engine.GetEventBus().Sink<KeyPressedEvent>().connect<&EditorLayer::OnKeyPressed>(this);
         engine.GetEventBus().Sink<EntitySelectedEvent>().connect<&EditorLayer::OnEntitySelected>(this);
 
+        BindLoadedEditorExtensions();
+
         RV_INFO("EditorLayer attached (DPI scale: {:.2f})", dpiScale);
     }
 
     void EditorLayer::OnDetach() {
+        UnbindLoadedEditorExtensions();
+
         if (m_Context.engine) {
             m_Context.engine->GetEventBus().Sink<KeyPressedEvent>().disconnect<&EditorLayer::OnKeyPressed>(this);
             m_Context.engine->GetEventBus().Sink<EntitySelectedEvent>().disconnect<&EditorLayer::OnEntitySelected>(this);
@@ -352,6 +414,7 @@ namespace Rvelent {
             RV_ERROR("Failed to open project: {}", res.error().message);
             return;
         }
+        BindLoadedEditorExtensions();
         const auto& proj = ProjectManager::GetActiveProject();
 
         m_Context.contentActiveRoot = VFS::GetProjectContentRoot();
