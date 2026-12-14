@@ -312,33 +312,53 @@ namespace Rvelent {
         m_TrustStore.Load();
         auto modules = PackageManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Modules", PackageKind::Module);
 
-        // Pass 1: Load any external .rmodule explicitly selected in EngineConfig.json activeModules first
-        // so it cleanly supersedes the built-in factory for that interface.
-        std::vector<PackageManifest> preferredDynamic;
-        std::vector<PackageManifest> remainingModules;
-        for (auto& m : modules) {
-            bool isPreferredOverride = false;
-            if (!m.binaryStem.empty()) {
-                for (const auto& iface : m.provides) {
-                    const auto it = m_ActiveModuleOverrides.find(iface);
-                    if (it != m_ActiveModuleOverrides.end() && it->second == m.id) {
-                        isPreferredOverride = true;
-                        break;
+        // Identify built-in factories superseded by a trusted external .rmodule in EngineConfig.json activeModules
+        std::unordered_set<std::string> supersededBuiltins;
+        for (const auto& [iface, preferredId] : m_ActiveModuleOverrides) {
+            for (const auto& m : modules) {
+                if (m.id == preferredId && !m.binaryStem.empty() && m_TrustStore.IsTrusted(m.id)) {
+                    for (const auto& p : m.provides) {
+                        if (p == iface) {
+                            for (const auto& f : m_Factories) {
+                                if (f.id != preferredId) {
+                                    // Peek factory descriptor to check if it provides the superseded interface
+                                    if (auto probe = f.fn ? f.fn() : nullptr) {
+                                        for (auto fp : probe->GetDescriptor().provides) {
+                                            if (fp == iface) {
+                                                supersededBuiltins.insert(f.id);
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            break;
+                        }
                     }
                 }
             }
-            if (isPreferredOverride) {
-                preferredDynamic.push_back(std::move(m));
-            } else {
-                remainingModules.push_back(std::move(m));
-            }
-        }
-        if (!preferredDynamic.empty()) {
-            LoadManifestList(host, std::move(preferredDynamic), nullptr, false);
         }
 
+        // Materialize active built-in factories first so external modules (e.g. Sample_Profiler) resolve IJobSystem/IWindow
+        std::vector<FactoryEntry> deferredFallbacks;
+        std::vector<FactoryEntry> activeBuiltins;
+        for (auto& f : m_Factories) {
+            if (supersededBuiltins.contains(f.id)) {
+                deferredFallbacks.push_back(std::move(f));
+            } else {
+                activeBuiltins.push_back(std::move(f));
+            }
+        }
+        m_Factories = std::move(activeBuiltins);
         MaterializeFactories();
-        LoadManifestList(host, std::move(remainingModules), nullptr, false);
+
+        LoadManifestList(host, std::move(modules), nullptr, false);
+
+        // Safety fallback: restore deferred built-ins if a configured override failed to load
+        if (!deferredFallbacks.empty()) {
+            m_Factories = std::move(deferredFallbacks);
+            MaterializeFactories();
+        }
     }
 
     void ModuleRegistry::DiscoverAndLoadEnginePlugins(IModuleHost& host, bool includeEditorExtensions) {
