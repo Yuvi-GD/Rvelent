@@ -1,5 +1,5 @@
 #include "Game/GameLayer.h"
-#include "Game/DefaultGameMode.h"
+#include "Game/DefaultSceneController.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Engine/Core/RvelentEngine.h"
 
@@ -8,9 +8,9 @@ namespace Rvelent {
     void GameLayer::OnAttach(RvelentEngine& engine) {
         m_Engine = &engine;
 
-        auto& gi = engine.GetGameInstance();
-        gi.RegisterDefaultGameModeFactory([]() {
-            return CreateScope<DefaultGameMode>();
+        auto& gm = engine.GetGameManager();
+        gm.RegisterDefaultControllerFactory([]() {
+            return CreateScope<DefaultSceneController>();
         });
         engine.BeginPlay(false);
 

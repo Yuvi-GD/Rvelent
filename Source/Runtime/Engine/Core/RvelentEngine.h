@@ -1,12 +1,13 @@
 #pragma once
 
+#include <filesystem>
 #include <vector>
 
 #include "Runtime/Core/Events/Events.h"
 #include "Runtime/Core/Types.h"
 #include "Runtime/Engine/Core/Layer.h"
-#include "Runtime/Engine/Framework/GameInstance.h"
-#include "Runtime/Engine/Framework/WorldContext.h"
+#include "Runtime/Engine/Framework/GameManager.h"
+#include "Runtime/Engine/Framework/SceneContext.h"
 #include "Runtime/Engine/Scene/Scene.h"
 #include "Runtime/Interfaces/Audio/IAudioSystem.h"
 #include "Runtime/Interfaces/Physics/IPhysicsSystem.h"
@@ -26,9 +27,11 @@ namespace Rvelent {
         void Run();
         void Shutdown();
 
+        Result<void> OpenProject(const std::filesystem::path& rprojPath);
+
         void PushLayer(Scope<Layer> layer);
 
-        void BeginPlay(bool isEditorPIE);
+        void BeginPlay(bool isPIE);
         void EndPlay();
 
         IWindow& GetWindow() { return *m_Window; }
@@ -37,11 +40,11 @@ namespace Rvelent {
         IUISystem& GetRuntimeUI() { return *m_RuntimeUI; }
         Scene& GetActiveScene() { return *m_ActiveScene; }
         EventBus& GetEventBus() { return m_EventBus; }
-        GameInstance& GetGameInstance() { return *m_GameInstance; }
+        GameManager& GetGameManager() { return *m_GameManager; }
 
     private:
         void RenderFrame();
-        WorldContext MakeWorldContext(bool isEditorPIE);
+        SceneContext MakeSceneContext(bool isPIE);
 
         Scope<IWindow> m_Window;
         Scope<IInputSystem> m_Input;
@@ -50,7 +53,7 @@ namespace Rvelent {
         Scope<IPhysicsSystem> m_Physics;
         Scope<IAudioSystem> m_Audio;
         Scope<Scene> m_ActiveScene;
-        Scope<GameInstance> m_GameInstance;
+        Scope<GameManager> m_GameManager;
         EventBus m_EventBus;
         std::vector<Scope<Layer>> m_Layers;
 

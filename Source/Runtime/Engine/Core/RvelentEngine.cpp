@@ -4,6 +4,7 @@
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Assets/AssetManager.h"
+#include "Runtime/Engine/Project/Project.h"
 #include "Runtime/Engine/Scene/SceneSystem.h"
 
 namespace Rvelent {
@@ -46,7 +47,7 @@ namespace Rvelent {
         }
 
         m_ActiveScene = CreateScope<Scene>();
-        m_GameInstance = CreateScope<GameInstance>();
+        m_GameManager = CreateScope<GameManager>();
 
         m_RuntimeUI = IUISystem::CreateDefault();
         if (m_RuntimeUI) {
@@ -73,6 +74,14 @@ namespace Rvelent {
         return {};
     }
 
+    Result<void> RvelentEngine::OpenProject(const std::filesystem::path& rprojPath) {
+        auto res = ProjectManager::LoadProject(rprojPath);
+        if (!res) {
+            return std::unexpected(res.error());
+        }
+        return {};
+    }
+
     void RvelentEngine::PushLayer(Scope<Layer> layer) {
         if (!layer) {
             return;
@@ -81,31 +90,31 @@ namespace Rvelent {
         m_Layers.push_back(std::move(layer));
     }
 
-    WorldContext RvelentEngine::MakeWorldContext(bool isEditorPIE) {
-        return WorldContext{
+    SceneContext RvelentEngine::MakeSceneContext(bool isPIE) {
+        return SceneContext{
             .scene = m_ActiveScene.get(),
             .events = &m_EventBus,
             .input = m_Input.get(),
             .ui = m_RuntimeUI.get(),
-            .isEditorPIE = isEditorPIE,
+            .isPIE = isPIE,
         };
     }
 
-    void RvelentEngine::BeginPlay(bool isEditorPIE) {
-        if (!m_GameInstance) {
+    void RvelentEngine::BeginPlay(bool isPIE) {
+        if (!m_GameManager) {
             return;
         }
-        m_IsPIE = isEditorPIE;
-        auto ctx = MakeWorldContext(m_IsPIE);
-        m_GameInstance->BeginPlay(ctx);
+        m_IsPIE = isPIE;
+        auto ctx = MakeSceneContext(m_IsPIE);
+        m_GameManager->BeginPlay(ctx);
     }
 
     void RvelentEngine::EndPlay() {
-        if (!m_GameInstance) {
+        if (!m_GameManager) {
             return;
         }
-        auto ctx = MakeWorldContext(m_IsPIE);
-        m_GameInstance->EndPlay(ctx);
+        auto ctx = MakeSceneContext(m_IsPIE);
+        m_GameManager->EndPlay(ctx);
         m_IsPIE = false;
     }
 
@@ -153,12 +162,12 @@ namespace Rvelent {
                 m_Window->ClearResizedFlag();
             }
 
-            const bool isPlaying = m_GameInstance && m_GameInstance->IsPlaying();
+            const bool isPlaying = m_GameManager && m_GameManager->IsPlaying();
             SceneSystem::Update(*m_ActiveScene, dt, isPlaying);
 
             if (isPlaying) {
-                auto ctx = MakeWorldContext(m_IsPIE);
-                m_GameInstance->Tick(ctx, dt);
+                auto ctx = MakeSceneContext(m_IsPIE);
+                m_GameManager->Tick(ctx, dt);
             }
 
             if (m_Physics) {
@@ -183,7 +192,7 @@ namespace Rvelent {
 
         m_Running = false;
 
-        if (m_GameInstance && m_GameInstance->IsPlaying()) {
+        if (m_GameManager && m_GameManager->IsPlaying()) {
             EndPlay();
         }
 
@@ -209,7 +218,7 @@ namespace Rvelent {
             m_RuntimeUI.reset();
         }
 
-        m_GameInstance.reset();
+        m_GameManager.reset();
         m_ActiveScene.reset();
         m_Input.reset();
         m_Window.reset();
