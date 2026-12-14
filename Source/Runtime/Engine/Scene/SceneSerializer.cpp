@@ -29,9 +29,56 @@ namespace Rvelent {
         }
     }
 
+    void SceneSerializer::BuildFromTemplate(Scene& scene, LevelTemplateKind kind, std::string_view rootName) {
+        auto& reg = scene.GetRegistry();
+        reg.clear();
+
+        const auto root = scene.EnsureSceneRoot(rootName);
+        auto& settings = reg.get<SceneSettingsComponent>(root);
+
+        if (kind == LevelTemplateKind::Blank) {
+            settings.description = "Blank empty scene";
+            auto cam = scene.CreateEntity("Main Camera");
+            reg.get<TransformComponent>(cam).position = {0.0f, -5.5f, 2.2f};
+            reg.get<TransformComponent>(cam).rotationEuler = {-12.0f, 0.0f, 90.0f};
+            reg.emplace<CameraComponent>(cam);
+            return;
+        }
+
+        auto cam = scene.CreateEntity("Main Camera");
+        reg.get<TransformComponent>(cam).position = {0.0f, -6.2f, 2.8f};
+        reg.get<TransformComponent>(cam).rotationEuler = {-16.0f, 0.0f, 90.0f};
+        reg.emplace<CameraComponent>(cam);
+
+        auto sun = scene.CreateEntity("Directional Light");
+        reg.get<TransformComponent>(sun).rotationEuler = {25.0f, 0.0f, 35.0f};
+        reg.emplace<LightComponent>(sun);
+
+        auto floor = scene.CreateEntity("Ground Plane");
+        auto& floorTr = reg.get<TransformComponent>(floor);
+        floorTr.position = {0.0f, 0.0f, 0.0f};
+        floorTr.scale = {4.0f, 4.0f, 1.0f};
+        reg.emplace<MeshComponent>(floor, MeshPreset::Plane, MeshType::Static, glm::vec4{0.22f, 0.24f, 0.28f, 1.0f});
+
+        if (kind == LevelTemplateKind::BasicLit) {
+            settings.description = "Basic lit scene with camera, light, and ground";
+            return;
+        }
+
+        settings.description = "Showcase scene with sample primitives";
+        auto hero = scene.CreateEntity("Showcase Cube");
+        reg.get<TransformComponent>(hero).position = {0.0f, 0.0f, 0.85f};
+        reg.emplace<MeshComponent>(hero, MeshPreset::Cube, MeshType::Static, glm::vec4{0.20f, 0.62f, 0.96f, 1.0f});
+        reg.emplace<RotatorComponent>(hero, glm::vec3{0.0f, 0.0f, 35.0f}, true);
+
+        auto orb = scene.CreateEntity("Showcase Sphere");
+        reg.get<TransformComponent>(orb).position = {-2.2f, 0.0f, 0.75f};
+        reg.emplace<MeshComponent>(orb, MeshPreset::Sphere, MeshType::Static, glm::vec4{0.92f, 0.44f, 0.26f, 1.0f});
+    }
+
     std::string SceneSerializer::SerializeToString(const Scene& scene) {
         nlohmann::json root;
-        root["version"] = 1;
+        root["version"] = 2;
         root["entities"] = nlohmann::json::array();
 
         const auto& reg = scene.GetRegistry();
@@ -41,6 +88,15 @@ namespace Rvelent {
             const entt::entity e = *it;
             nlohmann::json entJson;
             entJson["tag"] = view.get<TagComponent>(e).tag;
+
+            if (const auto* sc = reg.try_get<SceneSettingsComponent>(e)) {
+                entJson["sceneSettings"] = {
+                    {"controllerName", sc->controllerName},
+                    {"skyClearColor", Vec3ToJson(sc->skyClearColor)},
+                    {"gravity", Vec3ToJson(sc->gravity)},
+                    {"description", sc->description}
+                };
+            }
 
             if (const auto* tr = reg.try_get<TransformComponent>(e)) {
                 entJson["transform"] = {
@@ -110,6 +166,15 @@ namespace Rvelent {
             const std::string tag = entJson.value("tag", "Entity");
             const entt::entity e = scene.CreateEntity(tag);
 
+            if (entJson.contains("sceneSettings")) {
+                const auto& s = entJson["sceneSettings"];
+                auto& sc = reg.emplace<SceneSettingsComponent>(e);
+                sc.controllerName = s.value("controllerName", "DefaultSceneController");
+                sc.skyClearColor = JsonToVec3(s.value("skyClearColor", nlohmann::json{}), {0.085f, 0.095f, 0.125f});
+                sc.gravity = JsonToVec3(s.value("gravity", nlohmann::json{}), {0.0f, -9.81f, 0.0f});
+                sc.description = s.value("description", "");
+            }
+
             if (entJson.contains("transform")) {
                 const auto& t = entJson["transform"];
                 auto& tr = reg.get<TransformComponent>(e);
@@ -153,6 +218,7 @@ namespace Rvelent {
             }
         }
 
+        scene.EnsureSceneRoot("Scene Root");
         return true;
     }
 

@@ -13,6 +13,9 @@ namespace Rvelent {
         entt::entity CreateEntity(std::string_view name = "Entity");
         void DestroyEntity(entt::entity entity);
 
+        entt::entity EnsureSceneRoot(std::string_view name = "Scene Root");
+        entt::entity FindSceneRoot() const;
+
         entt::registry& GetRegistry() { return m_Registry; }
         const entt::registry& GetRegistry() const { return m_Registry; }
 

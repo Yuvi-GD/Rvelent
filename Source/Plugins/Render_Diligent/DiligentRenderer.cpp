@@ -102,7 +102,7 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
     float3 L = normalize(g_LightDirIntensity.xyz);
     float3 H = normalize(L + V);
 
-    float hemi = N.y * 0.5 + 0.5;
+    float hemi = N.z * 0.5 + 0.5;
     float3 ambient = lerp(float3(0.06, 0.07, 0.10), float3(0.18, 0.24, 0.34), hemi);
     float ndotl = max(dot(N, L), 0.0);
     float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.60;
@@ -161,23 +161,23 @@ float GridFactor(float2 coord, float scale) {
 }
 
 void main(in PSInput PSIn, out PSOutput PSOut) {
-    float2 xz = PSIn.WorldPos.xz;
-    float minorGrid = GridFactor(xz, 1.0);
-    float majorGrid = GridFactor(xz, 0.2);
+    float2 xy = PSIn.WorldPos.xy;
+    float minorGrid = GridFactor(xy, 1.0);
+    float majorGrid = GridFactor(xy, 0.2);
 
-    float dist = length(xz - g_CameraPos.xz);
+    float dist = length(xy - g_CameraPos.xy);
     float fade = saturate(1.0 - dist / 45.0);
 
     float3 col = float3(0.18, 0.20, 0.25) * minorGrid * 0.45
                + float3(0.28, 0.32, 0.40) * majorGrid * 0.85;
 
-    // Subtle X (red) and Z (blue) axis lines
-    float axisX = 1.0 - min(abs(xz.y) / max(fwidth(xz.y) * 1.5, 0.001), 1.0);
-    float axisZ = 1.0 - min(abs(xz.x) / max(fwidth(xz.x) * 1.5, 0.001), 1.0);
+    // Subtle X (red) and Y (green) axis lines on the Z=0 ground plane
+    float axisX = 1.0 - min(abs(xy.y) / max(fwidth(xy.y) * 1.5, 0.001), 1.0);
+    float axisY = 1.0 - min(abs(xy.x) / max(fwidth(xy.x) * 1.5, 0.001), 1.0);
     col = lerp(col, float3(0.75, 0.22, 0.22), axisX * 0.7);
-    col = lerp(col, float3(0.22, 0.45, 0.85), axisZ * 0.7);
+    col = lerp(col, float3(0.24, 0.72, 0.32), axisY * 0.7);
 
-    float alpha = max(max(minorGrid * 0.35, majorGrid * 0.65), max(axisX, axisZ) * 0.8) * fade;
+    float alpha = max(max(minorGrid * 0.35, majorGrid * 0.65), max(axisX, axisY) * 0.8) * fade;
     PSOut.Color = float4(col, alpha);
 }
 )";
@@ -259,6 +259,7 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         psoCI.GraphicsPipeline.DSVFormat = Diligent::TEX_FORMAT_D32_FLOAT;
         psoCI.GraphicsPipeline.PrimitiveTopology = Diligent::PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
         psoCI.GraphicsPipeline.RasterizerDesc.CullMode = Diligent::CULL_MODE_BACK;
+        psoCI.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise = true;
         psoCI.GraphicsPipeline.DepthStencilDesc.DepthEnable = true;
 
         Diligent::ShaderCreateInfo shaderCI;
@@ -400,11 +401,11 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             m_Device->CreateBuffer(ibDesc, &ibData, &gpu.indexBuffer);
         }
 
-        // Ground Grid Quad
+        // Ground Grid Quad on XY plane (Z = 0)
         constexpr float ext = 60.0f;
         constexpr GridVertex gridVerts[] = {
-            {{-ext, 0.0f, -ext}}, {{+ext, 0.0f, -ext}},
-            {{+ext, 0.0f, +ext}}, {{-ext, 0.0f, +ext}},
+            {{-ext, -ext, 0.0f}}, {{+ext, -ext, 0.0f}},
+            {{+ext, +ext, 0.0f}}, {{-ext, +ext, 0.0f}},
         };
         constexpr uint32_t gridIndices[] = {0, 1, 2, 0, 2, 3};
 
@@ -514,16 +515,23 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         auto* dsv = m_ViewportDSV.RawPtr();
         m_ImmediateContext->SetRenderTargets(1, &rtv, dsv, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 
-        const float vpClear[4] = {0.085f, 0.095f, 0.125f, 1.0f};
+        const auto& registry = scene.GetRegistry();
+
+        float vpClear[4] = {0.085f, 0.095f, 0.125f, 1.0f};
+        auto settingsView = registry.view<SceneSettingsComponent>();
+        if (settingsView.begin() != settingsView.end()) {
+            const auto& sc = settingsView.get<SceneSettingsComponent>(*settingsView.begin());
+            vpClear[0] = sc.skyClearColor.r;
+            vpClear[1] = sc.skyClearColor.g;
+            vpClear[2] = sc.skyClearColor.b;
+        }
         m_ImmediateContext->ClearRenderTarget(rtv, vpClear, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
         if (dsv) {
             m_ImmediateContext->ClearDepthStencil(dsv, Diligent::CLEAR_DEPTH_FLAG, 1.0f, 0, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
         }
 
-        const auto& registry = scene.GetRegistry();
-
-        glm::vec3 camPos{0.0f, 2.8f, 6.2f};
-        glm::vec3 camRot{-16.0f, -90.0f, 0.0f};
+        glm::vec3 camPos{0.0f, -6.2f, 2.8f};
+        glm::vec3 camRot{-16.0f, 0.0f, 90.0f};
         float fovDeg = 45.0f;
         float nearClip = 0.1f;
         float farClip = 200.0f;
@@ -541,20 +549,21 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             }
         }
 
+        // Right-Handed Z-Up forward vector (X=Pitch, Z=Yaw)
         const float pitchRad = glm::radians(camRot.x);
-        const float yawRad = glm::radians(camRot.y);
+        const float yawRad = glm::radians(camRot.z);
         const glm::vec3 camForward = glm::normalize(glm::vec3{
             std::cos(pitchRad) * std::cos(yawRad),
-            std::sin(pitchRad),
-            std::cos(pitchRad) * std::sin(yawRad)
+            std::cos(pitchRad) * std::sin(yawRad),
+            std::sin(pitchRad)
         });
 
         const float aspect = static_cast<float>(m_ViewportWidth) / static_cast<float>(m_ViewportHeight > 0 ? m_ViewportHeight : 1);
-        const glm::mat4 view = glm::lookAt(camPos, camPos + camForward, glm::vec3(0.0f, 1.0f, 0.0f));
-        const glm::mat4 proj = glm::perspective(glm::radians(fovDeg), aspect, nearClip, farClip);
+        const glm::mat4 view = glm::lookAt(camPos, camPos + camForward, glm::vec3(0.0f, 0.0f, 1.0f));
+        const glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(fovDeg), aspect, nearClip, farClip);
         const glm::mat4 vp = proj * view;
 
-        glm::vec3 lightDir{0.6f, 0.9f, 0.5f};
+        glm::vec3 lightDir{0.45f, -0.55f, 0.85f};
         glm::vec3 lightColor{1.0f, 0.96f, 0.90f};
         float lightIntensity = 1.2f;
         auto lightView = registry.view<TransformComponent, LightComponent>();
@@ -562,11 +571,11 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             const auto& lt = lightView.get<LightComponent>(e);
             const auto& tr = lightView.get<TransformComponent>(e);
             const float pitch = glm::radians(tr.rotationEuler.x);
-            const float yaw = glm::radians(tr.rotationEuler.y);
+            const float yaw = glm::radians(tr.rotationEuler.z);
             lightDir = glm::normalize(glm::vec3{
                 std::cos(pitch) * std::sin(yaw),
-                std::max(0.15f, std::sin(pitch) + 0.7f),
-                std::cos(pitch) * std::cos(yaw)
+                std::cos(pitch) * std::cos(yaw),
+                std::max(0.20f, std::sin(pitch) + 0.7f)
             });
             lightColor = lt.color;
             lightIntensity = lt.intensity;
