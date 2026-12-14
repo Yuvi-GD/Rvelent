@@ -14,42 +14,54 @@
 ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
 ![WebGPU](https://img.shields.io/badge/WebGPU-654FF0?logo=webassembly&logoColor=white)
 
-*Rvelent is in early active development. Built as a clean, modular C++23 runtime with pluggable rendering and a dedicated editor.*
+*Rvelent is in early active development. Built around a modular Engine Kernel, swappable backend modules, and a dockable Editor.*
 
 [**Quick Start**](#quick-start) &nbsp;|&nbsp;
-[**Architecture**](docs/ARCHITECTURE.md) &nbsp;|&nbsp;
+[**Architecture**](Docs/ARCHITECTURE.md) &nbsp;|&nbsp;
 [**Core Systems**](#core-systems) &nbsp;|&nbsp;
+[**Package SDK**](#modular-packages--sdk) &nbsp;|&nbsp;
 [**License**](#license)
 
 </div>
 
 ---
 
-Rvelent is an open-source, modular **C++23** 3D game engine designed around strict separation between `RvelentRuntime`, backend modules, and `RvelentEditor`. Gameplay and scene logic run on an **EnTT** Entity Component System, platform services are abstracted through **SDL3**, and 3D rendering is powered by **Diligent Engine** behind a backend-agnostic `IRenderer` interface.
+Rvelent is an open-source, modular 3D engine designed around clean separation between `RvelentRuntime`, swappable tech modules (`.rmodule`), runtime game plugins (`.rplugin`), Editor extensions (`.rextension`), and `RvelentEditor`. Scene and gameplay run on an **EnTT** ECS, platform and dynamic loading are abstracted through **SDL3**, and 3D rendering is powered by **Diligent Engine** behind `IRenderer`.
 
 ---
 
 ## Core Systems
 
-### 1. Decoupled Runtime & Pluggable Rendering
-- **`RvelentRuntime`** is a standalone C++23 static library with zero dependency on `RvelentEditor` or `Dear ImGui`.
-- **`IRenderer`** isolates the graphics backend (`Render_Diligent` using Direct3D 12 on Windows by default), supporting offscreen viewport rendering, live camera/light queries, and swappable backends.
-- **`MeshGenerator`** provides `Static`, `Dynamic`, and `Skeletal` mesh abstractions alongside built-in procedural presets (`Cube`, `Sphere`, `Torus`, `Cone`, `Plane`).
+### 1. Thin Kernel & Swappable Interfaces
+- **`RvelentEngine` (`IModuleHost`)** coordinates `ServiceRegistry`, `UpdateScheduler`, `EventBus`, and `ModuleRegistry` without coupling gameplay or editor layers to backend implementations.
+- **Abstract Interfaces:** `IWindow`, `IInputSystem`, `IJobSystem`, `IAssetImporter`, `IRenderer`, `IUISystem`, `IAudioSystem`, `IPhysicsSystem`, and `IProfiler`.
+- **Built-in Engine Modules:** `Threading_Default`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent` (D3D12 on Windows with procedural mesh presets & glTF import), and `UI_Tether`.
 
-### 2. Data-Oriented ECS (`EnTT`)
-- Entities are lightweight IDs with composable components: `TagComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, and `RotatorComponent`.
-- `SceneSystem` drives runtime component updates each frame, while `DiligentRenderer` renders directly from the active `entt::registry`.
+### 2. Data-Oriented ECS (`EnTT`) & Framework
+- Entities compose `TagComponent`, `HierarchyComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, `RotatorComponent`, and `SceneSettingsComponent`.
+- **Projects & Scenes:** `.rproj` descriptors, level templates (`Blank`, `BasicLit`, `Showcase`), `GameManager` for persistent state, and pluggable `SceneControllerBase` implementations.
 
 ### 3. Dual UI Architecture
-- **Editor Workspace (`Dear ImGui` docking):** Dockable **Outliner** (with actor search & entity creation), **Details** (with live component inspection and `+ Add Component`), **Output Log**, **Viewport**, and status bars.
-- **Runtime / In-Game UI (`Tether UI`):** Integrated via `TetherHost` for ECS-driven runtime UI layouts and interactive viewport controls.
+- **Editor Workspace (`Dear ImGui` docking):** Outliner (drag-drop hierarchy, category spawn menu), Details (per-property Reset/Undo), Content Browser (Project/Engine/Plugin mounts & glTF import), Output Log, Undo History, Settings, and **Modules & Plugins** manager.
+- **Runtime UI (`Tether UI`):** Integrated behind `IUISystem` for in-game HUDs and overlays.
+
+---
+
+## Modular Packages & SDK
+
+External C++ binaries link against the `RvelentSDK` CMake target (`RVELENT_SHARED_RUNTIME=ON`) and resolve cross-platform via `SDL_LoadObject`:
+
+- **Engine Modules (`.rmodule`):** Swap or extend core subsystems via `Config/EngineConfig.json` (`activeModules`) — includes `Sample_Profiler` (`IProfiler`).
+- **Runtime Plugins (`.rplugin`):** Project-enabled gameplay/diagnostic features via `.rproj` (`enabledPlugins`) — includes `Sample_Telemetry`.
+- **Editor Extensions (`.rextension`):** Editor-only menu actions, spawn items, and panels via `IEditorExtension` (`IEditorHost`) — includes `Sample_SceneStats`.
+- **Security & Shipping Lock:** Untrusted external binaries require explicit approval in the **Modules & Plugins** Trust modal (`Config/TrustedPackages.json`). Configuring with `-DRVELENT_SHIPPING=ON` builds a locked static runtime that disables external discovery and strips Editor/Developer modules.
 
 ---
 
 ## Quick Start
 
 ### Prerequisites
-- **Compiler:** C++23-capable compiler (**Visual Studio 2026** / MSVC `v145` on Windows)
+- **Compiler:** C++23-capable compiler (**Visual Studio 2026** / MSVC on Windows)
 - **Build System:** CMake **3.30+**
 - **Dependencies:** Submodules in `ThirdParty/` (`SDL3`, `EnTT`, `glm`, `spdlog`, `Tether`, `imgui`, `DiligentCore`, `DiligentTools`)
 
@@ -60,6 +72,7 @@ git clone --recursive https://github.com/Yuvi-GD/Rvelent.git
 cd Rvelent
 cmake --preset windows-x64
 cmake --build --preset windows-x64-debug --target RvelentEditor -j
+cmake --build --preset windows-x64-debug --target RvelentGame Sample_Profiler Sample_Telemetry Sample_SceneStats -j
 ./Bin/Debug/RvelentEditor.exe
 ```
 
