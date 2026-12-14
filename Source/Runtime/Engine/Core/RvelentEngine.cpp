@@ -23,6 +23,13 @@ namespace Rvelent {
         VFS::Initialize();
         AssetManager::Refresh();
 
+        m_JobSystem = IJobSystem::CreateDefault();
+        if (m_JobSystem) {
+            if (auto jobRes = m_JobSystem->Initialize(); !jobRes) {
+                RV_CORE_WARN("JobSystem init warning: {}", jobRes.error().message);
+            }
+        }
+
         m_Window = IWindow::Create(windowProps);
         if (!m_Window || !m_Window->GetNativeHandle()) {
             return std::unexpected(Error{"Failed to create platform window"});
@@ -216,6 +223,10 @@ namespace Rvelent {
         if (m_RuntimeUI) {
             m_RuntimeUI->Shutdown();
             m_RuntimeUI.reset();
+        }
+        if (m_JobSystem) {
+            m_JobSystem->Shutdown();
+            m_JobSystem.reset();
         }
 
         m_GameManager.reset();
