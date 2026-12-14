@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "Runtime/Core/Types.h"
 
@@ -15,6 +17,11 @@ namespace Rvelent {
         bool vsync = true;
     };
 
+    struct FileDialogFilter {
+        std::string name;    // e.g. "3D Models"
+        std::string pattern; // e.g. "gltf;glb"
+    };
+
     /**
      * @brief Abstract OS window interface (ApplicationCore).
      */
@@ -22,11 +29,18 @@ namespace Rvelent {
     public:
         using RawEventHook = std::function<void(const void* nativeEvent)>;
         using LiveResizeCallback = std::function<void(uint32_t width, uint32_t height)>;
+        using FileDialogCallback = std::function<void(const std::vector<std::filesystem::path>& selectedPaths)>;
 
         virtual ~IWindow() = default;
 
         virtual void PollEvents(const RawEventHook& hook = nullptr) = 0;
         virtual void SetLiveResizeCallback(LiveResizeCallback callback) = 0;
+
+        virtual void OpenFileDialog(
+            const std::vector<FileDialogFilter>& filters,
+            const std::filesystem::path& defaultLocation,
+            bool allowMultiple,
+            FileDialogCallback callback) = 0;
 
         virtual uint32_t GetWidth() const = 0;
         virtual uint32_t GetHeight() const = 0;

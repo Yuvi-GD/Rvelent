@@ -13,7 +13,7 @@ namespace Rvelent {
         std::string description;
         std::string engineVersion = "0.1";
         std::string startupLevel = "project://Levels/Main.rlevel";
-        std::string defaultController = "DefaultSceneController";
+        std::string gameManagerClass = "GameManager";
         std::filesystem::path projectDir;
         std::filesystem::path projectFilePath;
     };
