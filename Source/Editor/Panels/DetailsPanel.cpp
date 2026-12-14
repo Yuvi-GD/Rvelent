@@ -187,6 +187,17 @@ namespace Rvelent {
                             mesh->type = static_cast<MeshType>(typeIdx);
                         }
 
+                        char pathBuf[256]{};
+                        std::snprintf(pathBuf, sizeof(pathBuf), "%s", mesh->assetPath.c_str());
+                        ImGui::SetNextItemWidth(-64.0f);
+                        if (ImGui::InputTextWithHint("##MeshAsset", "glTF/GLB virtual path (optional)", pathBuf, sizeof(pathBuf))) {
+                            mesh->assetPath = pathBuf;
+                        }
+                        ImGui::SameLine();
+                        if (ImGui::Button("Clear", ImVec2(-1.0f, 0.0f))) {
+                            mesh->assetPath.clear();
+                        }
+
                         ImGui::ColorEdit4("Base Color", &mesh->color.x);
                         ImGui::Checkbox("Visible", &mesh->visible);
                     }
