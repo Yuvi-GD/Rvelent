@@ -16,4 +16,21 @@ namespace Rvelent {
         }
     }
 
+    entt::entity Scene::FindSceneRoot() const {
+        auto view = m_Registry.view<SceneSettingsComponent>();
+        if (view.begin() != view.end()) {
+            return *view.begin();
+        }
+        return entt::null;
+    }
+
+    entt::entity Scene::EnsureSceneRoot(std::string_view name) {
+        if (const entt::entity existing = FindSceneRoot(); existing != entt::null) {
+            return existing;
+        }
+        const auto root = CreateEntity(name);
+        m_Registry.emplace<SceneSettingsComponent>(root);
+        return root;
+    }
+
 }

@@ -14,17 +14,24 @@ namespace Rvelent {
 
     struct TransformComponent {
         glm::vec3 position{0.0f, 0.0f, 0.0f};
-        glm::vec3 rotationEuler{0.0f, 0.0f, 0.0f}; // Degrees (X=Pitch, Y=Yaw, Z=Roll)
+        glm::vec3 rotationEuler{0.0f, 0.0f, 0.0f}; // Degrees in Z-Up: X=Pitch, Y=Roll, Z=Yaw
         glm::vec3 scale{1.0f, 1.0f, 1.0f};
 
         glm::mat4 GetMatrix() const {
             glm::mat4 m = glm::translate(glm::mat4(1.0f), position);
-            m = glm::rotate(m, glm::radians(rotationEuler.y), glm::vec3(0.0f, 1.0f, 0.0f));
-            m = glm::rotate(m, glm::radians(rotationEuler.x), glm::vec3(1.0f, 0.0f, 0.0f));
             m = glm::rotate(m, glm::radians(rotationEuler.z), glm::vec3(0.0f, 0.0f, 1.0f));
+            m = glm::rotate(m, glm::radians(rotationEuler.x), glm::vec3(1.0f, 0.0f, 0.0f));
+            m = glm::rotate(m, glm::radians(rotationEuler.y), glm::vec3(0.0f, 1.0f, 0.0f));
             m = glm::scale(m, scale);
             return m;
         }
+    };
+
+    struct SceneSettingsComponent {
+        std::string controllerName = "DefaultSceneController";
+        glm::vec3 skyClearColor{0.085f, 0.095f, 0.125f};
+        glm::vec3 gravity{0.0f, -9.81f, 0.0f};
+        std::string description;
     };
 
     struct CameraComponent {
@@ -50,7 +57,7 @@ namespace Rvelent {
     };
 
     struct RotatorComponent {
-        glm::vec3 angularVelocityDeg{0.0f, 45.0f, 0.0f};
+        glm::vec3 angularVelocityDeg{0.0f, 0.0f, 45.0f};
         bool enabled = true;
     };
 
