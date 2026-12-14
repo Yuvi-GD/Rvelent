@@ -14,6 +14,7 @@ namespace Rvelent {
         std::string engineVersion = "0.1";
         std::string startupLevel = "project://Levels/Main.rlevel";
         std::string gameManagerClass = "GameManager";
+        std::vector<std::string> enabledPlugins;
         std::filesystem::path projectDir;
         std::filesystem::path projectFilePath;
     };

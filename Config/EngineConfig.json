@@ -3,5 +3,13 @@
   "defaultWindowWidth": 1600,
   "defaultWindowHeight": 900,
   "defaultVSync": true,
-  "workerThreadCount": 0
+  "workerThreadCount": 0,
+  "activeModules": {
+    "IJobSystem": "Threading_Default",
+    "IWindow": "Platform_SDL",
+    "IInputSystem": "Platform_SDL",
+    "IAssetImporter": "Assets_glTF",
+    "IRenderer": "Render_Diligent",
+    "IUISystem": "UI_Tether"
+  }
 }

@@ -27,16 +27,23 @@ namespace Rvelent {
 #endif
     }
 
+    void RvelentEngine::SetExecutablePath(const std::filesystem::path& exePath) {
+        if (!exePath.empty()) {
+            m_Modules.SetExecutableDir(exePath.parent_path());
+        }
+    }
+
     void RvelentEngine::RegisterModule(Scope<IModule> module) {
         m_Modules.RegisterModule(std::move(module));
     }
 
-    Result<void> RvelentEngine::Initialize(const WindowProps& windowProps) {
+    Result<void> RvelentEngine::Initialize(const WindowProps& windowProps, bool editorMode) {
         m_BootWindowProps = windowProps;
+        m_EditorMode = editorMode;
 
         // 1. Core Foundation
         Log::Init();
-        RV_CORE_INFO("Initializing Rvelent Kernel...");
+        RV_CORE_INFO("Initializing Rvelent Kernel ({} mode)...", IsShippingBuild() ? "Shipping" : (m_EditorMode ? "Editor" : "Dev Runtime"));
         VFS::Initialize();
         m_BootStage = BootStage::CoreReady;
 
@@ -45,11 +52,15 @@ namespace Rvelent {
 
         // 2. Module Registration & Topological Startup
         RegisterBuiltinModules(m_Modules);
+        m_Modules.DiscoverAndPrepareEngineModules(*this);
         m_BootStage = BootStage::ModulesLoaded;
 
         if (auto modRes = m_Modules.StartupAll(*this); !modRes) {
             return std::unexpected(modRes.error());
         }
+
+        // 3. Engine Plugins & Editor Extensions (only in non-shipping builds)
+        m_Modules.DiscoverAndLoadEnginePlugins(*this, m_EditorMode);
 
         auto* window = m_Services.TryGet<IWindow>();
         if (!window || !window->GetNativeHandle()) {
@@ -93,6 +104,7 @@ namespace Rvelent {
         if (!res) {
             return std::unexpected(res.error());
         }
+        m_Modules.DiscoverAndLoadProjectPackages(*this, res->projectDir, res->enabledPlugins, m_EditorMode);
         return {};
     }
 

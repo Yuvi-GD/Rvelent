@@ -40,7 +40,10 @@ int main(int argc, char** argv) {
     LoadStartupWindowConfig(windowProps);
 
     Rvelent::RvelentEngine engine;
-    if (auto res = engine.Initialize(windowProps); !res) {
+    if (argc > 0 && argv[0]) {
+        engine.SetExecutablePath(argv[0]);
+    }
+    if (auto res = engine.Initialize(windowProps, true); !res) {
         RV_CORE_ERROR("Engine initialization failed: {}", res.error().message);
         return -1;
     }

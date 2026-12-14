@@ -1,0 +1,11 @@
+{
+  "abiVersion": 1,
+  "id": "Render_Diligent",
+  "name": "Diligent Engine Renderer",
+  "version": "0.1.0",
+  "description": "Cross-platform hardware GPU renderer powered by Diligent Engine.",
+  "scope": "EngineRuntime",
+  "provides": ["IRenderer"],
+  "requiresInterfaces": ["IWindow"],
+  "capabilities": ["gpu"]
+}

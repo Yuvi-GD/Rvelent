@@ -14,8 +14,11 @@ extern "C" {
 
 int main(int argc, char** argv) {
     Rvelent::RvelentEngine engine;
+    if (argc > 0 && argv[0]) {
+        engine.SetExecutablePath(argv[0]);
+    }
 
-    if (auto res = engine.Initialize({.title = "Rvelent Game", .width = 1280, .height = 720}); !res) {
+    if (auto res = engine.Initialize({.title = "Rvelent Game", .width = 1280, .height = 720}, false); !res) {
         RV_CORE_ERROR("Game initialization failed: {}", res.error().message);
         return -1;
     }
