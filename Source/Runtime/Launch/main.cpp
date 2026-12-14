@@ -1,6 +1,9 @@
+#include <filesystem>
+#include <string_view>
+
+#include "Game/GameLayer.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Engine/Core/RvelentEngine.h"
-#include "Game/GameLayer.h"
 
 #if defined(_WIN32)
 extern "C" {
@@ -9,12 +12,22 @@ extern "C" {
 }
 #endif
 
-int main() {
+int main(int argc, char** argv) {
     Rvelent::RvelentEngine engine;
 
     if (auto res = engine.Initialize({.title = "Rvelent Game", .width = 1280, .height = 720}); !res) {
         RV_CORE_ERROR("Game initialization failed: {}", res.error().message);
         return -1;
+    }
+
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::string_view(argv[i]) == "--project") {
+            const std::filesystem::path rprojPath(argv[i + 1]);
+            if (auto projRes = engine.OpenProject(rprojPath); !projRes) {
+                RV_CORE_WARN("Failed to open CLI project '{}': {}", rprojPath.string(), projRes.error().message);
+            }
+            break;
+        }
     }
 
     engine.PushLayer(Rvelent::CreateScope<Rvelent::GameLayer>());
