@@ -1,10 +1,12 @@
 #include "Editor/Panels/OutlinerPanel.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <imgui.h>
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
+#include "Editor/Core/EditorWidgets.h"
 #include "Runtime/Core/Events/Events.h"
 #include "Runtime/Engine/Core/RvelentEngine.h"
 #include "Runtime/Engine/Scene/Components.h"
@@ -34,7 +36,7 @@ namespace Rvelent {
         else if (registry.all_of<MeshComponent>(entity)) typeTag = "Mesh";
 
         char rowLabel[192]{};
-        std::snprintf(rowLabel, sizeof(rowLabel), "%s  [%s]", name.c_str(), typeTag);
+        std::snprintf(rowLabel, sizeof(rowLabel), "[%s]  %s", typeTag, name.c_str());
 
         ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen;
         if (!hasChildren) {
@@ -55,16 +57,21 @@ namespace Rvelent {
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
             const uint32_t id = static_cast<uint32_t>(entt::to_integral(entity));
             ImGui::SetDragDropPayload("RVELENT_ENTITY", &id, sizeof(id));
-            ImGui::Text("Move %s", name.c_str());
+            ImGui::Text("Move [%s] %s", typeTag, name.c_str());
             ImGui::EndDragDropSource();
         }
 
         // Drop onto entity to make it parent
         if (ImGui::BeginDragDropTarget()) {
-            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("RVELENT_ENTITY")) {
-                const entt::entity dragged = static_cast<entt::entity>(*static_cast<const uint32_t*>(payload->Data));
+            if (const ImGuiPayload* preview = ImGui::AcceptDragDropPayload("RVELENT_ENTITY", ImGuiDragDropFlags_AcceptBeforeDelivery)) {
+                const entt::entity dragged = static_cast<entt::entity>(*static_cast<const uint32_t*>(preview->Data));
                 if (dragged != entity && dragged != sceneRoot) {
-                    scene.SetParent(dragged, entity);
+                    ImGui::GetWindowDrawList()->AddRect(
+                        ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+                        IM_COL32(60, 175, 255, 255), 3.0f, 0, 1.5f);
+                    if (preview->IsDelivery()) {
+                        scene.SetParent(dragged, entity);
+                    }
                 }
             }
             ImGui::EndDragDropTarget();
@@ -110,10 +117,10 @@ namespace Rvelent {
             auto& scene = ctx.engine->GetActiveScene();
             auto& registry = scene.GetRegistry();
 
-            ImGui::SetNextItemWidth(-96.0f);
+            ImGui::SetNextItemWidth(-76.0f);
             ImGui::InputTextWithHint("##Filter", "Search entities...", m_Filter, sizeof(m_Filter));
             ImGui::SameLine();
-            if (ImGui::Button("+ Add Entity", ImVec2(-1.0f, 0.0f))) {
+            if (EditorWidgets::GreenAddButton("+ Add", ImVec2(-1.0f, 0.0f))) {
                 const auto e = scene.CreateEntity("Entity");
                 ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
             }
@@ -127,16 +134,21 @@ namespace Rvelent {
                     const bool rootSelected = (ctx.selectedEntity == sceneRoot);
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.78f, 1.0f, 1.0f));
                     char label[160]{};
-                    std::snprintf(label, sizeof(label), "%s  [Scene]", rootTag->tag.c_str());
+                    std::snprintf(label, sizeof(label), "[Scene]  %s", rootTag->tag.c_str());
                     if (ImGui::Selectable(label, rootSelected)) {
                         ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{sceneRoot});
                     }
                     ImGui::PopStyleColor();
 
                     if (ImGui::BeginDragDropTarget()) {
-                        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("RVELENT_ENTITY")) {
-                            const entt::entity dragged = static_cast<entt::entity>(*static_cast<const uint32_t*>(payload->Data));
-                            scene.DetachFromParent(dragged);
+                        if (const ImGuiPayload* preview = ImGui::AcceptDragDropPayload("RVELENT_ENTITY", ImGuiDragDropFlags_AcceptBeforeDelivery)) {
+                            const entt::entity dragged = static_cast<entt::entity>(*static_cast<const uint32_t*>(preview->Data));
+                            ImGui::GetWindowDrawList()->AddRect(
+                                ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+                                IM_COL32(60, 175, 255, 255), 3.0f, 0, 1.5f);
+                            if (preview->IsDelivery()) {
+                                scene.DetachFromParent(dragged);
+                            }
                         }
                         ImGui::EndDragDropTarget();
                     }
@@ -155,6 +167,22 @@ namespace Rvelent {
                 if (!hier || hier->parent == entt::null) {
                     DrawEntityNode(ctx, entity, sceneRoot);
                 }
+            }
+
+            // Remaining space below hierarchy acts as unparent drop target to move back to root
+            const float availY = std::max(40.0f, ImGui::GetContentRegionAvail().y);
+            ImGui::InvisibleButton("##RootUnparentZone", ImVec2(-1.0f, availY));
+            if (ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload* preview = ImGui::AcceptDragDropPayload("RVELENT_ENTITY", ImGuiDragDropFlags_AcceptBeforeDelivery)) {
+                    const entt::entity dragged = static_cast<entt::entity>(*static_cast<const uint32_t*>(preview->Data));
+                    ImGui::GetWindowDrawList()->AddRect(
+                        ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+                        IM_COL32(60, 175, 255, 160), 3.0f, 0, 1.5f);
+                    if (preview->IsDelivery()) {
+                        scene.DetachFromParent(dragged);
+                    }
+                }
+                ImGui::EndDragDropTarget();
             }
 
             if (m_PendingDelete != entt::null && m_PendingDelete != sceneRoot) {

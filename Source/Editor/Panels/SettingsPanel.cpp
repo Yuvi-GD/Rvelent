@@ -8,6 +8,8 @@
 #include <sstream>
 
 #include "Editor/Core/EditorContext.h"
+#include "Editor/Core/EditorTheme.h"
+#include "Editor/Core/EditorWidgets.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Project/Project.h"
@@ -35,6 +37,7 @@ namespace Rvelent {
                 ctx.preferences.mouseSensitivity = j.value("mouseSensitivity", ctx.preferences.mouseSensitivity);
                 ctx.preferences.lockLayout = j.value("lockLayout", ctx.preferences.lockLayout);
                 ctx.preferences.showPluginContent = j.value("showPluginContent", ctx.preferences.showPluginContent);
+                ctx.preferences.showEngineContent = j.value("showEngineContent", ctx.preferences.showEngineContent);
             } catch (...) {}
         }
 
@@ -95,6 +98,38 @@ namespace Rvelent {
         }
 
         if (ImGui::Begin("Settings", &m_Open)) {
+            // Top horizontal segment bar + Search filter
+            const char* segmentNames[] = {"Preferences", "Project", "Configuration [Restart]"};
+            for (int i = 0; i < 3; ++i) {
+                if (i > 0) {
+                    ImGui::SameLine(0.0f, 6.0f);
+                }
+                const bool active = (m_SegmentIdx == i);
+                if (active) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.48f, 0.84f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.56f, 0.92f, 1.0f));
+                }
+                if (ImGui::Button(segmentNames[i], ImVec2(0.0f, 28.0f))) {
+                    if (m_SegmentIdx != i) {
+                        m_SegmentIdx = i;
+                        m_SubCategoryIdx = 0;
+                    }
+                }
+                if (active) {
+                    ImGui::PopStyleColor(2);
+                }
+            }
+
+            ImGui::SameLine();
+            const float searchW = 240.0f;
+            const float rightX = ImGui::GetWindowContentRegionMax().x - searchW;
+            if (rightX > ImGui::GetCursorPosX() + 12.0f) {
+                ImGui::SetCursorPosX(rightX);
+            }
+            ImGui::SetNextItemWidth(searchW);
+            ImGui::InputTextWithHint("##SettingsSearch", "Search settings...", m_Search, sizeof(m_Search));
+            ImGui::Separator();
+
             if (ctx.restartRequired) {
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.32f, 0.22f, 0.08f, 0.90f));
                 ImGui::BeginChild("RestartBanner", ImVec2(0.0f, 34.0f), true);
@@ -105,24 +140,43 @@ namespace Rvelent {
                 ImGui::Spacing();
             }
 
+            auto matchesFilter = [&](const char* label) -> bool {
+                return m_Search[0] == '\0' || EditorTheme::ContainsCaseInsensitive(label, m_Search);
+            };
+
             if (ImGui::BeginTable("SettingsSplit", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
-                ImGui::TableSetupColumn("Categories", ImGuiTableColumnFlags_WidthFixed, 210.0f);
+                ImGui::TableSetupColumn("Categories", ImGuiTableColumnFlags_WidthFixed, 195.0f);
                 ImGui::TableSetupColumn("Properties", ImGuiTableColumnFlags_WidthStretch);
                 ImGui::TableNextRow();
 
                 ImGui::TableSetColumnIndex(0);
                 ImGui::BeginChild("SettingsCategories", ImVec2(0.0f, 0.0f));
-                ImGui::TextDisabled("ALL SETTINGS");
+                ImGui::TextDisabled("CATEGORIES");
                 ImGui::Separator();
 
-                const char* cats[] = {
-                    "Preferences  [Live]",
-                    "Project  [Live]",
-                    "Configuration  [Restart]"
-                };
-                for (int i = 0; i < 3; ++i) {
-                    if (ImGui::Selectable(cats[i], m_CategoryIdx == i)) {
-                        m_CategoryIdx = i;
+                const char* subCats[4]{};
+                int subCount = 0;
+                if (m_SegmentIdx == 0) {
+                    subCats[0] = "All";
+                    subCats[1] = "Viewport & Camera";
+                    subCats[2] = "Content Browser";
+                    subCats[3] = "Editor Layout";
+                    subCount = 4;
+                } else if (m_SegmentIdx == 1) {
+                    subCats[0] = "All";
+                    subCats[1] = "General";
+                    subCats[2] = "Gameplay";
+                    subCount = 3;
+                } else {
+                    subCats[0] = "All";
+                    subCats[1] = "Window & Display";
+                    subCats[2] = "Engine & Threading";
+                    subCount = 3;
+                }
+
+                for (int i = 0; i < subCount; ++i) {
+                    if (ImGui::Selectable(subCats[i], m_SubCategoryIdx == i)) {
+                        m_SubCategoryIdx = i;
                     }
                 }
                 ImGui::EndChild();
@@ -130,55 +184,98 @@ namespace Rvelent {
                 ImGui::TableSetColumnIndex(1);
                 ImGui::BeginChild("SettingsBody", ImVec2(0.0f, 0.0f));
 
-                if (m_CategoryIdx == 0) {
+                if (m_SegmentIdx == 0) {
                     ImGui::Text("Editor Preferences");
                     ImGui::TextDisabled("Applies immediately and persists in Config/EditorPreferences.json");
                     ImGui::Separator();
                     ImGui::Spacing();
 
-                    ImGui::DragFloat("Camera Move Speed", &ctx.preferences.cameraMoveSpeed, 0.1f, 0.5f, 50.0f);
-                    ImGui::DragFloat("Fast Shift Multiplier", &ctx.preferences.cameraFastMultiplier, 0.1f, 1.0f, 10.0f);
-                    ImGui::DragFloat("Mouse Look Sensitivity", &ctx.preferences.mouseSensitivity, 0.01f, 0.02f, 1.5f);
-                    ImGui::Checkbox("Show Engine Content", &ctx.preferences.showEngineContent);
-                    ImGui::Checkbox("Show Plugin Content", &ctx.preferences.showPluginContent);
-                    ImGui::Checkbox("Lock Dock Layout", &ctx.preferences.lockLayout);
+                    if (EditorWidgets::BeginPropertyTable("PreferencesTable", 210.0f)) {
+                        if (m_SubCategoryIdx == 0 || m_SubCategoryIdx == 1) {
+                            if (matchesFilter("Camera Move Speed")) {
+                                EditorWidgets::PropertyLabel("Camera Move Speed");
+                                ImGui::DragFloat("##CamSpeed", &ctx.preferences.cameraMoveSpeed, 0.1f, 0.5f, 50.0f, "%.2f");
+                            }
+                            if (matchesFilter("Fast Shift Multiplier")) {
+                                EditorWidgets::PropertyLabel("Fast Shift Multiplier");
+                                ImGui::DragFloat("##FastMult", &ctx.preferences.cameraFastMultiplier, 0.1f, 1.0f, 10.0f, "%.2f");
+                            }
+                            if (matchesFilter("Mouse Look Sensitivity")) {
+                                EditorWidgets::PropertyLabel("Mouse Look Sensitivity");
+                                ImGui::DragFloat("##MouseSens", &ctx.preferences.mouseSensitivity, 0.01f, 0.02f, 1.5f, "%.3f");
+                            }
+                        }
+                        if (m_SubCategoryIdx == 0 || m_SubCategoryIdx == 2) {
+                            if (matchesFilter("Show Engine Content")) {
+                                EditorWidgets::PropertyLabel("Show Engine Content");
+                                ImGui::Checkbox("##ShowEngineContent", &ctx.preferences.showEngineContent);
+                            }
+                            if (matchesFilter("Show Plugin Content")) {
+                                EditorWidgets::PropertyLabel("Show Plugin Content");
+                                ImGui::Checkbox("##ShowPluginContent", &ctx.preferences.showPluginContent);
+                            }
+                        }
+                        if (m_SubCategoryIdx == 0 || m_SubCategoryIdx == 3) {
+                            if (matchesFilter("Lock Dock Layout")) {
+                                EditorWidgets::PropertyLabel("Lock Dock Layout");
+                                ImGui::Checkbox("##LockDockLayout", &ctx.preferences.lockLayout);
+                            }
+                        }
+                        EditorWidgets::EndPropertyTable();
+                    }
 
                     ImGui::Spacing();
                     if (ImGui::Button("Save Preferences")) {
                         SavePreferences(ctx);
                     }
-                } else if (m_CategoryIdx == 1) {
+                } else if (m_SegmentIdx == 1) {
                     ImGui::Text("Project Settings");
                     ImGui::TextDisabled("Saved inside the active .rproj file");
                     ImGui::Separator();
                     ImGui::Spacing();
 
                     if (!ProjectManager::HasActiveProject()) {
-                        ImGui::TextDisabled("No project currently open (Engine Mode). Open or create a project under File.");
+                        ImGui::TextDisabled("No project currently open.");
                     } else {
                         auto& proj = ProjectManager::GetActiveProjectMutable();
-                        char nameBuf[128]{};
-                        std::snprintf(nameBuf, sizeof(nameBuf), "%s", proj.name.c_str());
-                        if (ImGui::InputText("Project Name", nameBuf, sizeof(nameBuf))) {
-                            proj.name = nameBuf;
-                        }
-
-                        char lvlBuf[256]{};
-                        std::snprintf(lvlBuf, sizeof(lvlBuf), "%s", proj.startupLevel.c_str());
-                        if (ImGui::InputText("Startup Level", lvlBuf, sizeof(lvlBuf))) {
-                            proj.startupLevel = lvlBuf;
-                        }
-
-                        char gmBuf[128]{};
-                        std::snprintf(gmBuf, sizeof(gmBuf), "%s", proj.gameManagerClass.c_str());
-                        if (ImGui::InputText("GameManager", gmBuf, sizeof(gmBuf))) {
-                            proj.gameManagerClass = gmBuf;
-                        }
-
-                        char descBuf[256]{};
-                        std::snprintf(descBuf, sizeof(descBuf), "%s", proj.description.c_str());
-                        if (ImGui::InputText("Description", descBuf, sizeof(descBuf))) {
-                            proj.description = descBuf;
+                        if (EditorWidgets::BeginPropertyTable("ProjectTable", 210.0f)) {
+                            if (m_SubCategoryIdx == 0 || m_SubCategoryIdx == 1) {
+                                if (matchesFilter("Project Name")) {
+                                    EditorWidgets::PropertyLabel("Project Name");
+                                    char nameBuf[128]{};
+                                    std::snprintf(nameBuf, sizeof(nameBuf), "%s", proj.name.c_str());
+                                    if (ImGui::InputText("##ProjName", nameBuf, sizeof(nameBuf))) {
+                                        proj.name = nameBuf;
+                                    }
+                                }
+                                if (matchesFilter("Description")) {
+                                    EditorWidgets::PropertyLabel("Description");
+                                    char descBuf[256]{};
+                                    std::snprintf(descBuf, sizeof(descBuf), "%s", proj.description.c_str());
+                                    if (ImGui::InputText("##ProjDesc", descBuf, sizeof(descBuf))) {
+                                        proj.description = descBuf;
+                                    }
+                                }
+                            }
+                            if (m_SubCategoryIdx == 0 || m_SubCategoryIdx == 2) {
+                                if (matchesFilter("Startup Level")) {
+                                    EditorWidgets::PropertyLabel("Startup Level");
+                                    char lvlBuf[256]{};
+                                    std::snprintf(lvlBuf, sizeof(lvlBuf), "%s", proj.startupLevel.c_str());
+                                    if (ImGui::InputText("##StartupLevel", lvlBuf, sizeof(lvlBuf))) {
+                                        proj.startupLevel = lvlBuf;
+                                    }
+                                }
+                                if (matchesFilter("GameManager")) {
+                                    EditorWidgets::PropertyLabel("GameManager");
+                                    char gmBuf[128]{};
+                                    std::snprintf(gmBuf, sizeof(gmBuf), "%s", proj.gameManagerClass.c_str());
+                                    if (ImGui::InputText("##GameManagerClass", gmBuf, sizeof(gmBuf))) {
+                                        proj.gameManagerClass = gmBuf;
+                                    }
+                                }
+                            }
+                            EditorWidgets::EndPropertyTable();
                         }
 
                         ImGui::Spacing();
@@ -188,25 +285,52 @@ namespace Rvelent {
                             }
                         }
                     }
-                } else if (m_CategoryIdx == 2) {
+                } else {
                     ImGui::Text("Engine Configuration");
                     ImGui::TextDisabled("Low-level startup settings saved to Config/EngineConfig.json (Requires Restart)");
                     ImGui::Separator();
                     ImGui::Spacing();
 
                     bool changed = false;
-                    int width = static_cast<int>(ctx.engineConfig.defaultWindowWidth);
-                    int height = static_cast<int>(ctx.engineConfig.defaultWindowHeight);
-                    if (ImGui::DragInt("Default Window Width", &width, 8, 640, 3840)) {
-                        ctx.engineConfig.defaultWindowWidth = static_cast<uint32_t>(width);
-                        changed = true;
+                    if (EditorWidgets::BeginPropertyTable("EngineConfigTable", 210.0f)) {
+                        if (m_SubCategoryIdx == 0 || m_SubCategoryIdx == 1) {
+                            if (matchesFilter("Default Window Width")) {
+                                EditorWidgets::PropertyLabel("Default Window Width");
+                                int width = static_cast<int>(ctx.engineConfig.defaultWindowWidth);
+                                if (ImGui::DragInt("##WinW", &width, 8, 640, 3840)) {
+                                    ctx.engineConfig.defaultWindowWidth = static_cast<uint32_t>(width);
+                                    changed = true;
+                                }
+                            }
+                            if (matchesFilter("Default Window Height")) {
+                                EditorWidgets::PropertyLabel("Default Window Height");
+                                int height = static_cast<int>(ctx.engineConfig.defaultWindowHeight);
+                                if (ImGui::DragInt("##WinH", &height, 8, 480, 2160)) {
+                                    ctx.engineConfig.defaultWindowHeight = static_cast<uint32_t>(height);
+                                    changed = true;
+                                }
+                            }
+                            if (matchesFilter("Default VSync")) {
+                                EditorWidgets::PropertyLabel("Default VSync");
+                                changed |= ImGui::Checkbox("##DefaultVSync", &ctx.engineConfig.defaultVSync);
+                            }
+                        }
+                        if (m_SubCategoryIdx == 0 || m_SubCategoryIdx == 2) {
+                            if (matchesFilter("Renderer Backend")) {
+                                EditorWidgets::PropertyLabel("Renderer Backend");
+                                ImGui::BeginDisabled();
+                                char backendBuf[64]{};
+                                std::snprintf(backendBuf, sizeof(backendBuf), "%s", ctx.engineConfig.rendererBackend.c_str());
+                                ImGui::InputText("##RendererBackend", backendBuf, sizeof(backendBuf), ImGuiInputTextFlags_ReadOnly);
+                                ImGui::EndDisabled();
+                            }
+                            if (matchesFilter("Worker Threads (0 = Auto)")) {
+                                EditorWidgets::PropertyLabel("Worker Threads (0 = Auto)");
+                                changed |= ImGui::DragInt("##WorkerThreads", &ctx.engineConfig.workerThreadCount, 1, 0, 64);
+                            }
+                        }
+                        EditorWidgets::EndPropertyTable();
                     }
-                    if (ImGui::DragInt("Default Window Height", &height, 8, 480, 2160)) {
-                        ctx.engineConfig.defaultWindowHeight = static_cast<uint32_t>(height);
-                        changed = true;
-                    }
-                    changed |= ImGui::Checkbox("Default VSync", &ctx.engineConfig.defaultVSync);
-                    changed |= ImGui::DragInt("Worker Threads (0 = Auto)", &ctx.engineConfig.workerThreadCount, 1, 0, 64);
 
                     if (changed) {
                         ctx.restartRequired = true;
