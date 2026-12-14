@@ -34,7 +34,7 @@ namespace Rvelent {
             desc.description = root.value("description", "");
             desc.engineVersion = root.value("engineVersion", "0.1");
             desc.startupLevel = root.value("startupLevel", "project://Levels/Main.rlevel");
-            desc.defaultController = root.value("defaultController", "DefaultSceneController");
+            desc.gameManagerClass = root.value("gameManagerClass", "GameManager");
             desc.projectDir = rprojPath.parent_path();
             desc.projectFilePath = std::filesystem::weakly_canonical(rprojPath);
             return desc;
@@ -49,7 +49,7 @@ namespace Rvelent {
                 {"description", desc.description},
                 {"engineVersion", desc.engineVersion},
                 {"startupLevel", desc.startupLevel},
-                {"defaultController", desc.defaultController},
+                {"gameManagerClass", desc.gameManagerClass},
             };
 
             std::ofstream out(desc.projectFilePath, std::ios::binary | std::ios::trunc);

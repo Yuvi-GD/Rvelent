@@ -3,5 +3,5 @@
   "description": "Clean empty starter project with a basic scene camera.",
   "engineVersion": "0.1",
   "startupLevel": "project://Levels/Main.rlevel",
-  "defaultController": "DefaultSceneController"
+  "gameManagerClass": "GameManager"
 }

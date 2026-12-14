@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mutex>
+#include <vector>
 #include <SDL3/SDL.h>
 #include "Runtime/Interfaces/Platform/IWindow.h"
 
@@ -15,6 +17,12 @@ namespace Rvelent {
             m_LiveResizeCallback = std::move(callback);
         }
 
+        void OpenFileDialog(
+            const std::vector<FileDialogFilter>& filters,
+            const std::filesystem::path& defaultLocation,
+            bool allowMultiple,
+            FileDialogCallback callback) override;
+
         uint32_t GetWidth() const override { return m_Width; }
         uint32_t GetHeight() const override { return m_Height; }
 
@@ -29,6 +37,8 @@ namespace Rvelent {
 
     private:
         static bool SDLCALL OnEventWatch(void* userdata, SDL_Event* event);
+        static void SDLCALL OnFileDialogFinished(void* userdata, const char* const* filelist, int filter);
+        void EnqueueMainCallback(std::function<void()> fn);
 
         SDL_Window* m_Window = nullptr;
         SDL_WindowID m_WindowId = 0;
@@ -39,6 +49,9 @@ namespace Rvelent {
         bool m_Resized = false;
         bool m_InPollEvents = false;
         LiveResizeCallback m_LiveResizeCallback;
+
+        std::mutex m_DialogMutex;
+        std::vector<std::function<void()>> m_PendingMainCallbacks;
     };
 
 }

@@ -169,10 +169,10 @@ namespace Rvelent {
                             proj.startupLevel = lvlBuf;
                         }
 
-                        char ctrlBuf[128]{};
-                        std::snprintf(ctrlBuf, sizeof(ctrlBuf), "%s", proj.defaultController.c_str());
-                        if (ImGui::InputText("Default Controller", ctrlBuf, sizeof(ctrlBuf))) {
-                            proj.defaultController = ctrlBuf;
+                        char gmBuf[128]{};
+                        std::snprintf(gmBuf, sizeof(gmBuf), "%s", proj.gameManagerClass.c_str());
+                        if (ImGui::InputText("GameManager", gmBuf, sizeof(gmBuf))) {
+                            proj.gameManagerClass = gmBuf;
                         }
 
                         char descBuf[256]{};

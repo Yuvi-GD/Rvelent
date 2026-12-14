@@ -3,8 +3,71 @@
 
 namespace Rvelent {
 
+    namespace {
+        struct DialogRequest {
+            SDLWindow* window = nullptr;
+            IWindow::FileDialogCallback callback;
+        };
+    }
+
     Scope<IWindow> IWindow::Create(const WindowProps& props) {
         return CreateScope<SDLWindow>(props);
+    }
+
+    void SDLCALL SDLWindow::OnFileDialogFinished(void* userdata, const char* const* filelist, int /*filter*/) {
+        auto* req = static_cast<DialogRequest*>(userdata);
+        if (!req) {
+            return;
+        }
+
+        std::vector<std::filesystem::path> selected;
+        if (filelist) {
+            for (int i = 0; filelist[i] != nullptr; ++i) {
+                if (filelist[i][0] != '\0') {
+                    selected.emplace_back(filelist[i]);
+                }
+            }
+        }
+
+        if (req->window && req->callback) {
+            auto cb = std::move(req->callback);
+            req->window->EnqueueMainCallback([cb = std::move(cb), selected = std::move(selected)]() {
+                cb(selected);
+            });
+        }
+        delete req;
+    }
+
+    void SDLWindow::EnqueueMainCallback(std::function<void()> fn) {
+        std::lock_guard lock(m_DialogMutex);
+        m_PendingMainCallbacks.push_back(std::move(fn));
+    }
+
+    void SDLWindow::OpenFileDialog(
+        const std::vector<FileDialogFilter>& filters,
+        const std::filesystem::path& defaultLocation,
+        bool allowMultiple,
+        FileDialogCallback callback) {
+        if (!m_Window || !callback) {
+            return;
+        }
+
+        std::vector<SDL_DialogFileFilter> sdlFilters;
+        sdlFilters.reserve(filters.size());
+        for (const auto& f : filters) {
+            sdlFilters.push_back(SDL_DialogFileFilter{f.name.c_str(), f.pattern.c_str()});
+        }
+
+        auto* req = new DialogRequest{this, std::move(callback)};
+        const std::string defaultLocStr = defaultLocation.empty() ? std::string{} : defaultLocation.string();
+        SDL_ShowOpenFileDialog(
+            OnFileDialogFinished,
+            req,
+            m_Window,
+            sdlFilters.empty() ? nullptr : sdlFilters.data(),
+            static_cast<int>(sdlFilters.size()),
+            defaultLocStr.empty() ? nullptr : defaultLocStr.c_str(),
+            allowMultiple);
     }
 
     bool SDLCALL SDLWindow::OnEventWatch(void* userdata, SDL_Event* event) {
@@ -62,6 +125,19 @@ namespace Rvelent {
     }
 
     void SDLWindow::PollEvents(const RawEventHook& hook) {
+        {
+            std::vector<std::function<void()>> toRun;
+            {
+                std::lock_guard lock(m_DialogMutex);
+                toRun.swap(m_PendingMainCallbacks);
+            }
+            for (auto& fn : toRun) {
+                if (fn) {
+                    fn();
+                }
+            }
+        }
+
         m_InPollEvents = true;
         SDL_Event event{};
         while (SDL_PollEvent(&event)) {

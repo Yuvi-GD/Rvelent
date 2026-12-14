@@ -3,5 +3,5 @@
   "description": "Lit 3D stage with sample mesh presets, rotating centerpiece, and camera.",
   "engineVersion": "0.1",
   "startupLevel": "project://Levels/Showcase.rlevel",
-  "defaultController": "DefaultSceneController"
+  "gameManagerClass": "GameManager"
 }
