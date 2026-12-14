@@ -4,10 +4,13 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui_impl_sdl3.h>
+#include <nlohmann/json.hpp>
 #include <SDL3/SDL.h>
+#include <sstream>
 
 #include <ImGui/interface/ImGuiImplDiligent.hpp>
 #include <Graphics/GraphicsEngine/interface/DeviceContext.h>
@@ -40,6 +43,24 @@ namespace Rvelent {
 
     EditorLayer::~EditorLayer() = default;
 
+    void EditorLayer::RegisterPanel(Scope<IEditorPanel> panel) {
+        if (panel) {
+            m_Panels.push_back(std::move(panel));
+        }
+    }
+
+    void EditorLayer::RegisterSpawnItem(EditorSpawnItem item) {
+        m_Context.extensionSpawnItems.push_back(std::move(item));
+    }
+
+    void EditorLayer::RegisterMenuAction(std::string_view menuName, std::string_view itemLabel, std::function<void()> callback) {
+        m_ExtensionMenus.push_back(CustomMenuAction{
+            .menuName = std::string(menuName),
+            .itemLabel = std::string(itemLabel),
+            .callback = std::move(callback)
+        });
+    }
+
     void EditorLayer::OnAttach(RvelentEngine& engine) {
         m_Context.engine = &engine;
         SettingsPanel::LoadAllConfigs(m_Context);
@@ -65,13 +86,13 @@ namespace Rvelent {
                 : VFS::GetContentRoot();
 
             std::vector<FileDialogFilter> filters{
-                {"3D Models (glTF / GLB)", "gltf;glb"},
+                {"3D Models (glTF / GLB / OBJ)", "gltf;glb;obj"},
                 {"Images & Shaders", "png;jpg;jpeg;tga;hlsl;glsl"},
                 {"All Files", "*"}
             };
 
             m_Context.engine->GetWindow().OpenFileDialog(filters, VFS::GetEngineRoot(), true,
-                [destDir, onImported = std::move(onImported)](const std::vector<std::filesystem::path>& selectedFiles) {
+                [this, destDir, onImported = std::move(onImported)](const std::vector<std::filesystem::path>& selectedFiles) {
                     if (selectedFiles.empty()) {
                         return;
                     }
@@ -79,14 +100,55 @@ namespace Rvelent {
                     std::error_code ec;
                     std::filesystem::create_directories(destDir, ec);
 
+                    auto safeCopy = [](const std::filesystem::path& srcPath, const std::filesystem::path& dstPath) -> bool {
+                        std::error_code copyEc;
+                        const auto canonSrc = std::filesystem::weakly_canonical(srcPath, copyEc);
+                        const auto canonDst = std::filesystem::weakly_canonical(dstPath, copyEc);
+                        if (!canonSrc.empty() && canonSrc == canonDst) {
+                            return true; // Already inside target directory
+                        }
+                        std::filesystem::copy_file(srcPath, dstPath, std::filesystem::copy_options::overwrite_existing, copyEc);
+                        if (copyEc) {
+                            RV_ERROR("Failed to copy '{}' -> '{}': {}", srcPath.string(), dstPath.string(), copyEc.message());
+                            return false;
+                        }
+                        return true;
+                    };
+
                     for (const auto& src : selectedFiles) {
                         if (!std::filesystem::exists(src, ec)) {
                             continue;
                         }
                         const auto dst = destDir / src.filename();
-                        if (!std::filesystem::copy_file(src, dst, std::filesystem::copy_options::overwrite_existing, ec) || ec) {
-                            RV_ERROR("Failed to copy imported asset '{}' -> '{}': {}", src.string(), dst.string(), ec.message());
+                        if (!safeCopy(src, dst)) {
                             continue;
+                        }
+
+                        // Copy companion .bin buffer files referenced by external ASCII .gltf files
+                        std::string lowerExt = src.extension().string();
+                        std::transform(lowerExt.begin(), lowerExt.end(), lowerExt.begin(), [](unsigned char c) {
+                            return static_cast<char>(std::tolower(c));
+                        });
+                        if (lowerExt == ".gltf") {
+                            if (std::ifstream gltfIn(src, std::ios::binary); gltfIn) {
+                                try {
+                                    std::ostringstream ss;
+                                    ss << gltfIn.rdbuf();
+                                    const auto j = nlohmann::json::parse(ss.str());
+                                    if (j.contains("buffers") && j["buffers"].is_array()) {
+                                        for (const auto& b : j["buffers"]) {
+                                            const std::string uri = b.value("uri", "");
+                                            if (!uri.empty() && uri.find("data:") != 0) {
+                                                const auto depSrc = src.parent_path() / uri;
+                                                const auto depDst = destDir / std::filesystem::path(uri).filename();
+                                                if (std::filesystem::exists(depSrc, ec)) {
+                                                    safeCopy(depSrc, depDst);
+                                                }
+                                            }
+                                        }
+                                    }
+                                } catch (...) {}
+                            }
                         }
 
                         if (importer && importer->CanImport(dst)) {
@@ -94,13 +156,14 @@ namespace Rvelent {
                             if (!importRes) {
                                 RV_WARN("Imported '{}' but mesh validation failed: {}", dst.filename().string(), importRes.error().message);
                             } else {
-                                RV_INFO("Imported mesh '{}' ({} primitive(s)) -> {}",
-                                        dst.filename().string(), importRes->size(), VFS::ToVirtual(dst));
+                                RV_INFO("Imported mesh '{}' ({} vertices) -> {}",
+                                        dst.filename().string(), importRes->front().mesh.vertices.size(), VFS::ToVirtual(dst));
                             }
                         } else {
                             RV_INFO("Imported asset '{}' -> {}", dst.filename().string(), VFS::ToVirtual(dst));
                         }
 
+                        m_Context.selectedAssetPath = dst;
                         if (onImported) {
                             onImported(dst);
                         }
@@ -124,6 +187,26 @@ namespace Rvelent {
                     }
                 });
         };
+        m_Context.commitSceneUndoFn = [this](const std::string& label, const std::string& beforeJson) {
+            if (!m_Context.engine || m_Context.isPIEPlaying) {
+                return;
+            }
+            auto& scene = m_Context.engine->GetActiveScene();
+            const std::string afterJson = SceneSerializer::SerializeToString(scene);
+            m_Context.commandHistory.Push(EditorUndoEntry{
+                .label = label,
+                .beforeState = beforeJson,
+                .afterState = afterJson,
+                .applyState = [this](const std::string& stateJson) {
+                    if (!m_Context.engine) return;
+                    auto& sc = m_Context.engine->GetActiveScene();
+                    SceneSerializer::DeserializeFromString(sc, stateJson);
+                    m_Context.selectedEntity = sc.FindSceneRoot();
+                }
+            });
+        };
+        m_Context.undoFn = [this]() { m_Context.commandHistory.Undo(); };
+        m_Context.redoFn = [this]() { m_Context.commandHistory.Redo(); };
 
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -286,6 +369,7 @@ namespace Rvelent {
 
         if (auto res = SceneSerializer::LoadFromFile(m_Context.engine->GetActiveScene(), path); res) {
             m_Context.currentLevelPath = path;
+            m_Context.commandHistory.Clear();
             m_Context.selectedEntity = m_Context.engine->GetActiveScene().FindSceneRoot();
             auto view = m_Context.engine->GetActiveScene().GetRegistry().view<MeshComponent>();
             if (view.begin() != view.end()) {
@@ -335,7 +419,24 @@ namespace Rvelent {
     }
 
     void EditorLayer::OnKeyPressed(const KeyPressedEvent& e) {
-        if (e.repeat || !m_Context.engine || !m_Context.viewportHovered) {
+        if (e.repeat || !m_Context.engine) {
+            return;
+        }
+        const auto& input = m_Context.engine->GetInput();
+        const bool ctrlHeld = input.IsKeyDown(KeyCode::LeftCtrl) || input.IsKeyDown(KeyCode::RightCtrl);
+        if (ctrlHeld && e.key == KeyCode::Z && m_Context.commandHistory.CanUndo()) {
+            m_Context.commandHistory.Undo();
+            return;
+        }
+        if (ctrlHeld && e.key == KeyCode::Y && m_Context.commandHistory.CanRedo()) {
+            m_Context.commandHistory.Redo();
+            return;
+        }
+        if (ctrlHeld && e.key == KeyCode::S) {
+            SaveCurrentLevel();
+            return;
+        }
+        if (!m_Context.viewportHovered) {
             return;
         }
         if (e.key == KeyCode::F && m_Context.selectedEntity != entt::null) {
@@ -457,7 +558,7 @@ namespace Rvelent {
         m_ImGuiDiligent->NewFrame(scDesc.Width, scDesc.Height, scDesc.PreTransform);
 
         if (!ProjectManager::HasActiveProject()) {
-            m_Modals.DrawStartupProjectBrowser(m_Context);
+            m_Modals.DrawProjectBrowser(m_Context, true);
             ImGui::Render();
             m_ImGuiDiligent->Render(context);
             return;
@@ -500,10 +601,12 @@ namespace Rvelent {
         if (ImGui::BeginMainMenuBar()) {
             if (ImGui::BeginMenu("File")) {
                 if (ImGui::MenuItem("New Project...")) {
-                    m_Context.openNewProjectModal = true;
+                    m_Context.requestedProjectTab = 1;
+                    m_Context.openProjectBrowserModal = true;
                 }
-                if (ImGui::MenuItem("Switch Project...")) {
-                    m_Context.openProjectModal = true;
+                if (ImGui::MenuItem("Open Project Browser...")) {
+                    m_Context.requestedProjectTab = 0;
+                    m_Context.openProjectBrowserModal = true;
                 }
                 ImGui::Separator();
                 if (ImGui::MenuItem("New Level...", "Ctrl+N")) {
@@ -524,8 +627,18 @@ namespace Rvelent {
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Edit")) {
-                ImGui::MenuItem("Undo", "Ctrl+Z");
-                ImGui::MenuItem("Redo", "Ctrl+Y");
+                const std::string undoText = m_Context.commandHistory.CanUndo()
+                    ? ("Undo " + m_Context.commandHistory.GetUndoLabel())
+                    : "Undo";
+                const std::string redoText = m_Context.commandHistory.CanRedo()
+                    ? ("Redo " + m_Context.commandHistory.GetRedoLabel())
+                    : "Redo";
+                if (ImGui::MenuItem(undoText.c_str(), "Ctrl+Z", false, m_Context.commandHistory.CanUndo())) {
+                    m_Context.commandHistory.Undo();
+                }
+                if (ImGui::MenuItem(redoText.c_str(), "Ctrl+Y", false, m_Context.commandHistory.CanRedo())) {
+                    m_Context.commandHistory.Redo();
+                }
                 ImGui::Separator();
                 if (ImGui::MenuItem("Settings...", "Ctrl+,")) {
                     if (m_Context.openSettingsFn) {
@@ -550,6 +663,15 @@ namespace Rvelent {
                         if (open && panel.get() == m_SettingsPanel) {
                             m_FocusSettingsTabOnce = true;
                         }
+                    }
+                }
+                ImGui::EndMenu();
+            }
+
+            if (!m_ExtensionMenus.empty() && ImGui::BeginMenu("Extensions")) {
+                for (const auto& action : m_ExtensionMenus) {
+                    if (ImGui::MenuItem(action.itemLabel.c_str()) && action.callback) {
+                        action.callback();
                     }
                 }
                 ImGui::EndMenu();
