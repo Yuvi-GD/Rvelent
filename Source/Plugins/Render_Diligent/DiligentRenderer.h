@@ -35,6 +35,8 @@ namespace Rvelent {
         void ResizeViewport(uint32_t width, uint32_t height) override;
         void SetGridVisible(bool visible) override { m_ShowGrid = visible; }
         void SetScenePaused(bool paused) override { m_Paused = paused; }
+        void SetOrthographic(bool ortho) override { m_Orthographic = ortho; }
+        void SetShadingMode(uint8_t mode) override { m_ShadingMode = mode; }
         std::string_view GetBackendName() const override { return "DiligentEngine"; }
 
         void SetUIOverlayCallback(UIOverlayCallback callback) override {
@@ -51,6 +53,7 @@ namespace Rvelent {
             Diligent::RefCntAutoPtr<Diligent::IBuffer> vertexBuffer;
             Diligent::RefCntAutoPtr<Diligent::IBuffer> indexBuffer;
             uint32_t indexCount = 0;
+            bool failed = false;
             std::filesystem::file_time_type lastWriteTime{};
         };
 
@@ -67,7 +70,9 @@ namespace Rvelent {
 
         // Lit 3D Mesh Pipeline & Preset Cache
         Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_MeshPSO;
+        Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_MeshWireframePSO;
         Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> m_MeshSRB;
+        Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> m_MeshWireframeSRB;
         Diligent::RefCntAutoPtr<Diligent::IBuffer> m_MeshCB;
         std::array<GPUMesh, 5> m_PresetMeshes;
         std::unordered_map<std::string, GPUMesh> m_ImportedMeshCache;
@@ -91,6 +96,8 @@ namespace Rvelent {
         uint32_t m_ViewportHeight = 720;
         bool m_ShowGrid = true;
         bool m_Paused = false;
+        bool m_Orthographic = false;
+        uint8_t m_ShadingMode = 0;
 
         UIOverlayCallback m_UIOverlayCallback;
         bool m_VSync = true;

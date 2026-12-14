@@ -53,29 +53,34 @@ namespace Rvelent {
         reg.emplace<CameraComponent>(cam);
 
         auto sun = scene.CreateEntity("Directional Light");
-        reg.get<TransformComponent>(sun).rotationEuler = {25.0f, 0.0f, 35.0f};
-        reg.emplace<LightComponent>(sun);
+        reg.get<TransformComponent>(sun).rotationEuler = {32.0f, 0.0f, 40.0f};
+        auto& lt = reg.emplace<LightComponent>(sun);
+        lt.color = {1.0f, 0.96f, 0.90f};
+        lt.intensity = 1.45f;
 
         auto floor = scene.CreateEntity("Ground Plane");
         auto& floorTr = reg.get<TransformComponent>(floor);
         floorTr.position = {0.0f, 0.0f, 0.0f};
-        floorTr.scale = {4.0f, 4.0f, 1.0f};
-        reg.emplace<MeshComponent>(floor, std::string{"engine://Meshes/Plane.rmesh"}, MeshType::Static, glm::vec4{0.22f, 0.24f, 0.28f, 1.0f});
+        floorTr.scale = {5.0f, 5.0f, 1.0f};
+        reg.emplace<MeshComponent>(floor, std::string{"engine://Meshes/Plane.rmesh"}, MeshType::Static, glm::vec4{0.20f, 0.22f, 0.26f, 1.0f});
 
         if (kind == LevelTemplateKind::BasicLit) {
             settings.description = "Basic lit scene with camera, light, and ground";
             return;
         }
 
-        settings.description = "Showcase scene with sample primitives";
-        auto hero = scene.CreateEntity("Showcase Cube");
-        reg.get<TransformComponent>(hero).position = {0.0f, 0.0f, 0.85f};
-        reg.emplace<MeshComponent>(hero, std::string{"engine://Meshes/Cube.rmesh"}, MeshType::Static, glm::vec4{0.20f, 0.62f, 0.96f, 1.0f});
-        reg.emplace<RotatorComponent>(hero, glm::vec3{0.0f, 0.0f, 35.0f}, true);
+        settings.skyClearColor = {0.105f, 0.135f, 0.185f};
+        settings.description = "Basic Scene with balanced lighting and sample sphere";
 
-        auto orb = scene.CreateEntity("Showcase Sphere");
-        reg.get<TransformComponent>(orb).position = {-2.2f, 0.0f, 0.75f};
-        reg.emplace<MeshComponent>(orb, std::string{"engine://Meshes/Sphere.rmesh"}, MeshType::Static, glm::vec4{0.92f, 0.44f, 0.26f, 1.0f});
+        auto hero = scene.CreateEntity("Center Sphere");
+        reg.get<TransformComponent>(hero).position = {0.0f, 0.0f, 0.85f};
+        reg.emplace<MeshComponent>(hero, std::string{"engine://Meshes/Sphere.rmesh"}, MeshType::Static, glm::vec4{0.22f, 0.64f, 0.96f, 1.0f});
+
+        auto accent = scene.CreateEntity("Accent Cube");
+        reg.get<TransformComponent>(accent).position = {2.1f, 0.4f, 0.65f};
+        reg.get<TransformComponent>(accent).scale = {0.7f, 0.7f, 0.7f};
+        reg.emplace<MeshComponent>(accent, std::string{"engine://Meshes/Cube.rmesh"}, MeshType::Static, glm::vec4{0.92f, 0.48f, 0.28f, 1.0f});
+        reg.emplace<RotatorComponent>(accent, glm::vec3{0.0f, 0.0f, 30.0f}, true);
     }
 
     std::string SceneSerializer::SerializeToString(const Scene& scene) {

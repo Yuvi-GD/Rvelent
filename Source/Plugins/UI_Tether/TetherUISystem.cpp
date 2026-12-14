@@ -177,8 +177,21 @@ namespace Rvelent {
             cursorX += bw + 8.0f;
         };
 
-        emitButton(m_PerspectiveBtn, 96.0f, []() {});
-        emitButton(m_LitBtn, 46.0f, []() {});
+        emitButton(m_PerspectiveBtn, 96.0f, [this]() {
+            m_Projection = (m_Projection == ViewportProjection::Perspective)
+                ? ViewportProjection::Orthographic
+                : ViewportProjection::Perspective;
+            tether_ui_set_button_label(m_PerspectiveBtn,
+                m_Projection == ViewportProjection::Perspective ? "Perspective" : "Ortho");
+        });
+        emitButton(m_LitBtn, 78.0f, [this]() {
+            const uint8_t next = (static_cast<uint8_t>(m_Shading) + 1) % 3;
+            m_Shading = static_cast<ViewportShading>(next);
+            const char* label = "Lit";
+            if (m_Shading == ViewportShading::Unlit) label = "Unlit";
+            else if (m_Shading == ViewportShading::Wireframe) label = "Wireframe";
+            tether_ui_set_button_label(m_LitBtn, label);
+        });
         emitButton(m_PlayButton, 68.0f, [this]() {
             SetPlaying(!m_IsPlaying);
         });

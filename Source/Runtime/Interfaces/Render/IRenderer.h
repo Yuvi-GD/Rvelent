@@ -40,6 +40,8 @@ namespace Rvelent {
         virtual void ResizeViewport(uint32_t width, uint32_t height) = 0;
         virtual void SetGridVisible(bool visible) = 0;
         virtual void SetScenePaused(bool paused) = 0;
+        virtual void SetOrthographic(bool ortho) = 0;
+        virtual void SetShadingMode(uint8_t mode) = 0; // 0 = Lit, 1 = Unlit, 2 = Wireframe
         virtual std::string_view GetBackendName() const = 0;
 
         // Optional hook for Editor/Runtime UI overlays (e.g. ImGui or Tether)

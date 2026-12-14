@@ -102,6 +102,10 @@ struct PSOutput {
 };
 
 void main(in PSInput PSIn, out PSOutput PSOut) {
+    if (g_LightDirIntensity.w < 0.0) {
+        PSOut.Color = PSIn.Color;
+        return;
+    }
     float3 N = normalize(PSIn.Normal);
     float3 V = normalize(g_CameraPos.xyz - PSIn.WorldPos);
     float3 L = normalize(g_LightDirIntensity.xyz);
@@ -312,6 +316,16 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             m_MeshPSO->GetStaticVariableByName(Diligent::SHADER_TYPE_PIXEL, "Constants")->Set(m_MeshCB);
             m_MeshPSO->CreateShaderResourceBinding(&m_MeshSRB, true);
         }
+
+        psoCI.PSODesc.Name = "Rvelent Wireframe Mesh PSO";
+        psoCI.GraphicsPipeline.RasterizerDesc.FillMode = Diligent::FILL_MODE_WIREFRAME;
+        psoCI.GraphicsPipeline.RasterizerDesc.CullMode = Diligent::CULL_MODE_NONE;
+        m_Device->CreateGraphicsPipelineState(psoCI, &m_MeshWireframePSO);
+        if (m_MeshWireframePSO) {
+            m_MeshWireframePSO->GetStaticVariableByName(Diligent::SHADER_TYPE_VERTEX, "Constants")->Set(m_MeshCB);
+            m_MeshWireframePSO->GetStaticVariableByName(Diligent::SHADER_TYPE_PIXEL, "Constants")->Set(m_MeshCB);
+            m_MeshWireframePSO->CreateShaderResourceBinding(&m_MeshWireframeSRB, true);
+        }
     }
 
     void DiligentRenderer::CreateGridPipeline() {
@@ -439,12 +453,18 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
 
         std::error_code ec;
         if (!std::filesystem::exists(physical, ec)) {
+            if (const auto it = m_ImportedMeshCache.find(virtualPath); it == m_ImportedMeshCache.end() || !it->second.failed) {
+                RV_CORE_WARN("Mesh asset not found: {}", virtualPath);
+                GPUMesh missing;
+                missing.failed = true;
+                m_ImportedMeshCache.insert_or_assign(virtualPath, std::move(missing));
+            }
             return nullptr;
         }
         const auto mtime = std::filesystem::last_write_time(physical, ec);
         if (const auto it = m_ImportedMeshCache.find(virtualPath); it != m_ImportedMeshCache.end()) {
-            if (it->second.indexCount > 0 && it->second.lastWriteTime == mtime) {
-                return &it->second;
+            if (it->second.lastWriteTime == mtime) {
+                return (it->second.failed || it->second.indexCount == 0) ? nullptr : &it->second;
             }
         }
 
@@ -452,14 +472,17 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             if (auto res = m_AssetImporter->ImportMeshes(physical); res && !res->empty()) {
                 GPUMesh uploaded = UploadMeshData((*res)[0].mesh);
                 uploaded.lastWriteTime = mtime;
-                if (uploaded.indexCount > 0) {
-                    auto [it, _] = m_ImportedMeshCache.insert_or_assign(virtualPath, std::move(uploaded));
-                    return &it->second;
-                }
+                uploaded.failed = (uploaded.indexCount == 0);
+                auto [it, _] = m_ImportedMeshCache.insert_or_assign(virtualPath, std::move(uploaded));
+                return (!it->second.failed && it->second.indexCount > 0) ? &it->second : nullptr;
             } else if (!res) {
                 RV_CORE_WARN("Asset mesh import failed ({}): {}", virtualPath, res.error().message);
             }
         }
+        GPUMesh failedEntry;
+        failedEntry.failed = true;
+        failedEntry.lastWriteTime = mtime;
+        m_ImportedMeshCache.insert_or_assign(virtualPath, std::move(failedEntry));
         return nullptr;
     }
 
@@ -555,6 +578,8 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         m_AssetImporter.reset();
         m_MeshCB.Release();
         m_MeshSRB.Release();
+        m_MeshWireframeSRB.Release();
+        m_MeshWireframePSO.Release();
         m_MeshPSO.Release();
 
         m_SwapChain.Release();
@@ -633,7 +658,14 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
 
         const float aspect = static_cast<float>(m_ViewportWidth) / static_cast<float>(m_ViewportHeight > 0 ? m_ViewportHeight : 1);
         const glm::mat4 view = glm::lookAt(camPos, camPos + camForward, glm::vec3(0.0f, 0.0f, 1.0f));
-        const glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(fovDeg), aspect, nearClip, farClip);
+        glm::mat4 proj(1.0f);
+        if (m_Orthographic) {
+            const float halfH = std::max(1.5f, glm::length(camPos) * 0.45f);
+            const float halfW = halfH * aspect;
+            proj = glm::orthoRH_ZO(-halfW, halfW, -halfH, halfH, nearClip, farClip);
+        } else {
+            proj = glm::perspectiveRH_ZO(glm::radians(fovDeg), aspect, nearClip, farClip);
+        }
         const glm::mat4 vp = proj * view;
 
         glm::vec3 lightDir{0.45f, -0.55f, 0.85f};
@@ -655,7 +687,10 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             break;
         }
 
-        m_ImmediateContext->SetPipelineState(m_MeshPSO);
+        const bool useWire = (m_ShadingMode == 2 && m_MeshWireframePSO && m_MeshWireframeSRB);
+        auto* activePSO = useWire ? m_MeshWireframePSO.RawPtr() : m_MeshPSO.RawPtr();
+        auto* activeSRB = useWire ? m_MeshWireframeSRB.RawPtr() : m_MeshSRB.RawPtr();
+        m_ImmediateContext->SetPipelineState(activePSO);
         const Diligent::Uint64 offset = 0;
 
         auto meshView = registry.view<TransformComponent, MeshComponent>();
@@ -679,14 +714,14 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
                 cb->world = glm::transpose(model);
                 cb->cameraPos = glm::vec4(camPos, 1.0f);
                 cb->baseColor = mesh.color;
-                cb->lightDirIntensity = glm::vec4(lightDir, lightIntensity);
+                cb->lightDirIntensity = glm::vec4(lightDir, m_ShadingMode == 1 ? -1.0f : lightIntensity);
                 cb->lightColor = glm::vec4(lightColor, 1.0f);
             }
 
             Diligent::IBuffer* vbs[] = {gpu.vertexBuffer};
             m_ImmediateContext->SetVertexBuffers(0, 1, vbs, &offset, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION, Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
             m_ImmediateContext->SetIndexBuffer(gpu.indexBuffer, 0, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
-            m_ImmediateContext->CommitShaderResources(m_MeshSRB, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+            m_ImmediateContext->CommitShaderResources(activeSRB, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 
             Diligent::DrawIndexedAttribs drawAttrs;
             drawAttrs.IndexType = Diligent::VT_UINT32;
