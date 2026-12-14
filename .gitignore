@@ -62,6 +62,7 @@ compile_commands.json
 
 # --- Engine Runtime Outputs & Local Cache ---
 Config/EditorPreferences.json
+Config/TrustedPackages.json
 Projects/
 imgui.ini
 log.txt

@@ -16,9 +16,10 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/Bin/Lib)
 set(RVELENT_RENDERER "Diligent" CACHE STRING "Active renderer plugin (Diligent)")
 set_property(CACHE RVELENT_RENDERER PROPERTY STRINGS "Diligent")
 
-option(RVELENT_BUILD_EDITOR "Build RvelentEditor executable" ON)
-option(RVELENT_BUILD_GAME   "Build standalone RvelentGame executable" ON)
+option(RVELENT_BUILD_EDITOR  "Build RvelentEditor executable" ON)
+option(RVELENT_BUILD_GAME    "Build standalone RvelentGame executable" ON)
 option(RVELENT_ENABLE_TETHER "Enable UI_Tether runtime UI plugin" ON)
+option(RVELENT_SHIPPING      "Shipping security lock: disable external dynamic module/plugin discovery" OFF)
 
 # --- 3. THIRD-PARTY DEPENDENCIES (Submodules in ThirdParty/, intermediates in build/deps/) ---
 set(CMAKE_FOLDER "ThirdParty")
@@ -103,6 +104,10 @@ target_link_libraries(RvelentRuntime
 if(RVELENT_ENABLE_TETHER)
     target_compile_definitions(RvelentRuntime PUBLIC RVELENT_HAS_TETHER=1)
     target_link_libraries(RvelentRuntime PUBLIC Tether::tether)
+endif()
+
+if(RVELENT_SHIPPING)
+    target_compile_definitions(RvelentRuntime PUBLIC RVELENT_SHIPPING=1)
 endif()
 
 if(RVELENT_RENDERER STREQUAL "Diligent")

@@ -47,10 +47,12 @@ namespace Rvelent {
         };
 
         std::shared_ptr<RingBufferSink> s_RingSink;
+        std::shared_ptr<spdlog::logger> s_CoreLogger;
+        std::shared_ptr<spdlog::logger> s_ClientLogger;
     }
 
-    std::shared_ptr<spdlog::logger> Log::s_CoreLogger;
-    std::shared_ptr<spdlog::logger> Log::s_ClientLogger;
+    std::shared_ptr<spdlog::logger>& Log::GetCoreLogger() { return s_CoreLogger; }
+    std::shared_ptr<spdlog::logger>& Log::GetClientLogger() { return s_ClientLogger; }
 
     void Log::Init() {
         auto stdoutSink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();

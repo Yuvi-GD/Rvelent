@@ -5,11 +5,15 @@
 
 #include <algorithm>
 #include <cctype>
+#include <unordered_map>
+#include <vector>
 
 namespace Rvelent {
 
-    std::vector<AssetMetadata> AssetManager::s_Assets;
-    std::unordered_map<uint64_t, size_t> AssetManager::s_IndexById;
+    namespace {
+        std::vector<AssetMetadata> s_Assets;
+        std::unordered_map<uint64_t, size_t> s_IndexById;
+    }
 
     uint64_t AssetManager::HashPath(const std::string& virtualPath) {
         return Hash::String(virtualPath);

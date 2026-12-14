@@ -22,6 +22,38 @@ namespace Rvelent {
             });
             return out;
         }
+
+        // Security guard: block '..', absolute paths, or symlink/canonical escape outside mounted VFS roots
+        std::filesystem::path SafeJoinUnder(const std::filesystem::path& root, std::string_view relStr, std::string_view fullVirtual) {
+            if (root.empty()) {
+                return {};
+            }
+            const std::filesystem::path rel(relStr);
+            if (rel.is_absolute() || rel.has_root_name() || rel.has_root_directory()) {
+                RV_CORE_ERROR("VFS blocked absolute path escape: {}", fullVirtual);
+                return {};
+            }
+            const std::filesystem::path normalized = rel.lexically_normal();
+            for (const auto& part : normalized) {
+                if (part == "..") {
+                    RV_CORE_ERROR("VFS blocked directory traversal escape: {}", fullVirtual);
+                    return {};
+                }
+            }
+            std::error_code ec;
+            const auto canonRoot = std::filesystem::weakly_canonical(root, ec);
+            const auto joined = root / normalized;
+            const auto canonJoined = std::filesystem::weakly_canonical(joined, ec);
+            if (!canonRoot.empty() && !canonJoined.empty()) {
+                const auto checkRel = canonJoined.lexically_relative(canonRoot);
+                const std::string checkStr = checkRel.generic_string();
+                if (checkRel.empty() || checkStr.starts_with("..")) {
+                    RV_CORE_ERROR("VFS blocked canonical root escape: {}", fullVirtual);
+                    return {};
+                }
+            }
+            return joined;
+        }
     }
 
     void VFS::Initialize() {
@@ -145,31 +177,31 @@ namespace Rvelent {
         }
 
         const std::string scheme = NormalizeScheme(virtualPath.substr(0, sep));
-        const std::filesystem::path rel(virtualPath.substr(sep + 3));
+        const std::string_view relStr = virtualPath.substr(sep + 3);
 
         if (scheme == "engine") {
-            return s_EngineContentRoot / rel;
+            return SafeJoinUnder(s_EngineContentRoot, relStr, virtualPath);
         }
         if (scheme == "project") {
-            return GetContentRoot() / rel;
+            return SafeJoinUnder(GetContentRoot(), relStr, virtualPath);
         }
         if (scheme == "content") {
             // Prefer project:// when active, falling back to engine:// if the file only exists there
             if (HasProjectContentRoot()) {
-                const auto candidate = s_ProjectContentRoot / rel;
-                if (std::filesystem::exists(candidate)) {
+                const auto candidate = SafeJoinUnder(s_ProjectContentRoot, relStr, virtualPath);
+                if (!candidate.empty() && std::filesystem::exists(candidate)) {
                     return candidate;
                 }
             }
-            const auto engCandidate = s_EngineContentRoot / rel;
-            if (std::filesystem::exists(engCandidate)) {
+            const auto engCandidate = SafeJoinUnder(s_EngineContentRoot, relStr, virtualPath);
+            if (!engCandidate.empty() && std::filesystem::exists(engCandidate)) {
                 return engCandidate;
             }
-            return GetContentRoot() / rel;
+            return SafeJoinUnder(GetContentRoot(), relStr, virtualPath);
         }
         for (const auto& pm : s_PluginMounts) {
             if (pm.scheme == scheme) {
-                return pm.physicalRoot / rel;
+                return SafeJoinUnder(pm.physicalRoot, relStr, virtualPath);
             }
         }
         return std::filesystem::path(virtualPath);
