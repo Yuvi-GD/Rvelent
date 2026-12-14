@@ -1,7 +1,10 @@
 #pragma once
 
 #include <array>
+#include <string>
+#include <unordered_map>
 #include "Runtime/Engine/Assets/Mesh.h"
+#include "Runtime/Interfaces/Assets/IAssetImporter.h"
 #include "Runtime/Interfaces/Render/IRenderer.h"
 
 #include <Common/interface/RefCntAutoPtr.hpp>
@@ -53,6 +56,8 @@ namespace Rvelent {
         void CreateGridPipeline();
         void CreateSceneBuffers();
         void CreateViewportTargets(uint32_t width, uint32_t height);
+        GPUMesh UploadMeshData(const MeshData& data);
+        const GPUMesh* ResolveImportedMesh(const std::string& virtualPath);
 
         Diligent::RefCntAutoPtr<Diligent::IRenderDevice> m_Device;
         Diligent::RefCntAutoPtr<Diligent::IDeviceContext> m_ImmediateContext;
@@ -63,6 +68,8 @@ namespace Rvelent {
         Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> m_MeshSRB;
         Diligent::RefCntAutoPtr<Diligent::IBuffer> m_MeshCB;
         std::array<GPUMesh, 5> m_PresetMeshes;
+        std::unordered_map<std::string, GPUMesh> m_ImportedMeshCache;
+        Scope<IAssetImporter> m_AssetImporter;
 
         // Procedural Ground Grid
         Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_GridPSO;

@@ -6,9 +6,13 @@
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
+#include "Runtime/Core/Events/Events.h"
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Assets/AssetManager.h"
+#include "Runtime/Engine/Core/RvelentEngine.h"
 #include "Runtime/Engine/Project/Project.h"
+#include "Runtime/Engine/Scene/Components.h"
+#include "Runtime/Engine/Scene/Scene.h"
 
 namespace Rvelent {
 
@@ -251,8 +255,18 @@ namespace Rvelent {
                     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                         if (isDir) {
                             ctx.contentCurrentDir = path;
-                        } else if (AssetManager::ClassifyExtension(path) == AssetType::Level && ctx.openLevelFn) {
-                            ctx.openLevelFn(path);
+                        } else {
+                            const AssetType clickedType = AssetManager::ClassifyExtension(path);
+                            if (clickedType == AssetType::Level && ctx.openLevelFn) {
+                                ctx.openLevelFn(path);
+                            } else if (clickedType == AssetType::Mesh && ctx.engine) {
+                                auto& scene = ctx.engine->GetActiveScene();
+                                const auto spawned = scene.CreateEntity(path.stem().string());
+                                auto& mc = scene.GetRegistry().emplace<MeshComponent>(spawned);
+                                mc.assetPath = VFS::ToVirtual(path);
+                                mc.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{spawned});
+                            }
                         }
                     }
 

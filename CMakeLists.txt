@@ -88,6 +88,8 @@ target_include_directories(RvelentRuntime
         ${CMAKE_SOURCE_DIR}/Source
     PRIVATE
         "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
+        "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/tinygltf"
+        "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/stb"
 )
 
 target_link_libraries(RvelentRuntime

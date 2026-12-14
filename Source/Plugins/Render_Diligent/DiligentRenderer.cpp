@@ -1,5 +1,6 @@
 #include "Plugins/Render_Diligent/DiligentRenderer.h"
 #include "Runtime/Core/Diagnostics/Log.h"
+#include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
 
@@ -244,6 +245,7 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         CreateGridPipeline();
         CreateSceneBuffers();
         CreateViewportTargets(m_ViewportWidth, m_ViewportHeight);
+        m_AssetImporter = IAssetImporter::CreateDefault();
         RV_CORE_INFO("Scene-driven renderer & mesh presets ready ({}x{})", m_ViewportWidth, m_ViewportHeight);
 
         return {};
@@ -374,31 +376,61 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         }
     }
 
+    DiligentRenderer::GPUMesh DiligentRenderer::UploadMeshData(const MeshData& data) {
+        GPUMesh gpu;
+        if (!m_Device || data.vertices.empty() || data.indices.empty()) {
+            return gpu;
+        }
+        gpu.indexCount = static_cast<uint32_t>(data.indices.size());
+
+        Diligent::BufferDesc vbDesc;
+        vbDesc.Name = "Mesh VB";
+        vbDesc.Usage = Diligent::USAGE_IMMUTABLE;
+        vbDesc.BindFlags = Diligent::BIND_VERTEX_BUFFER;
+        vbDesc.Size = static_cast<Diligent::Uint64>(data.vertices.size() * sizeof(Vertex));
+        Diligent::BufferData vbData{data.vertices.data(), vbDesc.Size};
+        m_Device->CreateBuffer(vbDesc, &vbData, &gpu.vertexBuffer);
+
+        Diligent::BufferDesc ibDesc;
+        ibDesc.Name = "Mesh IB";
+        ibDesc.Usage = Diligent::USAGE_IMMUTABLE;
+        ibDesc.BindFlags = Diligent::BIND_INDEX_BUFFER;
+        ibDesc.Size = static_cast<Diligent::Uint64>(data.indices.size() * sizeof(uint32_t));
+        Diligent::BufferData ibData{data.indices.data(), ibDesc.Size};
+        m_Device->CreateBuffer(ibDesc, &ibData, &gpu.indexBuffer);
+        return gpu;
+    }
+
+    const DiligentRenderer::GPUMesh* DiligentRenderer::ResolveImportedMesh(const std::string& virtualPath) {
+        if (virtualPath.empty()) {
+            return nullptr;
+        }
+        if (const auto it = m_ImportedMeshCache.find(virtualPath); it != m_ImportedMeshCache.end()) {
+            return it->second.indexCount > 0 ? &it->second : nullptr;
+        }
+
+        GPUMesh cached;
+        if (m_AssetImporter) {
+            const auto physical = VFS::Resolve(virtualPath);
+            if (m_AssetImporter->CanImport(physical)) {
+                if (auto res = m_AssetImporter->ImportMeshes(physical); res && !res->empty()) {
+                    cached = UploadMeshData((*res)[0].mesh);
+                } else if (!res) {
+                    RV_CORE_WARN("Asset mesh import failed ({}): {}", virtualPath, res.error().message);
+                }
+            }
+        }
+        auto [insertedIt, _] = m_ImportedMeshCache.emplace(virtualPath, std::move(cached));
+        return insertedIt->second.indexCount > 0 ? &insertedIt->second : nullptr;
+    }
+
     void DiligentRenderer::CreateSceneBuffers() {
         // Upload GPU buffers for all MeshPreset primitives
         constexpr MeshPreset presets[] = {
             MeshPreset::Cube, MeshPreset::Sphere, MeshPreset::Torus, MeshPreset::Cone, MeshPreset::Plane
         };
         for (size_t i = 0; i < m_PresetMeshes.size(); ++i) {
-            const MeshData data = MeshGenerator::CreatePreset(presets[i]);
-            auto& gpu = m_PresetMeshes[i];
-            gpu.indexCount = static_cast<uint32_t>(data.indices.size());
-
-            Diligent::BufferDesc vbDesc;
-            vbDesc.Name = "Preset Mesh VB";
-            vbDesc.Usage = Diligent::USAGE_IMMUTABLE;
-            vbDesc.BindFlags = Diligent::BIND_VERTEX_BUFFER;
-            vbDesc.Size = static_cast<Diligent::Uint64>(data.vertices.size() * sizeof(Vertex));
-            Diligent::BufferData vbData{data.vertices.data(), vbDesc.Size};
-            m_Device->CreateBuffer(vbDesc, &vbData, &gpu.vertexBuffer);
-
-            Diligent::BufferDesc ibDesc;
-            ibDesc.Name = "Preset Mesh IB";
-            ibDesc.Usage = Diligent::USAGE_IMMUTABLE;
-            ibDesc.BindFlags = Diligent::BIND_INDEX_BUFFER;
-            ibDesc.Size = static_cast<Diligent::Uint64>(data.indices.size() * sizeof(uint32_t));
-            Diligent::BufferData ibData{data.indices.data(), ibDesc.Size};
-            m_Device->CreateBuffer(ibDesc, &ibData, &gpu.indexBuffer);
+            m_PresetMeshes[i] = UploadMeshData(MeshGenerator::CreatePreset(presets[i]));
         }
 
         // Ground Grid Quad on XY plane (Z = 0)
@@ -480,6 +512,8 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             gpu.indexBuffer.Release();
             gpu.indexCount = 0;
         }
+        m_ImportedMeshCache.clear();
+        m_AssetImporter.reset();
         m_MeshCB.Release();
         m_MeshSRB.Release();
         m_MeshPSO.Release();
@@ -592,12 +626,16 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
                 continue;
             }
 
-            const size_t presetIdx = static_cast<size_t>(mesh.preset);
-            if (presetIdx >= m_PresetMeshes.size() || m_PresetMeshes[presetIdx].indexCount == 0) {
-                continue;
+            const GPUMesh* gpuPtr = ResolveImportedMesh(mesh.assetPath);
+            if (!gpuPtr) {
+                const size_t presetIdx = static_cast<size_t>(mesh.preset);
+                if (presetIdx >= m_PresetMeshes.size() || m_PresetMeshes[presetIdx].indexCount == 0) {
+                    continue;
+                }
+                gpuPtr = &m_PresetMeshes[presetIdx];
             }
 
-            const auto& gpu = m_PresetMeshes[presetIdx];
+            const auto& gpu = *gpuPtr;
             const glm::mat4& model = meshView.get<TransformComponent>(e).GetWorldMatrix();
 
             {
