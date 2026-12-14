@@ -17,9 +17,9 @@
 *Rvelent is in early active development. Built around a modular Engine Kernel, swappable backend modules, and a dockable Editor.*
 
 [**Quick Start**](#quick-start) &nbsp;|&nbsp;
-[**Architecture**](Docs/ARCHITECTURE.md) &nbsp;|&nbsp;
-[**Core Systems**](#core-systems) &nbsp;|&nbsp;
-[**Package SDK**](#modular-packages--sdk) &nbsp;|&nbsp;
+[**Architecture**](docs/ARCHITECTURE.md) &nbsp;|&nbsp;
+[**Roadmap**](docs/ROADMAP.md) &nbsp;|&nbsp;
+[**Contributing**](CONTRIBUTING.md) &nbsp;|&nbsp;
 [**License**](#license)
 
 </div>
