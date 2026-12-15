@@ -1,4 +1,4 @@
-#include "Plugins/Render_Diligent/DiligentRenderer.h"
+#include "Modules/Render_Diligent/Source/DiligentRenderer.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Interfaces/Assets/IAssetImporter.h"
 #include "Runtime/Interfaces/Core/IModule.h"
@@ -58,3 +58,9 @@ namespace Rvelent {
 #endif
 
 }
+
+#ifdef RVELENT_RENDERER_DILIGENT
+#if defined(RVELENT_BUILD_SHARED) && RVELENT_BUILD_SHARED
+RV_EXPORT_DYNAMIC_MODULE(Rvelent::DiligentRenderModule, "Render_Diligent")
+#endif
+#endif

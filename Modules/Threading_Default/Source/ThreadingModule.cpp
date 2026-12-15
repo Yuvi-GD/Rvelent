@@ -1,4 +1,4 @@
-#include "Plugins/Threading_Default/ThreadPoolJobSystem.h"
+#include "Modules/Threading_Default/Source/ThreadPoolJobSystem.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Interfaces/Core/IModule.h"
@@ -24,6 +24,7 @@ namespace Rvelent {
             if (auto res = jobs->Initialize(); !res) {
                 RV_CORE_WARN("Threading_Default init warning: {}", res.error().message);
             }
+
             host.GetServices().Register<IJobSystem>(std::move(jobs));
             return {};
         }
@@ -41,3 +42,7 @@ namespace Rvelent {
     }
 
 }
+
+#if defined(RVELENT_BUILD_SHARED) && RVELENT_BUILD_SHARED
+RV_EXPORT_DYNAMIC_MODULE(Rvelent::ThreadingModule, "Threading_Default")
+#endif

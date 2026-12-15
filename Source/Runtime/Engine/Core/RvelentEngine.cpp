@@ -1,7 +1,7 @@
 #include "Runtime/Engine/Core/RvelentEngine.h"
 
 #include <chrono>
-#include "Plugins/BuiltinModules.h"
+#include "Runtime/Engine/Core/BuiltinModules.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Assets/AssetManager.h"
@@ -54,7 +54,9 @@ namespace Rvelent {
         m_BootStage = BootStage::ConfigReady;
 
         // 2. Module Registration & Topological Startup
+        #if !defined(RVELENT_BUILD_SHARED) || !RVELENT_BUILD_SHARED
         RegisterBuiltinModules(m_Modules);
+        #endif
         m_Modules.DiscoverAndPrepareEngineModules(*this);
         m_BootStage = BootStage::ModulesLoaded;
 

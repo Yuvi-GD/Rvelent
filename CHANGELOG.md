@@ -1,6 +1,6 @@
-# Rvelent Development Log & Handoff Ledger
+# Rvelent Engineering Changelog
 
-Short chronological ledger shared across contributors and AI agents. **Prepend new entries at the top** before ending a session or opening a PR so the next person/agent knows the exact repo state without re-reading old chat histories.
+Chronological engineering changes, verification, and handoff notes. **Prepend new entries at the top** before ending a session or opening a PR so the next contributor knows the verified repository state.
 
 ### Entry Template
 ```markdown
@@ -11,6 +11,22 @@ Short chronological ledger shared across contributors and AI agents. **Prepend n
 ```
 
 ---
+
+## 2026-12-14 — Centralized Source Package Discovery (`feat/modular-kernel`)
+- **Changed:**
+  - Moved core implementations from `Source/Plugins/*` into `Modules/<Id>/Source`, including SDL platform, threading, glTF assets, Diligent rendering, and Tether UI.
+  - Removed the remaining direct `Source/Plugins` build/include dependency. `RvelentEngine` only registers static built-ins or loads packages through `IModule`/`ModuleRegistry`.
+  - Added repository-source package trust derivation and source-`Source/` binary-stem derivation in package discovery.
+  - Removed package-local CMake projects from `Modules/Sample_Profiler`, `Plugins/Sample_Telemetry`, and `Extensions/Sample_SceneStats`.
+  - Updated the root CMake project to discover `Source/*.cpp` under `Modules/*`, `Plugins/*`, and `Extensions/*` and build them as shared targets centrally.
+  - Clarified in README and architecture documentation that CMake is a repository build tool, not a runtime package dependency.
+- **Verified:**
+  - Static `RVELENT_SHARED_RUNTIME=OFF` build of `RvelentEditor` and `RvelentGame` succeeded after module sources moved.
+  - Restored shared `RVELENT_SHARED_RUNTIME=ON` and rebuilt `RvelentEditor` and `RvelentGame`.
+  - Reconfigured `windows-x64` and built `RvelentEditor`, `RvelentGame`, `Sample_Profiler`, `Sample_Telemetry`, and `Sample_SceneStats` successfully.
+  - Smoke-tested `RvelentEditor.exe --project Templates/ShowcaseProject/ShowcaseProject.rproj` and `RvelentGame.exe --project Templates/ShowcaseProject/ShowcaseProject.rproj`; both remained running and produced zero stderr output.
+- **Open / Next:**
+  - Add package source discovery for recursive or custom source layouts if repository sample growth requires it; external package loading remains CMake-independent.
 
 ## 2026-12-14 — Modular Engine Kernel, Package SDK, Editor Manager & Shipping Lock (`feat/modular-kernel`, Phases 1–5)
 - **Changed:**
@@ -23,4 +39,4 @@ Short chronological ledger shared across contributors and AI agents. **Prepend n
   - `RVELENT_SHIPPING=ON` (`RvelentGame.exe` static build): booted `ShowcaseProject` cleanly in `Shipping mode` with external discovery disabled even with `Config/TrustedPackages.json` present.
   - Restored `RVELENT_SHARED_RUNTIME=ON` dev build (`RvelentRuntime.dll`, `RvelentEditor.exe`, `RvelentGame.exe`, `Sample_Profiler.dll`, `Sample_Telemetry.dll`, `Sample_SceneStats.dll`): all built cleanly (`exit code 0`), blocked untrusted packages by default, and started/bound all 3 dynamic packages cleanly when trusted (`RUNNING_CLEAN`, zero stderr).
 - **Open / Next:**
-  - Ready for PR from `feat/modular-kernel` into `main`, then next domain tracks in [ROADMAP.md](ROADMAP.md) (`IAudioSystem`, `IPhysicsSystem`, TaskFlow/EnkiTS `IJobSystem`).
+  - Ready for PR from `feat/modular-kernel` into `main`, then next domain tracks in [ROADMAP.md](docs/ROADMAP.md) (`IAudioSystem`, `IPhysicsSystem`, TaskFlow/EnkiTS `IJobSystem`).

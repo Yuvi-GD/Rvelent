@@ -1,4 +1,4 @@
-#include "Plugins/Assets_glTF/GltfAssetImporter.h"
+#include "Modules/Assets_glTF/Source/GltfAssetImporter.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Interfaces/Core/IModule.h"
 
@@ -33,3 +33,7 @@ namespace Rvelent {
     }
 
 }
+
+#if defined(RVELENT_BUILD_SHARED) && RVELENT_BUILD_SHARED
+RV_EXPORT_DYNAMIC_MODULE(Rvelent::GltfImporterModule, "Assets_glTF")
+#endif

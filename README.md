@@ -49,7 +49,7 @@ Rvelent is an open-source, modular 3D engine designed around clean separation be
 
 ## Modular Packages & SDK
 
-External C++ binaries link against the `RvelentSDK` CMake target (`RVELENT_SHARED_RUNTIME=ON`) and resolve cross-platform via `SDL_LoadObject`:
+External C++ binaries link against the `RvelentSDK` interface (`RVELENT_SHARED_RUNTIME=ON`) and resolve cross-platform via `SDL_LoadObject`. CMake belongs to repository builds only; compiled packages do not require CMake or source-package CMake files to load.
 
 - **Engine Modules (`.rmodule`):** Swap or extend core subsystems via `Config/EngineConfig.json` (`activeModules`) — includes `Sample_Profiler` (`IProfiler`).
 - **Runtime Plugins (`.rplugin`):** Project-enabled gameplay/diagnostic features via `.rproj` (`enabledPlugins`) — includes `Sample_Telemetry`.

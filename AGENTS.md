@@ -1,6 +1,6 @@
 # Rvelent Engineering & Agent Guide
 
-Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestration, backend-agnostic interfaces, and cross-platform package modularity. Read the latest entries in [docs/DEVLOG.md](docs/DEVLOG.md) and [docs/ROADMAP.md](docs/ROADMAP.md) before starting non-trivial changes, and update them before handing off work.
+Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestration, backend-agnostic interfaces, and cross-platform package modularity. Read the latest entries in [CHANGELOG.md](CHANGELOG.md) and [docs/ROADMAP.md](docs/ROADMAP.md) before starting non-trivial changes, and update them before handing off work.
 
 ---
 
@@ -64,9 +64,9 @@ Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestrati
 
 Because multiple developers and AI assistants work across sessions, keep shared repository memory current before wrapping up meaningful work:
 
-1. **Before Starting**: Read [docs/DEVLOG.md](docs/DEVLOG.md) (top recent entries) and [docs/ROADMAP.md](docs/ROADMAP.md) to see what changed since the last session and avoid redoing solved problems.
+1. **Before Starting**: Read [CHANGELOG.md](CHANGELOG.md) (top recent entries) and [docs/ROADMAP.md](docs/ROADMAP.md) to see what changed since the last session and avoid redoing solved problems.
 2. **Before Finishing a Feature or Preparing a PR**:
-   - **Prepend a brief dated entry to [docs/DEVLOG.md](docs/DEVLOG.md)** recording: branch/commit focus, what changed (only verified symbols/behaviors), any newly introduced caveats, and exact verified build/runtime checks.
+   - **Prepend a brief dated entry to [CHANGELOG.md](CHANGELOG.md)** recording: branch/commit focus, what changed (only verified symbols/behaviors), any newly introduced caveats, and exact verified build/runtime checks.
    - **Update [docs/ROADMAP.md](docs/ROADMAP.md)** if an item moved from planned -> in-progress -> completed, or new follow-up work was identified.
    - **Update [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** if kernel contracts, dependencies, or package ABIs changed (strictly without adding folder structure trees).
    - **Update [AGENTS.md](AGENTS.md)** *only* if a permanent cross-cutting rule changed—keep this file concise.

@@ -1,5 +1,5 @@
-#include "Plugins/Platform_SDL/SDLInput.h"
-#include "Plugins/Platform_SDL/Window.h"
+#include "Modules/Platform_SDL/Source/SDLInput.h"
+#include "Modules/Platform_SDL/Source/Window.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Interfaces/Core/IModule.h"
 
@@ -24,6 +24,7 @@ namespace Rvelent {
             if (!window || !window->GetNativeHandle()) {
                 return std::unexpected(Error{"SDLWindow creation failed"});
             }
+
             host.GetServices().Register<IWindow>(std::move(window));
             host.GetServices().Register<IInputSystem>(CreateScope<SDLInput>());
             return {};
@@ -40,3 +41,7 @@ namespace Rvelent {
     }
 
 }
+
+#if defined(RVELENT_BUILD_SHARED) && RVELENT_BUILD_SHARED
+RV_EXPORT_DYNAMIC_MODULE(Rvelent::SDLPlatformModule, "Platform_SDL")
+#endif

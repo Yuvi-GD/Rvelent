@@ -81,11 +81,16 @@ namespace Rvelent {
         std::filesystem::create_directories(s_EngineContentRoot, ec);
         std::filesystem::create_directories(s_TemplatesRoot, ec);
 
-        // Auto-mount any Source/Plugins/<Plugin>/Content directories if present
+        // Auto-mount package Content directories when they exist.
         s_PluginMounts.clear();
-        const auto pluginsDir = s_EngineRoot / "Source" / "Plugins";
-        if (std::filesystem::exists(pluginsDir)) {
-            for (const auto& entry : std::filesystem::directory_iterator(pluginsDir, ec)) {
+        const std::filesystem::path packageRoots[] = {
+            s_EngineRoot / "Modules",
+            s_EngineRoot / "Plugins",
+            s_EngineRoot / "Extensions",
+        };
+        for (const auto& packageRoot : packageRoots) {
+            if (!std::filesystem::exists(packageRoot)) continue;
+            for (const auto& entry : std::filesystem::directory_iterator(packageRoot, ec)) {
                 if (!entry.is_directory()) continue;
                 const auto pluginContent = entry.path() / "Content";
                 if (std::filesystem::exists(pluginContent)) {

@@ -102,6 +102,9 @@ namespace Rvelent {
             }
             if (auto res = ParseFile(entry.path())) {
                 res->kind = expectedKind;
+                if (res->binaryStem.empty() && std::filesystem::exists(res->rootDir / "Source")) {
+                    res->binaryStem = res->id;
+                }
                 out.push_back(std::move(*res));
             } else {
                 RV_CORE_WARN("{}", res.error().message);
