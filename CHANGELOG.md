@@ -12,6 +12,16 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-15 — Decouple Editor UI from Direct SDL3 & DiligentCore (`feat/modular-kernel`)
+- **Changed:**
+  - Added `IEditorRenderBridge` (`Source/Runtime/Interfaces/Render/IEditorRenderBridge.h`) and `IWindow::GetDisplayScale()`, implemented in `DiligentEditorBridge` (`Addons/Modules/Render_Diligent/Source/DiligentEditorBridge.h/.cpp`) and `SDLWindow` (`Addons/Modules/Platform_SDL`).
+  - Built shared `imgui.dll` when `RVELENT_BUILD_EDITOR` & `RVELENT_SHARED_RUNTIME` are on so `RvelentEditor` and `Render_Diligent` share one `ImGui` context without duplicate globals, while keeping `RvelentRuntime` and `RvelentGame` completely ImGui-free.
+  - Removed all `#include <SDL3/...>`, `imgui_impl_sdl3.h`, and `DiligentCore` / `ImGuiImplDiligent.hpp` includes from `EditorLayer` and `ProjectModals`, and stripped `SDL3` / `Diligent` links from `RvelentEditor` in `CMakeLists.txt`.
+- **Verified:**
+  - Configured `windows-x64` and built `RvelentEditor`, `RvelentGame`, `Platform_SDL`, and `Render_Diligent` cleanly (`exit code 0`).
+  - `dumpbin /DEPENDENTS Bin\Debug\RvelentEditor.exe` confirmed zero `SDL3.dll` or Diligent dependencies on `RvelentEditor.exe`.
+  - Smoke-tested `RvelentEditor.exe --project Templates/ShowcaseProject/ShowcaseProject.rproj`: `RUNNING_CLEAN` for 3s with zero stderr.
+
 ## 2026-12-15 — Workspace `BootSpec` Profiles & `CrashGuard` Recovery (`feat/modular-kernel`)
 - **Changed:**
   - Added `BootSpec`, `WorkspaceRole` (`Headless`, `App`, `Game`, `Editor`), and `BootProfileIO::LoadFromFile` (`Source/Runtime/Engine/Core/BootProfile.h/.cpp`) with `--profile` CLI support in `RvelentGame`.

@@ -46,6 +46,7 @@ namespace Rvelent {
 
         virtual uint32_t GetWidth() const = 0;
         virtual uint32_t GetHeight() const = 0;
+        virtual float GetDisplayScale() const = 0;
 
         virtual void* GetNativeWindow() const = 0;
         virtual void* GetNativeHandle() const = 0;

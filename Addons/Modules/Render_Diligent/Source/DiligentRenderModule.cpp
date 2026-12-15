@@ -1,3 +1,4 @@
+#include "Addons/Modules/Render_Diligent/Source/DiligentEditorBridge.h"
 #include "Addons/Modules/Render_Diligent/Source/DiligentRenderer.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Interfaces/Assets/IAssetImporter.h"
@@ -41,15 +42,29 @@ namespace Rvelent {
             }
 
             host.GetServices().Register<IRenderer>(std::move(renderer));
+#ifdef RVELENT_HAS_EDITOR_BRIDGE
+            if (!host.IsShippingBuild()) {
+                host.GetServices().RegisterExternal<IEditorRenderBridge>(&m_EditorBridge);
+            }
+#endif
             return {};
         }
 
         void Shutdown(IModuleHost& host) override {
+#ifdef RVELENT_HAS_EDITOR_BRIDGE
+            m_EditorBridge.Shutdown();
+            host.GetServices().Unregister<IEditorRenderBridge>();
+#endif
             if (auto* renderer = host.GetServices().TryGet<IRenderer>()) {
                 renderer->Shutdown();
             }
             host.GetServices().Unregister<IRenderer>();
         }
+
+    private:
+#ifdef RVELENT_HAS_EDITOR_BRIDGE
+        DiligentEditorBridge m_EditorBridge;
+#endif
     };
 
     Scope<IModule> CreateDiligentRenderModule() {

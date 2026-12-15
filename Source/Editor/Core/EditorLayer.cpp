@@ -7,15 +7,8 @@
 #include <fstream>
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <imgui_impl_sdl3.h>
 #include <nlohmann/json.hpp>
-#include <SDL3/SDL.h>
 #include <sstream>
-
-#include <ImGui/interface/ImGuiImplDiligent.hpp>
-#include <Graphics/GraphicsEngine/interface/DeviceContext.h>
-#include <Graphics/GraphicsEngine/interface/RenderDevice.h>
-#include <Graphics/GraphicsEngine/interface/SwapChain.h>
 
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Panels/AddonsPanel.h"
@@ -37,6 +30,7 @@
 #include "Runtime/Interfaces/Assets/IAssetImporter.h"
 #include "Runtime/Interfaces/Platform/IInputSystem.h"
 #include "Runtime/Interfaces/Platform/IWindow.h"
+#include "Runtime/Interfaces/Render/IEditorRenderBridge.h"
 #include "Runtime/Interfaces/Render/IRenderer.h"
 #include "Runtime/Interfaces/UI/IUISystem.h"
 
@@ -175,9 +169,7 @@ namespace Rvelent {
             std::string launchErr;
             if (OSProcess::LaunchDetached(exePath, launchArgs, launchErr)) {
                 m_Context.restartRequired = false;
-                SDL_Event quitEvent{};
-                quitEvent.type = SDL_EVENT_QUIT;
-                SDL_PushEvent(&quitEvent);
+                m_Context.engine->RequestExit();
             } else {
                 RV_ERROR("Failed to restart Rvelent Editor: {}", launchErr);
             }
@@ -338,18 +330,13 @@ namespace Rvelent {
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 
-        auto* sdlWindow = static_cast<SDL_Window*>(engine.GetWindow().GetNativeWindow());
-        const float dpiScale = std::max(1.0f, SDL_GetWindowDisplayScale(sdlWindow));
-
+        const float dpiScale = std::max(1.0f, engine.GetWindow().GetDisplayScale());
         EditorTheme::SetupFontsAndStyle(dpiScale);
-        ImGui_ImplSDL3_InitForOther(sdlWindow);
 
-        auto* device = static_cast<Diligent::IRenderDevice*>(engine.GetRenderer().GetNativeDevice());
-        auto* swapChain = static_cast<Diligent::ISwapChain*>(engine.GetRenderer().GetNativeSwapChain());
-        const auto& scDesc = swapChain->GetDesc();
-
-        Diligent::ImGuiDiligentCreateInfo imguiCI{device, scDesc};
-        m_ImGuiDiligent = std::make_unique<Diligent::ImGuiImplDiligent>(imguiCI);
+        m_RenderBridge = engine.GetServices().TryGet<IEditorRenderBridge>();
+        if (!m_RenderBridge || !m_RenderBridge->Initialize(engine.GetWindow(), engine.GetRenderer())) {
+            RV_ERROR("Failed to initialize IEditorRenderBridge");
+        }
 
         // Register modular Editor panels
         m_Panels.push_back(CreateScope<OutlinerPanel>());
@@ -412,8 +399,10 @@ namespace Rvelent {
         m_SettingsPanel = nullptr;
         m_UndoHistoryPanel = nullptr;
 
-        ImGui_ImplSDL3_Shutdown();
-        m_ImGuiDiligent.reset();
+        if (m_RenderBridge) {
+            m_RenderBridge->Shutdown();
+            m_RenderBridge = nullptr;
+        }
         if (ImGui::GetCurrentContext()) {
             ImGui::DestroyContext();
         }
@@ -681,8 +670,8 @@ namespace Rvelent {
     }
 
     void EditorLayer::OnRawEvent(const void* nativeEvent) {
-        if (nativeEvent) {
-            ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event*>(nativeEvent));
+        if (m_RenderBridge && nativeEvent) {
+            m_RenderBridge->ProcessRawEvent(nativeEvent);
         }
     }
 
@@ -715,22 +704,18 @@ namespace Rvelent {
     }
 
     void EditorLayer::OnUIRender() {
-        if (!m_ImGuiDiligent || !m_Context.engine) {
+        if (!m_RenderBridge || !m_Context.engine) {
             return;
         }
 
-        auto* context = static_cast<Diligent::IDeviceContext*>(m_Context.engine->GetRenderer().GetNativeContext());
-        auto* swapChain = static_cast<Diligent::ISwapChain*>(m_Context.engine->GetRenderer().GetNativeSwapChain());
-        const auto& scDesc = swapChain->GetDesc();
-
-        ImGui_ImplSDL3_NewFrame();
-        m_ImGuiDiligent->NewFrame(scDesc.Width, scDesc.Height, scDesc.PreTransform);
+        const auto& window = m_Context.engine->GetWindow();
+        m_RenderBridge->NewFrame(window.GetWidth(), window.GetHeight());
 
         if (!ProjectManager::HasActiveProject()) {
             m_Modals.DrawProjectBrowser(m_Context, true);
             DrawRestartPrompt();
             ImGui::Render();
-            m_ImGuiDiligent->Render(context);
+            m_RenderBridge->Render(m_Context.engine->GetRenderer());
             return;
         }
 
@@ -772,7 +757,7 @@ namespace Rvelent {
         }
 
         ImGui::Render();
-        m_ImGuiDiligent->Render(context);
+        m_RenderBridge->Render(m_Context.engine->GetRenderer());
     }
 
     void EditorLayer::DrawMainMenuBar() {
@@ -798,10 +783,8 @@ namespace Rvelent {
                     SaveCurrentLevel();
                 }
                 ImGui::Separator();
-                if (ImGui::MenuItem("Exit", "Alt+F4")) {
-                    SDL_Event quitEvent{};
-                    quitEvent.type = SDL_EVENT_QUIT;
-                    SDL_PushEvent(&quitEvent);
+                if (ImGui::MenuItem("Exit", "Alt+F4") && m_Context.engine) {
+                    m_Context.engine->RequestExit();
                 }
                 ImGui::EndMenu();
             }

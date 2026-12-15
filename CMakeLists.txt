@@ -164,21 +164,12 @@ target_link_libraries(RvelentGameLib PUBLIC RvelentRuntime)
 
 # --- 7. APPLICATIONS: RVELENT EDITOR ---
 if(RVELENT_BUILD_EDITOR)
-    # Temporary Editor backend bridge deps (removed from Editor in Phase 3)
-    rv_use_thirdparty(SDL3)
-    if(EXISTS "${CMAKE_SOURCE_DIR}/Addons/Modules/Render_Diligent/Render_Diligent.cmake")
-        include("${CMAKE_SOURCE_DIR}/Addons/Modules/Render_Diligent/Render_Diligent.cmake")
-    endif()
-
     file(GLOB_RECURSE EDITOR_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/Source/Editor/*.cpp"
         "${CMAKE_SOURCE_DIR}/Source/Editor/*.h"
     )
 
-    add_executable(RvelentEditor
-        ${EDITOR_SOURCES}
-        "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/backends/imgui_impl_sdl3.cpp"
-    )
+    add_executable(RvelentEditor ${EDITOR_SOURCES})
     source_group(TREE "${CMAKE_SOURCE_DIR}/Source" FILES ${EDITOR_SOURCES})
 
     set_target_properties(RvelentEditor PROPERTIES
@@ -189,25 +180,14 @@ if(RVELENT_BUILD_EDITOR)
 
     target_include_directories(RvelentEditor
         PRIVATE
-            "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools"
             "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
             "${CMAKE_SOURCE_DIR}/ThirdParty/imgui"
-            "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/backends"
-            "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentCore"
     )
 
     target_link_libraries(RvelentEditor
         PRIVATE
             RvelentRuntime
-            SDL3::SDL3
-            Diligent-Common
-            Diligent-Imgui
-    )
-    target_compile_definitions(RvelentEditor
-        PRIVATE
-            $<$<PLATFORM_ID:Windows>:PLATFORM_WIN32=1>
-            $<$<PLATFORM_ID:Linux>:PLATFORM_LINUX=1>
-            $<$<PLATFORM_ID:Darwin>:PLATFORM_MACOS=1>
+            imgui
     )
 
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT RvelentEditor)
