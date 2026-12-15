@@ -1,6 +1,6 @@
 # Contributing to Rvelent
 
-Thanks for building with Rvelent! Before writing code or opening a PR, please review [AGENTS.md](AGENTS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/DEVLOG.md](docs/DEVLOG.md).
+Thanks for building with Rvelent! Before writing code or opening a PR, please review [AGENTS.md](AGENTS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -40,6 +40,6 @@ To test external native packages in **Rvelent Editor**, open **Window -> Modules
 1. **Logical Commits:** Split multi-domain changes into clean, single-purpose commits (`feat(...)`, `fix(...)`, `docs(...)`).
 2. **Keep Local Files Uncommitted:** Never commit `Config/TrustedPackages.json`, `imgui.ini`, `Projects/`, `Bin/`, or `build/`.
 3. **Update Shared Context Before Wrapping Up:**
-   - Prepend a concise dated entry to [docs/DEVLOG.md](docs/DEVLOG.md) summarizing what changed, which symbols/interfaces were added or touched, and what checks passed.
+   - Prepend a concise dated entry to [CHANGELOG.md](CHANGELOG.md) summarizing what changed, which symbols/interfaces were added or touched, and what checks passed.
    - Update [docs/ROADMAP.md](docs/ROADMAP.md) if a planned item moved to `In Progress` or `Completed`.
    - Keep `README.md` and `docs/` free of project directory-tree diagrams.

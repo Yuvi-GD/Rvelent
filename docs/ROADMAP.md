@@ -1,6 +1,6 @@
 # Rvelent Roadmap & Capability Status
 
-This document tracks what is implemented today and which modular domains are ready for contributors. Check [DEVLOG.md](DEVLOG.md) for recent session handoffs before picking up a track.
+This document tracks what is implemented today and which modular domains are ready for contributors. Check [CHANGELOG.md](../CHANGELOG.md) for recent engineering changes and handoffs before picking up a track.
 
 ---
 

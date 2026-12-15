@@ -68,17 +68,35 @@ file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS
 # Launch/ holds the standalone game entry point (linked only into RvelentGame).
 list(FILTER RUNTIME_SOURCES EXCLUDE REGEX ".*/Runtime/Launch/.*")
 
-file(GLOB_RECURSE PLUGIN_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/Source/Plugins/*.cpp"
-    "${CMAKE_SOURCE_DIR}/Source/Plugins/*.h"
+set(CORE_MODULE_SOURCES
+    "${CMAKE_SOURCE_DIR}/Modules/Threading_Default/Source/ThreadPoolJobSystem.cpp"
+    "${CMAKE_SOURCE_DIR}/Modules/Threading_Default/Source/ThreadingModule.cpp"
+    "${CMAKE_SOURCE_DIR}/Modules/Platform_SDL/Source/SDLInput.cpp"
+    "${CMAKE_SOURCE_DIR}/Modules/Platform_SDL/Source/Window.cpp"
+    "${CMAKE_SOURCE_DIR}/Modules/Platform_SDL/Source/SDLPlatformModule.cpp"
+    "${CMAKE_SOURCE_DIR}/Modules/Assets_glTF/Source/GltfAssetImporter.cpp"
+    "${CMAKE_SOURCE_DIR}/Modules/Assets_glTF/Source/GltfImporterModule.cpp"
 )
 
-if(NOT RVELENT_RENDERER STREQUAL "Diligent")
-    list(FILTER PLUGIN_SOURCES EXCLUDE REGEX ".*/Plugins/Render_Diligent/.*")
+if(RVELENT_RENDERER STREQUAL "Diligent")
+    list(APPEND CORE_MODULE_SOURCES
+        "${CMAKE_SOURCE_DIR}/Modules/Render_Diligent/Source/DiligentRenderer.cpp"
+        "${CMAKE_SOURCE_DIR}/Modules/Render_Diligent/Source/DiligentRenderModule.cpp"
+    )
 endif()
 
-if(NOT RVELENT_ENABLE_TETHER)
-    list(FILTER PLUGIN_SOURCES EXCLUDE REGEX ".*/Plugins/UI_Tether/.*")
+if(RVELENT_ENABLE_TETHER)
+    list(APPEND CORE_MODULE_SOURCES
+        "${CMAKE_SOURCE_DIR}/Modules/UI_Tether/Source/TetherUISystem.cpp"
+        "${CMAKE_SOURCE_DIR}/Modules/UI_Tether/Source/TetherUIModule.cpp"
+    )
+endif()
+
+set(PLUGIN_SOURCES "")
+if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
+    list(APPEND RUNTIME_SOURCES ${CORE_MODULE_SOURCES})
+else()
+    list(FILTER RUNTIME_SOURCES EXCLUDE REGEX ".*/Engine/Core/BuiltinModules\\.(cpp|h)")
 endif()
 
 if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
@@ -93,11 +111,12 @@ if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
 else()
     add_library(RvelentRuntime STATIC ${RUNTIME_SOURCES} ${PLUGIN_SOURCES})
 endif()
-source_group(TREE "${CMAKE_SOURCE_DIR}/Source" FILES ${RUNTIME_SOURCES} ${PLUGIN_SOURCES})
+source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${RUNTIME_SOURCES} ${PLUGIN_SOURCES})
 set_target_properties(RvelentRuntime PROPERTIES FOLDER "Rvelent")
 
 target_include_directories(RvelentRuntime
     PUBLIC
+        ${CMAKE_SOURCE_DIR}
         ${CMAKE_SOURCE_DIR}/Source
     PRIVATE
         "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
@@ -147,14 +166,36 @@ add_library(RvelentSDK INTERFACE)
 target_link_libraries(RvelentSDK INTERFACE RvelentRuntime)
 
 if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
-    if(EXISTS "${CMAKE_SOURCE_DIR}/Modules/Sample_Profiler/CMakeLists.txt")
-        add_subdirectory("${CMAKE_SOURCE_DIR}/Modules/Sample_Profiler")
-    endif()
-    if(EXISTS "${CMAKE_SOURCE_DIR}/Plugins/Sample_Telemetry/CMakeLists.txt")
-        add_subdirectory("${CMAKE_SOURCE_DIR}/Plugins/Sample_Telemetry")
-    endif()
-    if(EXISTS "${CMAKE_SOURCE_DIR}/Extensions/Sample_SceneStats/CMakeLists.txt")
-        add_subdirectory("${CMAKE_SOURCE_DIR}/Extensions/Sample_SceneStats")
+    function(rv_add_source_packages package_root package_folder)
+        file(GLOB package_dirs CONFIGURE_DEPENDS "${package_root}/*")
+        foreach(package_dir IN LISTS package_dirs)
+            if(IS_DIRECTORY "${package_dir}")
+                file(GLOB package_sources CONFIGURE_DEPENDS "${package_dir}/Source/*.cpp")
+                if(package_sources)
+                    get_filename_component(package_name "${package_dir}" NAME)
+                    add_library(${package_name} SHARED ${package_sources})
+                    set_target_properties(${package_name} PROPERTIES
+                        FOLDER "Rvelent/${package_folder}"
+                        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
+                        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
+                    )
+                    target_link_libraries(${package_name} PRIVATE RvelentSDK)
+                    target_include_directories(${package_name} PRIVATE
+                        "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
+                        "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/tinygltf"
+                        "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/stb"
+                        "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentCore"
+                    )
+                    source_group(TREE "${package_root}" FILES ${package_sources})
+                endif()
+            endif()
+        endforeach()
+    endfunction()
+
+    rv_add_source_packages("${CMAKE_SOURCE_DIR}/Modules" "Modules")
+    rv_add_source_packages("${CMAKE_SOURCE_DIR}/Plugins" "Plugins")
+    if(RVELENT_BUILD_EDITOR)
+        rv_add_source_packages("${CMAKE_SOURCE_DIR}/Extensions" "Extensions")
     endif()
 endif()
 

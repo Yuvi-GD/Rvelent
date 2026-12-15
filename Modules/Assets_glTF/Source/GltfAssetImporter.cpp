@@ -1,4 +1,4 @@
-#include "Plugins/Assets_glTF/GltfAssetImporter.h"
+#include "Modules/Assets_glTF/Source/GltfAssetImporter.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 
 #include <algorithm>

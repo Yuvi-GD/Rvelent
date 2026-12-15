@@ -1,4 +1,4 @@
-#include "Plugins/UI_Tether/TetherUISystem.h"
+#include "Modules/UI_Tether/Source/TetherUISystem.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Interfaces/Core/IModule.h"
 
@@ -40,3 +40,9 @@ namespace Rvelent {
 #endif
 
 }
+
+#ifdef RVELENT_HAS_TETHER
+#if defined(RVELENT_BUILD_SHARED) && RVELENT_BUILD_SHARED
+RV_EXPORT_DYNAMIC_MODULE(Rvelent::TetherUIModule, "UI_Tether")
+#endif
+#endif

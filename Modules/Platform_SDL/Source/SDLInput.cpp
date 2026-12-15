@@ -1,4 +1,4 @@
-#include "Plugins/Platform_SDL/SDLInput.h"
+#include "Modules/Platform_SDL/Source/SDLInput.h"
 #include "Runtime/Core/Events/Events.h"
 
 namespace Rvelent {

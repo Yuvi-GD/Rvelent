@@ -1,4 +1,4 @@
-#include "Plugins/UI_Tether/TetherUISystem.h"
+#include "Modules/UI_Tether/Source/TetherUISystem.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 
 #include <cstdio>

@@ -69,3 +69,9 @@ Rvelent separates extendability into three manifest-driven package kinds resolve
 - **Explicit Trust Gate (`PackageTrustStore`)**: Unrecognized native binaries discovered in development/Editor builds are blocked as `PackageStatus::Untrusted` until approved in the Editor's **Modules & Plugins** panel (persisted to `Config/TrustedPackages.json`).
 - **VFS Escape Guard**: `VFS::Resolve` validates paths under `engine://`, `project://`, and package content mounts, rejecting `..` traversal or escapes outside mount roots.
 - **Shipping Lockout (`RVELENT_SHIPPING=ON`)**: Disables all external directory discovery and dynamic `SDL_LoadObject` loading at compile time, and strips `EditorOnly` and `DeveloperOnly` modules.
+
+### Repository Source Package Builds
+
+The repository CMake project centrally discovers source packages under `Modules/*`, `Plugins/*`, and `Extensions/*`. Each source package keeps only source and manifest files; it does not own or require a package-local `CMakeLists.txt`. This is a repository build convenience only. A shipped `.dll`, `.dylib`, or `.so` is loaded through its manifest and C ABI without CMake.
+
+Core engine implementations live as `.rmodule` source packages under `Modules/*/Source`. They do not live under `Source/Plugins` and are not referenced by concrete implementation headers from `RvelentEngine`. Shared builds export these sources as ordinary dynamic modules; static and shipping builds compile the same sources as built-in `IModule` implementations and expose no duplicate C ABI exports.

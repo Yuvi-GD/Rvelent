@@ -1,15 +1,16 @@
 {
-  "rendererBackend": "Diligent",
-  "defaultWindowWidth": 1600,
-  "defaultWindowHeight": 900,
-  "defaultVSync": true,
-  "workerThreadCount": 0,
   "activeModules": {
-    "IJobSystem": "Threading_Default",
-    "IWindow": "Platform_SDL",
-    "IInputSystem": "Platform_SDL",
     "IAssetImporter": "Assets_glTF",
+    "IInputSystem": "Platform_SDL",
+    "IJobSystem": "Threading_Default",
+    "IProfiler": "Sample_Profiler",
     "IRenderer": "Render_Diligent",
-    "IUISystem": "UI_Tether"
-  }
+    "IUISystem": "UI_Tether",
+    "IWindow": "Platform_SDL"
+  },
+  "defaultVSync": true,
+  "defaultWindowHeight": 900,
+  "defaultWindowWidth": 1600,
+  "rendererBackend": "Diligent",
+  "workerThreadCount": 0
 }

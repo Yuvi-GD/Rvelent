@@ -312,6 +312,14 @@ namespace Rvelent {
         m_TrustStore.Load();
         auto modules = PackageManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Modules", PackageKind::Module);
 
+        // Repository source modules are engine-owned build targets. Trust them in-memory
+        // only when their source directory is present; dropped external binaries still require approval.
+        for (const auto& manifest : modules) {
+            if (std::filesystem::exists(manifest.rootDir / "Source")) {
+                m_TrustStore.SetTrusted(manifest.id, true);
+            }
+        }
+
         // Identify built-in factories superseded by a trusted external .rmodule in EngineConfig.json activeModules
         std::unordered_set<std::string> supersededBuiltins;
         for (const auto& [iface, preferredId] : m_ActiveModuleOverrides) {
