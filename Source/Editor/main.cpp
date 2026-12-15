@@ -5,8 +5,8 @@
 
 #include <nlohmann/json.hpp>
 #include "Editor/Core/EditorLayer.h"
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Engine/Core/RvelentEngine.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
 
 #if defined(_WIN32)
 extern "C" {

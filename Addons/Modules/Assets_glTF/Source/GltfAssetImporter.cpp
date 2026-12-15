@@ -1,5 +1,5 @@
 #include "Addons/Modules/Assets_glTF/Source/GltfAssetImporter.h"
-#include "Runtime/Core/Diagnostics/Log.h"
+#include "Kernel/Diagnostics/Log.h"
 
 #include <algorithm>
 #include <cctype>

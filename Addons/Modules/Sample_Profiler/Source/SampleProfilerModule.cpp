@@ -3,11 +3,11 @@
 #include <string_view>
 #include <vector>
 
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Engine/Core/ServiceRegistry.h"
-#include "Runtime/Engine/Core/UpdateScheduler.h"
-#include "Runtime/Interfaces/Core/IModule.h"
-#include "Runtime/Interfaces/Profiling/IProfiler.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/Services/ServiceRegistry.h"
+#include "Kernel/Services/UpdateScheduler.h"
+#include "Interfaces/Core/IModule.h"
+#include "Interfaces/Profiling/IProfiler.h"
 
 namespace Rvelent {
 

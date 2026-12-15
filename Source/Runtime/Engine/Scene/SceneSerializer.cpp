@@ -1,5 +1,5 @@
 #include "Runtime/Engine/Scene/SceneSerializer.h"
-#include "Runtime/Core/Diagnostics/Log.h"
+#include "Kernel/Diagnostics/Log.h"
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
 

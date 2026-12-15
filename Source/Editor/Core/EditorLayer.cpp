@@ -19,20 +19,20 @@
 #include "Editor/Panels/SettingsPanel.h"
 #include "Editor/Panels/UndoHistoryPanel.h"
 #include "Editor/Panels/ViewportPanel.h"
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Core/Events/Events.h"
-#include "Runtime/Core/IO/VFS.h"
-#include "Runtime/Core/Platform/OSProcess.h"
-#include "Runtime/Engine/Assets/AssetManager.h"
-#include "Runtime/Engine/Core/RvelentEngine.h"
-#include "Runtime/Engine/Project/Project.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/Services/EventBus.h"
+#include "Kernel/IO/VFS.h"
+#include "Kernel/Platform/OSProcess.h"
+#include "Runtime/Assets/AssetManager.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Runtime/Project/Project.h"
 #include "Runtime/Engine/Scene/Components.h"
-#include "Runtime/Interfaces/Assets/IAssetImporter.h"
-#include "Runtime/Interfaces/Platform/IInputSystem.h"
-#include "Runtime/Interfaces/Platform/IWindow.h"
-#include "Runtime/Interfaces/Render/IEditorRenderBridge.h"
-#include "Runtime/Interfaces/Render/IRenderer.h"
-#include "Runtime/Interfaces/UI/IUISystem.h"
+#include "Interfaces/Assets/IAssetImporter.h"
+#include "Interfaces/Platform/IInputSystem.h"
+#include "Interfaces/Platform/IWindow.h"
+#include "Interfaces/Render/IEditorRenderBridge.h"
+#include "Interfaces/Render/IRenderer.h"
+#include "Interfaces/UI/IUISystem.h"
 
 namespace Rvelent {
 
@@ -590,7 +590,7 @@ namespace Rvelent {
     }
 
     void EditorLayer::OnEntitySelected(const EntitySelectedEvent& e) {
-        m_Context.selectedEntity = e.entity;
+        m_Context.selectedEntity = e.entityId == 0 ? entt::null : static_cast<entt::entity>(static_cast<uint32_t>(e.entityId));
     }
 
     void EditorLayer::OnUpdate(float deltaTime) {

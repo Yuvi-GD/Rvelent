@@ -11,8 +11,8 @@
 #include <Graphics/GraphicsEngine/interface/RenderDevice.h>
 #include <Graphics/GraphicsEngine/interface/SwapChain.h>
 
-#include "Runtime/Interfaces/Platform/IWindow.h"
-#include "Runtime/Interfaces/Render/IRenderer.h"
+#include "Interfaces/Platform/IWindow.h"
+#include "Interfaces/Render/IRenderer.h"
 
 namespace Rvelent {
 

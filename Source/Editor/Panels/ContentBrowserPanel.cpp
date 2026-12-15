@@ -6,11 +6,11 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Core/Events/Events.h"
-#include "Runtime/Core/IO/VFS.h"
-#include "Runtime/Engine/Assets/AssetManager.h"
-#include "Runtime/Engine/Core/RvelentEngine.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/Services/EventBus.h"
+#include "Kernel/IO/VFS.h"
+#include "Runtime/Assets/AssetManager.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
 
@@ -314,7 +314,7 @@ namespace Rvelent {
                                 auto& mc = scene.GetRegistry().emplace<MeshComponent>(spawned);
                                 mc.assetPath = VFS::ToVirtual(path);
                                 mc.color = {1.0f, 1.0f, 1.0f, 1.0f};
-                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{spawned});
+                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(spawned))});
                             }
                         }
                     }
@@ -335,7 +335,7 @@ namespace Rvelent {
                                 auto& mc = scene.GetRegistry().emplace<MeshComponent>(spawned);
                                 mc.assetPath = VFS::ToVirtual(path);
                                 mc.color = {1.0f, 1.0f, 1.0f, 1.0f};
-                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{spawned});
+                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(spawned))});
                             }
                         }
                         ImGui::Separator();

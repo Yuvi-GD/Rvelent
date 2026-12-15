@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Runtime/Interfaces/Assets/IAssetImporter.h"
+#include "Interfaces/Assets/IAssetImporter.h"
 
 namespace Rvelent {
 

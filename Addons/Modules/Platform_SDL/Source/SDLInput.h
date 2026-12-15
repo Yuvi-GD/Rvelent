@@ -2,7 +2,7 @@
 
 #include <array>
 #include <SDL3/SDL.h>
-#include "Runtime/Interfaces/Platform/IInputSystem.h"
+#include "Interfaces/Platform/IInputSystem.h"
 
 namespace Rvelent {
 

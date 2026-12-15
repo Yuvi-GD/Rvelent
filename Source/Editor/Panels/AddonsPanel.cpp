@@ -10,11 +10,11 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Engine/Core/AddonManifest.h"
-#include "Runtime/Engine/Core/AddonRegistry.h"
-#include "Runtime/Engine/Core/RvelentEngine.h"
-#include "Runtime/Engine/Project/Project.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/Services/AddonManifest.h"
+#include "Kernel/Services/AddonRegistry.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 

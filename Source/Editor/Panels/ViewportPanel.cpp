@@ -3,13 +3,13 @@
 #include <imgui.h>
 
 #include "Editor/Core/EditorContext.h"
-#include "Runtime/Core/Events/Events.h"
-#include "Runtime/Engine/Core/RvelentEngine.h"
+#include "Kernel/Services/EventBus.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
 #include "Runtime/Engine/Scene/SceneSerializer.h"
-#include "Runtime/Interfaces/Render/IRenderer.h"
-#include "Runtime/Interfaces/UI/IUISystem.h"
+#include "Interfaces/Render/IRenderer.h"
+#include "Interfaces/UI/IUISystem.h"
 
 namespace Rvelent {
 
@@ -100,7 +100,7 @@ namespace Rvelent {
                                 if (ctx.commitSceneUndoFn) {
                                     ctx.commitSceneUndoFn("Drop Mesh in Viewport", before);
                                 }
-                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{spawned});
+                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(spawned))});
                             }
                         }
                         ImGui::EndDragDropTarget();

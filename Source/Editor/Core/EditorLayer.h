@@ -7,10 +7,10 @@
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/ImGuiEditorUI.h"
-#include "Editor/Interfaces/IEditorExtension.h"
+#include "Interfaces/Editor/IEditorExtension.h"
 #include "Editor/Modals/ProjectModals.h"
-#include "Editor/Panels/IEditorPanel.h"
-#include "Runtime/Engine/Core/Layer.h"
+#include "Interfaces/Editor/IEditorPanel.h"
+#include "Kernel/KernelHost/Layer.h"
 
 namespace Rvelent {
 

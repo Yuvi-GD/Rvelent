@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Runtime/Interfaces/Threading/IJobSystem.h"
+#include "Interfaces/Threading/IJobSystem.h"
 
 namespace Rvelent {
 

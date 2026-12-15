@@ -5,7 +5,7 @@
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
-#include "Runtime/Core/Diagnostics/Log.h"
+#include "Kernel/Diagnostics/Log.h"
 
 namespace Rvelent {
 

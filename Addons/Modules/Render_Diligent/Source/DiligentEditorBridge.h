@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "Runtime/Interfaces/Render/IEditorRenderBridge.h"
+#include "Interfaces/Render/IEditorRenderBridge.h"
 
 namespace Diligent {
     class ImGuiImplDiligent;
