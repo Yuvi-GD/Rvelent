@@ -12,6 +12,15 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-15 — Workspace `BootSpec` Profiles & `CrashGuard` Recovery (`feat/modular-kernel`)
+- **Changed:**
+  - Added `BootSpec`, `WorkspaceRole` (`Headless`, `App`, `Game`, `Editor`), and `BootProfileIO::LoadFromFile` (`Source/Runtime/Engine/Core/BootProfile.h/.cpp`) with `--profile` CLI support in `RvelentGame`.
+  - Added `CrashGuard` (`Source/Runtime/Core/Diagnostics/CrashGuard.h/.cpp`) tracking `Logs/BootState.lock`, writing `Logs/CrashReport.log` on unhandled SEH/signals, and quarantining add-ons that crashed during the previous boot.
+  - Updated `RvelentEngine::Initialize(const BootSpec&)`, `Run()`, and `RequestExit()` + `IWindow::RequestClose()` so headless roles boot and tick without `IWindow` or `IRenderer`.
+- **Verified:**
+  - Built `RvelentEditor`, `RvelentGame`, and `Platform_SDL` cleanly (`exit code 0`).
+  - Verified `CrashGuard` quarantine recovery on `RvelentEditor.exe` with a simulated dirty `Logs/BootState.lock` (`Sample_Telemetry` quarantined cleanly, `RUNNING_CLEAN`, zero stderr).
+
 ## 2026-12-15 — Pure RvelentCore, Global ThirdParty Per-Addon CMake & Unified `Addons/` (`feat/modular-kernel`)
 - **Changed:**
   - Added cross-platform `DynamicLibrary` and `OSProcess::LaunchDetached` in `Source/Runtime/Core/Platform/OSProcess.h/.cpp` and added flushed file logging (`Logs/Rvelent.log`) in `Log.cpp`, removing `SDL3` from `RvelentRuntime` and `AddonRegistry`.

@@ -18,18 +18,32 @@ int main(int argc, char** argv) {
         engine.SetExecutablePath(argv[0]);
     }
 
-    if (auto res = engine.Initialize({.title = "Rvelent Game", .width = 1280, .height = 720}, false); !res) {
+    Rvelent::BootSpec bootSpec;
+    bootSpec.role = Rvelent::WorkspaceRole::Game;
+    bootSpec.windowProps = {.title = "Rvelent Game", .width = 1280, .height = 720};
+
+    std::filesystem::path projectArg;
+    for (int i = 1; i + 1 < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (arg == "--profile") {
+            if (auto prof = Rvelent::BootProfileIO::LoadFromFile(argv[i + 1])) {
+                bootSpec = *prof;
+            } else {
+                RV_CORE_WARN("{}", prof.error().message);
+            }
+        } else if (arg == "--project") {
+            projectArg = argv[i + 1];
+        }
+    }
+
+    if (auto res = engine.Initialize(bootSpec); !res) {
         RV_CORE_ERROR("Game initialization failed: {}", res.error().message);
         return -1;
     }
 
-    for (int i = 1; i + 1 < argc; ++i) {
-        if (std::string_view(argv[i]) == "--project") {
-            const std::filesystem::path rprojPath(argv[i + 1]);
-            if (auto projRes = engine.OpenProject(rprojPath); !projRes) {
-                RV_CORE_WARN("Failed to open CLI project '{}': {}", rprojPath.string(), projRes.error().message);
-            }
-            break;
+    if (!projectArg.empty()) {
+        if (auto projRes = engine.OpenProject(projectArg); !projRes) {
+            RV_CORE_WARN("Failed to open CLI project '{}': {}", projectArg.string(), projRes.error().message);
         }
     }
 

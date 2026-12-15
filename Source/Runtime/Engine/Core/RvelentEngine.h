@@ -5,7 +5,9 @@
 
 #include "Runtime/Core/Events/Events.h"
 #include "Runtime/Core/Types.h"
+#include "Runtime/Core/Export.h"
 #include "Runtime/Engine/Core/AddonRegistry.h"
+#include "Runtime/Engine/Core/BootProfile.h"
 #include "Runtime/Engine/Core/Layer.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Engine/Core/UpdateScheduler.h"
@@ -36,9 +38,11 @@ namespace Rvelent {
         const std::filesystem::path& GetExecutablePath() const { return m_ExecutablePath; }
         void RegisterModule(Scope<IModule> module);
 
-        Result<void> Initialize(const WindowProps& windowProps = {}, bool editorMode = false);
-        void Run();
-        void Shutdown();
+        RV_API Result<void> Initialize(const BootSpec& spec);
+        RV_API Result<void> Initialize(const WindowProps& windowProps = {}, bool editorMode = false);
+        RV_API void Run();
+        RV_API void RequestExit();
+        RV_API void Shutdown();
 
         Result<void> OpenProject(const std::filesystem::path& rprojPath);
 
@@ -56,6 +60,7 @@ namespace Rvelent {
         bool IsShippingBuild() const override;
 
         AddonRegistry& GetAddons() { return m_Addons; }
+        const BootSpec& GetBootSpec() const { return m_BootSpec; }
         BootStage GetBootStage() const { return m_BootStage; }
 
         // Service-backed convenience getters
@@ -72,6 +77,7 @@ namespace Rvelent {
         void RenderFrame();
         SceneContext MakeSceneContext(bool isPIE);
 
+        BootSpec m_BootSpec;
         WindowProps m_BootWindowProps;
         std::filesystem::path m_ExecutablePath;
         ServiceRegistry m_Services;

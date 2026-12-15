@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "Runtime/Core/Diagnostics/CrashGuard.h"
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Assets/AssetManager.h"
@@ -28,6 +29,10 @@ namespace Rvelent {
 
     void AddonRegistry::SetExecutableDir(std::filesystem::path exeDir) {
         m_ExeDir = std::move(exeDir);
+    }
+
+    void AddonRegistry::SetQuarantinedAddon(std::string addonId) {
+        m_QuarantinedAddon = std::move(addonId);
     }
 
     bool AddonRegistry::HasRegisteredAddons() const {
@@ -290,6 +295,12 @@ namespace Rvelent {
                 continue;
             }
 
+            if (!m_QuarantinedAddon.empty() && manifest.id == m_QuarantinedAddon) {
+                RV_CORE_ERROR("Quarantined add-on '{}' after crash during previous boot", manifest.id);
+                UpsertAddonRecord(manifest, AddonStatus::LoadFailed, "Quarantined after previous boot crash", false, m_TrustStore.IsTrusted(manifest.id));
+                continue;
+            }
+
             if (!m_TrustStore.IsTrusted(manifest.id)) {
                 RV_CORE_WARN("Blocked untrusted binary add-on '{}' (approve in Config/TrustedAddons.json)", manifest.id);
                 UpsertAddonRecord(manifest, AddonStatus::Untrusted, "Untrusted native binary (approval required)", false, false);
@@ -302,6 +313,11 @@ namespace Rvelent {
                 UpsertAddonRecord(manifest, AddonStatus::LoadFailed, "Binary file not found: " + manifest.binaryStem, false, true);
                 continue;
             }
+
+            struct ScopedAddonGuard {
+                explicit ScopedAddonGuard(std::string_view id) { CrashGuard::SetActiveAddon(id); }
+                ~ScopedAddonGuard() { CrashGuard::SetActiveAddon(""); }
+            } activeGuard(manifest.id);
 
             DynamicLibrary lib;
             std::string loadErr;
@@ -575,11 +591,13 @@ namespace Rvelent {
 
         for (auto& dyn : m_SharedObjects) {
             if (dyn.instance && !dyn.started) {
+                CrashGuard::SetActiveAddon(dyn.addonId);
                 if (auto res = dyn.instance->Startup(host); !res) {
                     RV_CORE_ERROR("Dynamic add-on '{}' Startup failed: {}", dyn.addonId, res.error().message);
                 } else {
                     dyn.started = true;
                 }
+                CrashGuard::SetActiveAddon("");
             }
         }
 

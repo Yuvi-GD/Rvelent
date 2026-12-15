@@ -52,6 +52,7 @@ namespace Rvelent {
 
         virtual void SetVSync(bool enabled) = 0;
         virtual bool IsVSync() const = 0;
+        virtual void RequestClose() = 0;
         virtual bool IsCloseRequested() const = 0;
         virtual bool WasResized() const = 0;
         virtual void ClearResizedFlag() = 0;
