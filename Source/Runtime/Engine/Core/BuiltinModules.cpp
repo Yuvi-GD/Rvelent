@@ -1,7 +1,7 @@
 #include "Runtime/Engine/Core/BuiltinModules.h"
 
 #include "Runtime/Core/Types.h"
-#include "Runtime/Engine/Core/ModuleRegistry.h"
+#include "Runtime/Engine/Core/AddonRegistry.h"
 
 namespace Rvelent {
 
@@ -15,7 +15,7 @@ namespace Rvelent {
     Scope<IModule> CreateTetherUIModule();
 #endif
 
-    void RegisterBuiltinModules(ModuleRegistry& registry) {
+    void RegisterBuiltinModules(AddonRegistry& registry) {
         if (!registry.HasProvider("IJobSystem")) {
             registry.RegisterFactory("Threading_Default", CreateThreadingModule);
         }

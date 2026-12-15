@@ -1,4 +1,4 @@
-#include "Runtime/Engine/Core/ModuleRegistry.h"
+#include "Runtime/Engine/Core/AddonRegistry.h"
 
 #include <algorithm>
 #include <fstream>
@@ -15,27 +15,27 @@
 
 namespace Rvelent {
 
-    void ModuleRegistry::RegisterModule(Scope<IModule> module) {
+    void AddonRegistry::RegisterModule(Scope<IModule> module) {
         if (module) {
             m_Pending.push_back(std::move(module));
         }
     }
 
-    void ModuleRegistry::RegisterFactory(std::string id, ModuleFactory factory) {
+    void AddonRegistry::RegisterFactory(std::string id, ModuleFactory factory) {
         if (factory) {
             m_Factories.push_back(FactoryEntry{std::move(id), std::move(factory)});
         }
     }
 
-    void ModuleRegistry::SetExecutableDir(std::filesystem::path exeDir) {
+    void AddonRegistry::SetExecutableDir(std::filesystem::path exeDir) {
         m_ExeDir = std::move(exeDir);
     }
 
-    bool ModuleRegistry::HasRegisteredModules() const {
+    bool AddonRegistry::HasRegisteredAddons() const {
         return !m_Pending.empty() || !m_Factories.empty() || !m_ActiveOrder.empty() || !m_SharedObjects.empty();
     }
 
-    bool ModuleRegistry::HasModuleId(std::string_view id) const {
+    bool AddonRegistry::HasAddonId(std::string_view id) const {
         for (const auto& mod : m_Pending) {
             if (mod->GetDescriptor().id == id) return true;
         }
@@ -43,12 +43,12 @@ namespace Rvelent {
             if (mod->GetDescriptor().id == id) return true;
         }
         for (const auto& dyn : m_SharedObjects) {
-            if (dyn.moduleId == id) return true;
+            if (dyn.addonId == id) return true;
         }
         return false;
     }
 
-    bool ModuleRegistry::HasProvider(std::string_view interfaceName) const {
+    bool AddonRegistry::HasProvider(std::string_view interfaceName) const {
         auto check = [&](const ModuleDescriptor& desc) {
             for (auto p : desc.provides) {
                 if (p == interfaceName) return true;
@@ -67,7 +67,7 @@ namespace Rvelent {
         return false;
     }
 
-    void ModuleRegistry::LoadActiveModuleOverrides() {
+    void AddonRegistry::LoadActiveModuleOverrides() {
         m_ActiveModuleOverrides.clear();
         const auto cfgPath = VFS::GetEngineRoot() / "Config" / "EngineConfig.json";
         std::ifstream in(cfgPath, std::ios::binary);
@@ -88,8 +88,8 @@ namespace Rvelent {
         } catch (...) {}
     }
 
-    bool ModuleRegistry::IsModuleSelectedByConfig(const PackageManifest& manifest, std::string& outDeselectedBy) const {
-        if (manifest.kind != PackageKind::Module) {
+    bool AddonRegistry::IsModuleSelectedByConfig(const AddonManifest& manifest, std::string& outDeselectedBy) const {
+        if (manifest.kind != AddonKind::Module) {
             return true;
         }
         for (const auto& iface : manifest.provides) {
@@ -102,7 +102,7 @@ namespace Rvelent {
         return true;
     }
 
-    void ModuleRegistry::MaterializeFactories() {
+    void AddonRegistry::MaterializeFactories() {
         for (auto& factory : m_Factories) {
             if (!factory.fn) {
                 continue;
@@ -124,14 +124,14 @@ namespace Rvelent {
         m_Factories.clear();
     }
 
-    void ModuleRegistry::UpsertPackageRecord(
-        const PackageManifest& manifest,
-        PackageStatus status,
+    void AddonRegistry::UpsertAddonRecord(
+        const AddonManifest& manifest,
+        AddonStatus status,
         std::string msg,
         bool builtin,
         bool trusted) {
 
-        for (auto& existing : m_Packages) {
+        for (auto& existing : m_Addons) {
             if (existing.manifest.id == manifest.id && existing.manifest.kind == manifest.kind) {
                 existing.manifest = manifest;
                 existing.status = status;
@@ -141,7 +141,7 @@ namespace Rvelent {
                 return;
             }
         }
-        m_Packages.push_back(PackageRecord{
+        m_Addons.push_back(AddonRecord{
             .manifest = manifest,
             .status = status,
             .statusMessage = std::move(msg),
@@ -150,9 +150,9 @@ namespace Rvelent {
         });
     }
 
-    void ModuleRegistry::LoadManifestList(
+    void AddonRegistry::LoadManifestList(
         IModuleHost& host,
-        std::vector<PackageManifest> manifests,
+        std::vector<AddonManifest> manifests,
         const std::vector<std::string>* allowFilter,
         bool activateImmediately) {
 
@@ -160,40 +160,111 @@ namespace Rvelent {
             return;
         }
 
+        // Topologically order manifests by provides/requiresAddons/requiresInterfaces/targetAddon
+        if (manifests.size() > 1) {
+            std::unordered_map<std::string, std::string> providerOf;
+            for (const auto& m : manifests) {
+                std::string deselectedBy;
+                if (!IsModuleSelectedByConfig(m, deselectedBy)) {
+                    continue;
+                }
+                for (const auto& p : m.provides) {
+                    providerOf[p] = m.id;
+                }
+            }
+
+            std::vector<AddonManifest> ordered;
+            ordered.reserve(manifests.size());
+            std::vector<bool> placed(manifests.size(), false);
+            std::unordered_set<std::string> readyIds;
+
+            while (ordered.size() < manifests.size()) {
+                bool progressed = false;
+                for (size_t i = 0; i < manifests.size(); ++i) {
+                    if (placed[i]) continue;
+                    const auto& m = manifests[i];
+
+                    auto idAvailable = [&](const std::string& id) {
+                        if (id.empty() || id == "Core" || id == "Kernel" || id == "Scene") return true;
+                        if (HasAddonId(id) || readyIds.contains(id)) return true;
+                        return std::none_of(manifests.begin(), manifests.end(), [&](const AddonManifest& cand) {
+                            return cand.id == id;
+                        });
+                    };
+
+                    bool depsOk = idAvailable(m.targetAddon);
+                    if (depsOk) {
+                        for (const auto& req : m.requiresAddons) {
+                            if (!idAvailable(req)) { depsOk = false; break; }
+                        }
+                    }
+                    if (depsOk) {
+                        for (const auto& iface : m.requiresInterfaces) {
+                            if (host.GetServices().HasByName(iface) || HasProvider(iface)) continue;
+                            auto it = providerOf.find(iface);
+                            if (it != providerOf.end() && it->second != m.id && !readyIds.contains(it->second)) {
+                                depsOk = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (depsOk) {
+                        placed[i] = true;
+                        readyIds.insert(m.id);
+                        ordered.push_back(std::move(manifests[i]));
+                        progressed = true;
+                    }
+                }
+                if (!progressed) {
+                    for (size_t i = 0; i < manifests.size(); ++i) {
+                        if (!placed[i]) {
+                            ordered.push_back(std::move(manifests[i]));
+                        }
+                    }
+                    break;
+                }
+            }
+            manifests = std::move(ordered);
+        }
+
         const auto& services = host.GetServices();
         bool mountedContent = false;
 
         for (const auto& manifest : manifests) {
-            // Skip extensions unless running an Editor host
-            if (manifest.scope == ModuleScope::EditorOnly && manifest.kind != PackageKind::Extension) {
-                // Keep discoverable; module StartupAll checks shipping scope
-            }
-
-            if (HasModuleId(manifest.id)) {
-                UpsertPackageRecord(manifest, PackageStatus::Active, "Active module", manifest.binaryStem.empty(), true);
+            if (HasAddonId(manifest.id)) {
+                UpsertAddonRecord(manifest, AddonStatus::Active, "Active", manifest.binaryStem.empty(), true);
                 continue;
             }
 
             std::string selectedBy;
             if (!IsModuleSelectedByConfig(manifest, selectedBy)) {
-                UpsertPackageRecord(manifest, PackageStatus::Disabled, "Deselected in EngineConfig.json (active: " + selectedBy + ")", manifest.binaryStem.empty(), m_TrustStore.IsTrusted(manifest.id));
+                UpsertAddonRecord(manifest, AddonStatus::Disabled, "Deselected in EngineConfig.json (active: " + selectedBy + ")", manifest.binaryStem.empty(), m_TrustStore.IsTrusted(manifest.id));
                 continue;
             }
 
-            if (allowFilter && !allowFilter->empty()) {
+            if (allowFilter) {
                 const bool enabled = std::find(allowFilter->begin(), allowFilter->end(), manifest.id) != allowFilter->end();
                 if (!enabled) {
-                    UpsertPackageRecord(manifest, PackageStatus::Disabled, "Disabled in project settings", false, m_TrustStore.IsTrusted(manifest.id));
+                    UpsertAddonRecord(manifest, AddonStatus::Disabled, "Disabled in project settings", false, m_TrustStore.IsTrusted(manifest.id));
                     continue;
                 }
             }
 
-            // Validate dependency constraints against already-loaded modules & services
+            // Unified dependency validation across Modules, Extensions, and Plugins
             std::string missingDep;
-            for (const auto& reqMod : manifest.requiresModules) {
-                if (!HasModuleId(reqMod)) {
-                    missingDep = "Missing required module '" + reqMod + "'";
-                    break;
+            if (!manifest.targetAddon.empty() &&
+                manifest.targetAddon != "Core" &&
+                manifest.targetAddon != "Kernel" &&
+                manifest.targetAddon != "Scene" &&
+                !HasAddonId(manifest.targetAddon)) {
+                missingDep = "Missing target add-on '" + manifest.targetAddon + "'";
+            }
+            if (missingDep.empty()) {
+                for (const auto& reqAddon : manifest.requiresAddons) {
+                    if (!HasAddonId(reqAddon)) {
+                        missingDep = "Missing required add-on '" + reqAddon + "'";
+                        break;
+                    }
                 }
             }
             if (missingDep.empty()) {
@@ -205,40 +276,38 @@ namespace Rvelent {
                 }
             }
             if (!missingDep.empty()) {
-                RV_CORE_WARN("Package '{}' disabled: {}", manifest.id, missingDep);
-                UpsertPackageRecord(manifest, PackageStatus::MissingDependency, missingDep, false, m_TrustStore.IsTrusted(manifest.id));
+                RV_CORE_WARN("Add-on '{}' disabled: {}", manifest.id, missingDep);
+                UpsertAddonRecord(manifest, AddonStatus::MissingDependency, missingDep, false, m_TrustStore.IsTrusted(manifest.id));
                 continue;
             }
 
-            // Content-only plugin or descriptor without shared binary
             if (manifest.binaryStem.empty()) {
                 const auto contentDir = manifest.rootDir / "Content";
                 if (std::filesystem::exists(contentDir)) {
                     VFS::RegisterPluginMount(manifest.id, contentDir);
                     mountedContent = true;
                 }
-                UpsertPackageRecord(manifest, PackageStatus::Active, "Active (Content / Manifest)", false, true);
+                UpsertAddonRecord(manifest, AddonStatus::Active, "Active (Content / Manifest)", false, true);
                 continue;
             }
 
-            // Native dynamic binary packages require explicit user trust in Config/TrustedPackages.json
             if (!m_TrustStore.IsTrusted(manifest.id)) {
-                RV_CORE_WARN("Blocked untrusted binary package '{}' (approve in Config/TrustedPackages.json)", manifest.id);
-                UpsertPackageRecord(manifest, PackageStatus::Untrusted, "Untrusted native binary (approval required)", false, false);
+                RV_CORE_WARN("Blocked untrusted binary add-on '{}' (approve in Config/TrustedAddons.json)", manifest.id);
+                UpsertAddonRecord(manifest, AddonStatus::Untrusted, "Untrusted native binary (approval required)", false, false);
                 continue;
             }
 
-            const auto binPath = PackageManifestIO::ResolveSharedLibraryPath(manifest, m_ExeDir);
+            const auto binPath = AddonManifestIO::ResolveSharedLibraryPath(manifest, m_ExeDir);
             if (binPath.empty()) {
-                RV_CORE_WARN("Shared binary '{}' not found for package '{}'", manifest.binaryStem, manifest.id);
-                UpsertPackageRecord(manifest, PackageStatus::LoadFailed, "Binary file not found: " + manifest.binaryStem, false, true);
+                RV_CORE_WARN("Shared binary '{}' not found for add-on '{}'", manifest.binaryStem, manifest.id);
+                UpsertAddonRecord(manifest, AddonStatus::LoadFailed, "Binary file not found: " + manifest.binaryStem, false, true);
                 continue;
             }
 
             SDL_SharedObject* so = SDL_LoadObject(binPath.string().c_str());
             if (!so) {
                 RV_CORE_ERROR("Failed loading '{}' ({}): {}", manifest.id, binPath.filename().string(), SDL_GetError());
-                UpsertPackageRecord(manifest, PackageStatus::LoadFailed, SDL_GetError(), false, true);
+                UpsertAddonRecord(manifest, AddonStatus::LoadFailed, SDL_GetError(), false, true);
                 continue;
             }
 
@@ -247,23 +316,23 @@ namespace Rvelent {
             if (!exportFn) {
                 RV_CORE_ERROR("Binary '{}' does not export RvelentExportModule", binPath.filename().string());
                 SDL_UnloadObject(so);
-                UpsertPackageRecord(manifest, PackageStatus::IncompatibleABI, "Missing RvelentExportModule entry point", false, true);
+                UpsertAddonRecord(manifest, AddonStatus::IncompatibleABI, "Missing RvelentExportModule entry point", false, true);
                 continue;
             }
 
             const ModuleBinaryExport* exp = exportFn();
             if (!exp || exp->magic != kModuleMagic || exp->abiVersion != kModuleAbiVersion ||
                 exp->isDebugBuild != kModuleIsDebugBuild || !exp->createModuleFn || !exp->destroyModuleFn) {
-                RV_CORE_ERROR("ABI or build configuration mismatch in package '{}'", manifest.id);
+                RV_CORE_ERROR("ABI or build configuration mismatch in add-on '{}'", manifest.id);
                 SDL_UnloadObject(so);
-                UpsertPackageRecord(manifest, PackageStatus::IncompatibleABI, "ABI or Debug/Release build mismatch", false, true);
+                UpsertAddonRecord(manifest, AddonStatus::IncompatibleABI, "ABI or Debug/Release build mismatch", false, true);
                 continue;
             }
 
             IModule* modPtr = exp->createModuleFn();
             if (!modPtr) {
                 SDL_UnloadObject(so);
-                UpsertPackageRecord(manifest, PackageStatus::LoadFailed, "Module constructor returned null", false, true);
+                UpsertAddonRecord(manifest, AddonStatus::LoadFailed, "Add-on constructor returned null", false, true);
                 continue;
             }
 
@@ -276,25 +345,25 @@ namespace Rvelent {
             bool startedFlag = false;
             if (activateImmediately) {
                 if (auto startRes = modPtr->Startup(host); !startRes) {
-                    RV_CORE_ERROR("Failed starting dynamic package '{}': {}", manifest.id, startRes.error().message);
+                    RV_CORE_ERROR("Failed starting dynamic add-on '{}': {}", manifest.id, startRes.error().message);
                     exp->destroyModuleFn(modPtr);
                     SDL_UnloadObject(so);
-                    UpsertPackageRecord(manifest, PackageStatus::LoadFailed, startRes.error().message, false, true);
+                    UpsertAddonRecord(manifest, AddonStatus::LoadFailed, startRes.error().message, false, true);
                     continue;
                 }
                 startedFlag = true;
-                RV_CORE_INFO("Loaded & started dynamic package '{}' ({})", manifest.id, binPath.filename().string());
+                RV_CORE_INFO("Loaded & started dynamic add-on '{}' ({})", manifest.id, binPath.filename().string());
             }
 
             m_SharedObjects.push_back(LoadedSharedObject{
                 .handle = so,
-                .moduleId = manifest.id,
+                .addonId = manifest.id,
                 .kind = manifest.kind,
                 .instance = modPtr,
                 .destroyFn = exp->destroyModuleFn,
                 .started = startedFlag
             });
-            UpsertPackageRecord(manifest, PackageStatus::Active, "Loaded dynamic module", false, true);
+            UpsertAddonRecord(manifest, AddonStatus::Active, "Loaded dynamic add-on", false, true);
         }
 
         if (mountedContent) {
@@ -302,25 +371,23 @@ namespace Rvelent {
         }
     }
 
-    void ModuleRegistry::DiscoverAndPrepareEngineModules(IModuleHost& host) {
+    void AddonRegistry::DiscoverAndPrepareEngineModules(IModuleHost& host) {
         LoadActiveModuleOverrides();
         if (host.IsShippingBuild()) {
             MaterializeFactories();
-            RV_CORE_INFO("Shipping mode active: external module/plugin discovery disabled");
+            RV_CORE_INFO("Shipping mode active: external add-on discovery disabled");
             return;
         }
         m_TrustStore.Load();
-        auto modules = PackageManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Modules", PackageKind::Module);
+        auto modules = AddonManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Modules", AddonKind::Module, AddonOrigin::Engine);
 
-        // Repository source modules are engine-owned build targets. Trust them in-memory
-        // only when their source directory is present; dropped external binaries still require approval.
+        // Repository source modules are engine-owned build targets; external binaries still require trust approval.
         for (const auto& manifest : modules) {
             if (std::filesystem::exists(manifest.rootDir / "Source")) {
                 m_TrustStore.SetTrusted(manifest.id, true);
             }
         }
 
-        // Identify built-in factories superseded by a trusted external .rmodule in EngineConfig.json activeModules
         std::unordered_set<std::string> supersededBuiltins;
         for (const auto& [iface, preferredId] : m_ActiveModuleOverrides) {
             for (const auto& m : modules) {
@@ -329,7 +396,6 @@ namespace Rvelent {
                         if (p == iface) {
                             for (const auto& f : m_Factories) {
                                 if (f.id != preferredId) {
-                                    // Peek factory descriptor to check if it provides the superseded interface
                                     if (auto probe = f.fn ? f.fn() : nullptr) {
                                         for (auto fp : probe->GetDescriptor().provides) {
                                             if (fp == iface) {
@@ -347,7 +413,6 @@ namespace Rvelent {
             }
         }
 
-        // Materialize active built-in factories first so external modules (e.g. Sample_Profiler) resolve IJobSystem/IWindow
         std::vector<FactoryEntry> deferredFallbacks;
         std::vector<FactoryEntry> activeBuiltins;
         for (auto& f : m_Factories) {
@@ -362,29 +427,28 @@ namespace Rvelent {
 
         LoadManifestList(host, std::move(modules), nullptr, false);
 
-        // Safety fallback: restore deferred built-ins if a configured override failed to load
         if (!deferredFallbacks.empty()) {
             m_Factories = std::move(deferredFallbacks);
             MaterializeFactories();
         }
     }
 
-    void ModuleRegistry::DiscoverAndLoadEnginePlugins(IModuleHost& host, bool includeEditorExtensions) {
+    void AddonRegistry::DiscoverAndLoadEngineAddons(IModuleHost& host, bool includeEditorExtensions) {
         if (host.IsShippingBuild()) {
             return;
         }
         const auto& engineRoot = VFS::GetEngineRoot();
 
-        auto plugins = PackageManifestIO::DiscoverInDirectory(engineRoot / "Plugins", PackageKind::Plugin);
+        auto plugins = AddonManifestIO::DiscoverInDirectory(engineRoot / "Plugins", AddonKind::Plugin, AddonOrigin::Engine);
         LoadManifestList(host, std::move(plugins), nullptr, true);
 
         if (includeEditorExtensions) {
-            auto extensions = PackageManifestIO::DiscoverInDirectory(engineRoot / "Extensions", PackageKind::Extension);
+            auto extensions = AddonManifestIO::DiscoverInDirectory(engineRoot / "Extensions", AddonKind::Extension, AddonOrigin::Engine);
             LoadManifestList(host, std::move(extensions), nullptr, true);
         }
     }
 
-    void ModuleRegistry::DiscoverAndLoadProjectPackages(
+    void AddonRegistry::DiscoverAndLoadProjectAddons(
         IModuleHost& host,
         const std::filesystem::path& projectDir,
         const std::vector<std::string>& enabledPlugins,
@@ -394,17 +458,16 @@ namespace Rvelent {
             return;
         }
 
-        auto plugins = PackageManifestIO::DiscoverInDirectory(projectDir / "Plugins", PackageKind::Plugin);
-        const std::vector<std::string>* filter = enabledPlugins.empty() ? nullptr : &enabledPlugins;
-        LoadManifestList(host, std::move(plugins), filter, true);
+        auto plugins = AddonManifestIO::DiscoverInDirectory(projectDir / "Plugins", AddonKind::Plugin, AddonOrigin::Project);
+        LoadManifestList(host, std::move(plugins), &enabledPlugins, true);
 
         if (includeEditorExtensions) {
-            auto extensions = PackageManifestIO::DiscoverInDirectory(projectDir / "Extensions", PackageKind::Extension);
+            auto extensions = AddonManifestIO::DiscoverInDirectory(projectDir / "Extensions", AddonKind::Extension, AddonOrigin::Project);
             LoadManifestList(host, std::move(extensions), nullptr, true);
         }
     }
 
-    Result<void> ModuleRegistry::StartupAll(IModuleHost& host) {
+    Result<void> AddonRegistry::StartupAll(IModuleHost& host) {
         MaterializeFactories();
 
         std::vector<Scope<IModule>> eligible;
@@ -513,7 +576,7 @@ namespace Rvelent {
         for (auto& dyn : m_SharedObjects) {
             if (dyn.instance && !dyn.started) {
                 if (auto res = dyn.instance->Startup(host); !res) {
-                    RV_CORE_ERROR("Dynamic module '{}' Startup failed: {}", dyn.moduleId, res.error().message);
+                    RV_CORE_ERROR("Dynamic add-on '{}' Startup failed: {}", dyn.addonId, res.error().message);
                 } else {
                     dyn.started = true;
                 }
@@ -523,8 +586,7 @@ namespace Rvelent {
         return {};
     }
 
-    void ModuleRegistry::ShutdownAll(IModuleHost& host) {
-        // 1. Shut down and unload external shared libraries cleanly in reverse order
+    void AddonRegistry::ShutdownAll(IModuleHost& host) {
         while (!m_SharedObjects.empty()) {
             auto dyn = m_SharedObjects.back();
             m_SharedObjects.pop_back();
@@ -539,10 +601,9 @@ namespace Rvelent {
             if (dyn.handle) {
                 SDL_UnloadObject(dyn.handle);
             }
-            RV_CORE_INFO("Unloaded dynamic package '{}'", dyn.moduleId);
+            RV_CORE_INFO("Unloaded dynamic add-on '{}'", dyn.addonId);
         }
 
-        // 2. Shut down built-in/static modules in reverse topological order
         while (!m_ActiveOrder.empty()) {
             auto mod = std::move(m_ActiveOrder.back());
             m_ActiveOrder.pop_back();
@@ -553,25 +614,30 @@ namespace Rvelent {
 
         m_Pending.clear();
         m_Factories.clear();
-        m_Packages.clear();
+        m_Addons.clear();
     }
 
-    std::vector<const ModuleDescriptor*> ModuleRegistry::GetLoadedDescriptors() const {
+    std::vector<const ModuleDescriptor*> AddonRegistry::GetLoadedDescriptors() const {
         std::vector<const ModuleDescriptor*> out;
-        out.reserve(m_ActiveOrder.size());
+        out.reserve(m_ActiveOrder.size() + m_SharedObjects.size());
         for (const auto& mod : m_ActiveOrder) {
             out.push_back(&mod->GetDescriptor());
+        }
+        for (const auto& dyn : m_SharedObjects) {
+            if (dyn.instance && dyn.started) {
+                out.push_back(&dyn.instance->GetDescriptor());
+            }
         }
         return out;
     }
 
-    std::vector<ModuleRegistry::LoadedSharedObjectInfo> ModuleRegistry::GetLoadedSharedObjects() const {
+    std::vector<AddonRegistry::LoadedSharedObjectInfo> AddonRegistry::GetLoadedSharedObjects() const {
         std::vector<LoadedSharedObjectInfo> out;
         out.reserve(m_SharedObjects.size());
         for (const auto& dyn : m_SharedObjects) {
             if (dyn.handle) {
                 out.push_back(LoadedSharedObjectInfo{
-                    .moduleId = dyn.moduleId,
+                    .addonId = dyn.addonId,
                     .kind = dyn.kind,
                     .handle = dyn.handle
                 });

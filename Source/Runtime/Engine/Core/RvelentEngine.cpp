@@ -32,12 +32,12 @@ namespace Rvelent {
             std::error_code ec;
             const auto canon = std::filesystem::weakly_canonical(exePath, ec);
             m_ExecutablePath = (!ec && !canon.empty()) ? canon : exePath;
-            m_Modules.SetExecutableDir(m_ExecutablePath.parent_path());
+            m_Addons.SetExecutableDir(m_ExecutablePath.parent_path());
         }
     }
 
     void RvelentEngine::RegisterModule(Scope<IModule> module) {
-        m_Modules.RegisterModule(std::move(module));
+        m_Addons.RegisterModule(std::move(module));
     }
 
     Result<void> RvelentEngine::Initialize(const WindowProps& windowProps, bool editorMode) {
@@ -55,17 +55,17 @@ namespace Rvelent {
 
         // 2. Module Registration & Topological Startup
         #if !defined(RVELENT_BUILD_SHARED) || !RVELENT_BUILD_SHARED
-        RegisterBuiltinModules(m_Modules);
+        RegisterBuiltinModules(m_Addons);
         #endif
-        m_Modules.DiscoverAndPrepareEngineModules(*this);
+        m_Addons.DiscoverAndPrepareEngineModules(*this);
         m_BootStage = BootStage::ModulesLoaded;
 
-        if (auto modRes = m_Modules.StartupAll(*this); !modRes) {
+        if (auto modRes = m_Addons.StartupAll(*this); !modRes) {
             return std::unexpected(modRes.error());
         }
 
         // 3. Engine Plugins & Editor Extensions (only in non-shipping builds)
-        m_Modules.DiscoverAndLoadEnginePlugins(*this, m_EditorMode);
+        m_Addons.DiscoverAndLoadEngineAddons(*this, m_EditorMode);
 
         auto* window = m_Services.TryGet<IWindow>();
         if (!window || !window->GetNativeHandle()) {
@@ -99,7 +99,7 @@ namespace Rvelent {
         m_BootStage = BootStage::AssetsReady;
         m_Initialized = true;
         RV_CORE_INFO("Rvelent Kernel initialized ({} modules, renderer '{}')",
-                     m_Modules.GetLoadedDescriptors().size(),
+                     m_Addons.GetLoadedDescriptors().size(),
                      renderer->GetBackendName());
         return {};
     }
@@ -109,7 +109,7 @@ namespace Rvelent {
         if (!res) {
             return std::unexpected(res.error());
         }
-        m_Modules.DiscoverAndLoadProjectPackages(*this, res->projectDir, res->enabledPlugins, m_EditorMode);
+        m_Addons.DiscoverAndLoadProjectAddons(*this, res->projectDir, res->enabledPlugins, m_EditorMode);
         return {};
     }
 
@@ -266,7 +266,7 @@ namespace Rvelent {
         m_GameManager.reset();
         m_ActiveScene.reset();
 
-        m_Modules.ShutdownAll(*this);
+        m_Addons.ShutdownAll(*this);
         m_Services.Clear();
 
         RV_CORE_INFO("Rvelent Kernel shutdown complete");

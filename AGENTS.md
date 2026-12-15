@@ -35,9 +35,10 @@ Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestrati
 | **Editor Extension** | `.rextension` | `EditorOnly` | `IEditorExtension` bound to `IEditorHost` |
 
 - **External Binaries (`RvelentSDK`)**: Export `RV_EXPORT_DYNAMIC_MODULE(Class, "Id")` (and `RV_EXPORT_EDITOR_EXTENSION(Class)` for Editor extensions). When a dynamic DLL registers a service into `ServiceRegistry`, own the instance inside the `IModule` and use `RegisterExternal<T>(ptr)` + `Unregister<T>()` in `Shutdown()` so `std::shared_ptr` deleters never outlive `SDL_UnloadObject`.
+- **Unified Add-on Manifests (`AddonManifest` / `AddonRegistry`)**: All `.rmodule`, `.rplugin`, and `.rextension` manifests share `author`, `category`, `tags`, `requiresAddons`, `requiresInterfaces`, `requiresRestart`, and optional `target` (for Extensions).
 - **Singletons Across DLLs**: Static/global registries (`Log`, `AssetManager`) must hide STL containers inside `.cpp` anonymous namespaces behind `RV_API` accessors.
 - **Security Boundaries**:
-  - Untrusted external binaries are blocked (`PackageStatus::Untrusted`) until approved into gitignored `Config/TrustedPackages.json`.
+  - Untrusted external binaries are blocked (`AddonStatus::Untrusted`) until approved into gitignored `Config/TrustedAddons.json`.
   - Keep `VFS::Resolve` (`SafeJoinUnder`) strict against `..` or root escapes.
   - Preserve `RVELENT_SHIPPING=ON` compile-time lockout (disables external directory discovery and strips `EditorOnly` / `DeveloperOnly` modules).
 
@@ -70,4 +71,4 @@ Because multiple developers and AI assistants work across sessions, keep shared 
    - **Update [docs/ROADMAP.md](docs/ROADMAP.md)** if an item moved from planned -> in-progress -> completed, or new follow-up work was identified.
    - **Update [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** if kernel contracts, dependencies, or package ABIs changed (strictly without adding folder structure trees).
    - **Update [AGENTS.md](AGENTS.md)** *only* if a permanent cross-cutting rule changed—keep this file concise.
-3. **Git Hygiene**: Prefer logical, bisectable commits per subsystem/concern instead of one giant catch-all commit, and never commit `Config/TrustedPackages.json`, `imgui.ini`, or local test projects under `Projects/`.
+3. **Git Hygiene**: Prefer logical, bisectable commits per subsystem/concern instead of one giant catch-all commit, and never commit `Config/TrustedAddons.json`, `Config/TrustedPackages.json`, `imgui.ini`, or local test projects under `Projects/`.

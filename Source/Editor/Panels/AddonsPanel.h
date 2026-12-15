@@ -1,0 +1,34 @@
+#pragma once
+
+#include <string>
+
+#include "Editor/Panels/IEditorPanel.h"
+
+namespace Rvelent {
+
+    struct AddonRecord;
+
+    class AddonsPanel final : public IEditorPanel {
+    public:
+        AddonsPanel() { m_Open = false; }
+
+        std::string_view GetTitle() const override { return "Add-ons"; }
+        void OnDraw(EditorContext& ctx) override;
+
+    private:
+        bool IsAddonChecked(const AddonRecord& record, const EditorContext& ctx) const;
+        bool CanToggleAddon(const AddonRecord& record) const;
+        void HandleAddonToggle(EditorContext& ctx, const AddonRecord& record, bool wantEnable);
+
+        void DrawAddonCard(EditorContext& ctx, const AddonRecord& record);
+        void DrawTrustModal(EditorContext& ctx);
+
+        int m_SegmentIdx = 0; // 0 = Engine, 1 = Extensions, 2 = Plugins
+        std::string m_SelectedCategory; // Empty = All
+        char m_Search[128]{};
+        std::string m_ExpandedAddonId;
+        std::string m_PendingTrustId;
+        bool m_OpenTrustModal = false;
+    };
+
+}

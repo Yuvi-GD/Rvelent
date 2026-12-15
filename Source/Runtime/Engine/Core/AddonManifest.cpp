@@ -1,4 +1,4 @@
-#include "Runtime/Engine/Core/PackageManifest.h"
+#include "Runtime/Engine/Core/AddonManifest.h"
 
 #include <algorithm>
 #include <cctype>
@@ -20,21 +20,37 @@ namespace Rvelent {
             return ext;
         }
 
-        PackageKind KindFromExtension(const std::filesystem::path& p) {
+        AddonKind KindFromExtension(const std::filesystem::path& p) {
             const auto ext = LowerExt(p);
-            if (ext == ".rplugin") return PackageKind::Plugin;
-            if (ext == ".rextension") return PackageKind::Extension;
-            return PackageKind::Module;
+            if (ext == ".rplugin") return AddonKind::Plugin;
+            if (ext == ".rextension") return AddonKind::Extension;
+            return AddonKind::Module;
         }
 
-        ModuleScope ParseScope(std::string_view s, PackageKind kind) {
+        ModuleScope ParseScope(std::string_view s, AddonKind kind) {
             if (s == "GameRuntime") return ModuleScope::GameRuntime;
             if (s == "EditorOnly") return ModuleScope::EditorOnly;
             if (s == "DeveloperOnly") return ModuleScope::DeveloperOnly;
             if (s == "EngineRuntime") return ModuleScope::EngineRuntime;
-            if (kind == PackageKind::Extension) return ModuleScope::EditorOnly;
-            if (kind == PackageKind::Plugin) return ModuleScope::GameRuntime;
+            if (kind == AddonKind::Extension) return ModuleScope::EditorOnly;
+            if (kind == AddonKind::Plugin) return ModuleScope::GameRuntime;
             return ModuleScope::EngineRuntime;
+        }
+
+        std::string DefaultCategory(const AddonManifest& m) {
+            if (m.kind == AddonKind::Extension) return "Editor Tooling";
+            if (m.kind == AddonKind::Plugin) return "Features";
+            for (const auto& p : m.provides) {
+                if (p == "IRenderer") return "Rendering";
+                if (p == "IWindow" || p == "IInputSystem") return "Platform";
+                if (p == "IJobSystem") return "Threading";
+                if (p == "IAssetImporter" || p == "IMeshOptimizer") return "Assets";
+                if (p == "IUISystem") return "UI";
+                if (p == "IProfiler") return "Profiling";
+                if (p == "IPhysicsSystem") return "Physics";
+                if (p == "IAudioSystem") return "Audio";
+            }
+            return "Core";
         }
 
         void ReadStringArray(const nlohmann::json& j, const char* key, std::vector<std::string>& out) {
@@ -49,7 +65,7 @@ namespace Rvelent {
         }
     }
 
-    Result<PackageManifest> PackageManifestIO::ParseFile(const std::filesystem::path& filePath) {
+    Result<AddonManifest> AddonManifestIO::ParseFile(const std::filesystem::path& filePath) {
         std::ifstream in(filePath, std::ios::binary);
         if (!in) {
             return std::unexpected(Error{"Cannot open manifest: " + filePath.string()});
@@ -64,34 +80,44 @@ namespace Rvelent {
             return std::unexpected(Error{"Invalid manifest JSON (" + filePath.filename().string() + "): " + ex.what()});
         }
 
-        PackageManifest m;
+        AddonManifest m;
         m.kind = KindFromExtension(filePath);
         m.abiVersion = root.value("abiVersion", kModuleAbiVersion);
         m.id = root.value("id", filePath.stem().string());
         m.displayName = root.value("name", m.id);
         m.version = root.value("version", "0.1.0");
+        m.author = root.value("author", "Rvelent");
         m.description = root.value("description", "");
+        m.targetAddon = root.value("target", root.value("targetAddon", std::string{}));
         m.binaryStem = root.value("binary", "");
         m.scope = ParseScope(root.value("scope", ""), m.kind);
+        m.requiresRestart = root.value("requiresRestart", true);
+        ReadStringArray(root, "tags", m.tags);
         ReadStringArray(root, "provides", m.provides);
-        ReadStringArray(root, "requiresModules", m.requiresModules);
+        ReadStringArray(root, "requiresAddons", m.requiresAddons);
+        ReadStringArray(root, "requiresModules", m.requiresAddons);
         ReadStringArray(root, "requiresInterfaces", m.requiresInterfaces);
         ReadStringArray(root, "capabilities", m.capabilities);
+        m.category = root.value("category", DefaultCategory(m));
         m.manifestPath = filePath;
         m.rootDir = filePath.parent_path();
         return m;
     }
 
-    std::vector<PackageManifest> PackageManifestIO::DiscoverInDirectory(const std::filesystem::path& rootDir, PackageKind expectedKind) {
-        std::vector<PackageManifest> out;
+    std::vector<AddonManifest> AddonManifestIO::DiscoverInDirectory(
+        const std::filesystem::path& rootDir,
+        AddonKind expectedKind,
+        AddonOrigin origin) {
+
+        std::vector<AddonManifest> out;
         std::error_code ec;
         if (!std::filesystem::exists(rootDir, ec)) {
             return out;
         }
 
         const char* expectedExt = ".rmodule";
-        if (expectedKind == PackageKind::Plugin) expectedExt = ".rplugin";
-        else if (expectedKind == PackageKind::Extension) expectedExt = ".rextension";
+        if (expectedKind == AddonKind::Plugin) expectedExt = ".rplugin";
+        else if (expectedKind == AddonKind::Extension) expectedExt = ".rextension";
 
         for (const auto& entry : std::filesystem::recursive_directory_iterator(rootDir, ec)) {
             if (!entry.is_regular_file()) {
@@ -102,6 +128,7 @@ namespace Rvelent {
             }
             if (auto res = ParseFile(entry.path())) {
                 res->kind = expectedKind;
+                res->origin = origin;
                 if (res->binaryStem.empty() && std::filesystem::exists(res->rootDir / "Source")) {
                     res->binaryStem = res->id;
                 }
@@ -113,8 +140,8 @@ namespace Rvelent {
         return out;
     }
 
-    std::filesystem::path PackageManifestIO::ResolveSharedLibraryPath(
-        const PackageManifest& manifest,
+    std::filesystem::path AddonManifestIO::ResolveSharedLibraryPath(
+        const AddonManifest& manifest,
         const std::filesystem::path& exeDir) {
 
         if (manifest.binaryStem.empty()) {
@@ -153,9 +180,15 @@ namespace Rvelent {
         return {};
     }
 
-    void PackageTrustStore::Load() {
+    void AddonTrustStore::Load() {
         m_TrustedIds.clear();
-        const auto trustFile = VFS::GetEngineRoot() / "Config" / "TrustedPackages.json";
+        auto trustFile = VFS::GetEngineRoot() / "Config" / "TrustedAddons.json";
+        if (!std::filesystem::exists(trustFile)) {
+            const auto legacyFile = VFS::GetEngineRoot() / "Config" / "TrustedPackages.json";
+            if (std::filesystem::exists(legacyFile)) {
+                trustFile = legacyFile;
+            }
+        }
         std::ifstream in(trustFile, std::ios::binary);
         if (!in) {
             return;
@@ -174,9 +207,9 @@ namespace Rvelent {
         } catch (...) {}
     }
 
-    void PackageTrustStore::Save() const {
+    void AddonTrustStore::Save() const {
         std::error_code ec;
-        const auto trustFile = VFS::GetEngineRoot() / "Config" / "TrustedPackages.json";
+        const auto trustFile = VFS::GetEngineRoot() / "Config" / "TrustedAddons.json";
         std::filesystem::create_directories(trustFile.parent_path(), ec);
         nlohmann::json root{{"trusted", m_TrustedIds}};
         if (std::ofstream out(trustFile, std::ios::binary | std::ios::trunc); out) {
@@ -184,15 +217,15 @@ namespace Rvelent {
         }
     }
 
-    bool PackageTrustStore::IsTrusted(std::string_view packageId) const {
-        return std::find(m_TrustedIds.begin(), m_TrustedIds.end(), packageId) != m_TrustedIds.end();
+    bool AddonTrustStore::IsTrusted(std::string_view addonId) const {
+        return std::find(m_TrustedIds.begin(), m_TrustedIds.end(), addonId) != m_TrustedIds.end();
     }
 
-    void PackageTrustStore::SetTrusted(std::string_view packageId, bool trusted) {
-        auto it = std::find(m_TrustedIds.begin(), m_TrustedIds.end(), packageId);
+    void AddonTrustStore::SetTrusted(std::string_view addonId, bool trusted) {
+        auto it = std::find(m_TrustedIds.begin(), m_TrustedIds.end(), addonId);
         if (trusted) {
             if (it == m_TrustedIds.end()) {
-                m_TrustedIds.emplace_back(packageId);
+                m_TrustedIds.emplace_back(addonId);
             }
         } else if (it != m_TrustedIds.end()) {
             m_TrustedIds.erase(it);

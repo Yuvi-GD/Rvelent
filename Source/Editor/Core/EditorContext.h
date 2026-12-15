@@ -72,8 +72,9 @@ namespace Rvelent {
         std::function<void()> saveLevelFn;
         std::function<void(bool)> syncPIEFn;
         std::function<void()> openSettingsFn;
-        std::function<void()> openPackagesFn;
+        std::function<void()> openAddonsFn;
         std::function<void()> saveAndRestartFn;
+        std::function<void()> cancelRestartFn;
         std::function<void(const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported)> importAssetDialogFn;
         std::function<void()> browseProjectDialogFn;
         std::function<void(const std::string& label, const std::string& beforeJson)> commitSceneUndoFn;

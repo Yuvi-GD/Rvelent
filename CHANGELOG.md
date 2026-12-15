@@ -12,6 +12,28 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-15 — Unified Add-on Model & Settings-Style Add-ons UI (`feat/modular-kernel`)
+- **Changed:**
+  - Refactored `PackageManifest` / `ModuleRegistry` / `PackagesPanel` into `AddonManifest`, `AddonRegistry`, `AddonTrustStore` (`Config/TrustedAddons.json` with legacy `TrustedPackages.json` read fallback), and `AddonsPanel`.
+  - Added unified manifest fields across `.rmodule`, `.rplugin`, and `.rextension`: `author`, `category`, `tags`, `target` (target add-on validation for Extensions), `requiresAddons` (with `requiresModules` fallback), and `requiresRestart` (controlling whether toggling triggers the global restart prompt).
+  - Topologically ordered discovered manifests in `AddonRegistry::LoadManifestList` so `provides` / `requiresInterfaces` / `requiresAddons` / `target` resolve deterministically regardless of directory traversal order, and included dynamic `m_SharedObjects` in `GetLoadedDescriptors()`.
+  - Reworked `AddonsPanel` to mirror `SettingsPanel`: 3 top segments (`Engine`, `Extensions`, `Plugins`), search bar, 2-column category sidebar + sectioned cards (`EditorWidgets::BeginSection`), left enable/provider/trust toggle before monogram preview icon, wrapped descriptions + tag pills, right-aligned version & author, and an inline expandable technical drawer.
+  - Enriched `Render_Diligent.rmodule`, `Sample_Profiler.rmodule`, `Sample_Telemetry.rplugin`, and `Sample_SceneStats.rextension` with `author`, `category`, `tags`, `requiresRestart`, and `target` metadata.
+- **Verified:**
+  - Built `RvelentEditor`, `RvelentGame`, `Sample_Profiler`, `Sample_Telemetry`, and `Sample_SceneStats` sequentially with the `windows-x64-debug` preset (`exit code 0`).
+  - Smoke-tested `RvelentEditor.exe` and `RvelentGame.exe --project Templates/ShowcaseProject/ShowcaseProject.rproj`; both stayed running for 3 seconds with empty stderr. Trust approval and extension binding were not re-tested in this pass.
+
+## 2026-12-15 — Add-ons Workspace Refresh
+- **Changed:**
+  - Reworked the Add-ons panel into a grouped sidebar, package list, and selected add-on details view with separate module/plugin/extension colors.
+  - Moved version text below add-on titles and kept normal active state out of repeated status labels.
+  - Added a global, non-scrollable restart notification with Cancel and Save & Restart actions. Restart-sensitive engine, trust, and plugin changes stay pending until Save & Restart; Cancel restores their startup/project baselines.
+  - Kept engine-wide plugins distinct from project plugins and made an empty project `enabledPlugins` list disable all project-local plugins.
+  - Renamed the engineering handoff log to `CHANGELOG.md`.
+- **Verified:**
+  - Built `RvelentEditor` and `RvelentGame` with the `windows-x64-debug` preset.
+  - Smoke-tested both executables with `--project Templates/ShowcaseProject/ShowcaseProject.rproj`; both remained running and produced zero stderr output.
+
 ## 2026-12-14 — Centralized Source Package Discovery (`feat/modular-kernel`)
 - **Changed:**
   - Moved core implementations from `Source/Plugins/*` into `Modules/<Id>/Source`, including SDL platform, threading, glTF assets, Diligent rendering, and Tether UI.

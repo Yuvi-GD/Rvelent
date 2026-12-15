@@ -33,7 +33,7 @@ Rvelent is an open-source, modular 3D engine designed around clean separation be
 ## Core Systems
 
 ### 1. Thin Kernel & Swappable Interfaces
-- **`RvelentEngine` (`IModuleHost`)** coordinates `ServiceRegistry`, `UpdateScheduler`, `EventBus`, and `ModuleRegistry` without coupling gameplay or editor layers to backend implementations.
+- **`RvelentEngine` (`IModuleHost`)** coordinates `ServiceRegistry`, `UpdateScheduler`, `EventBus`, and `AddonRegistry` without coupling gameplay or editor layers to backend implementations.
 - **Abstract Interfaces:** `IWindow`, `IInputSystem`, `IJobSystem`, `IAssetImporter`, `IRenderer`, `IUISystem`, `IAudioSystem`, `IPhysicsSystem`, and `IProfiler`.
 - **Built-in Engine Modules:** `Threading_Default`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent` (D3D12 on Windows with procedural mesh presets & glTF import), and `UI_Tether`.
 
@@ -42,7 +42,7 @@ Rvelent is an open-source, modular 3D engine designed around clean separation be
 - **Projects & Scenes:** `.rproj` descriptors, level templates (`Blank`, `BasicLit`, `Showcase`), `GameManager` for persistent state, and pluggable `SceneControllerBase` implementations.
 
 ### 3. Dual UI Architecture
-- **Editor Workspace (`Dear ImGui` docking):** Outliner (drag-drop hierarchy, category spawn menu), Details (per-property Reset/Undo), Content Browser (Project/Engine/Plugin mounts & glTF import), Output Log, Undo History, Settings, and **Modules & Plugins** manager.
+- **Editor Workspace (`Dear ImGui` docking):** Outliner (drag-drop hierarchy, category spawn menu), Details (per-property Reset/Undo), Content Browser (Project/Engine/Plugin mounts & glTF import), Output Log, Undo History, Settings, and the type-separated **Add-ons** manager.
 - **Runtime UI (`Tether UI`):** Integrated behind `IUISystem` for in-game HUDs and overlays.
 
 ---
@@ -54,7 +54,7 @@ External C++ binaries link against the `RvelentSDK` interface (`RVELENT_SHARED_R
 - **Engine Modules (`.rmodule`):** Swap or extend core subsystems via `Config/EngineConfig.json` (`activeModules`) — includes `Sample_Profiler` (`IProfiler`).
 - **Runtime Plugins (`.rplugin`):** Project-enabled gameplay/diagnostic features via `.rproj` (`enabledPlugins`) — includes `Sample_Telemetry`.
 - **Editor Extensions (`.rextension`):** Editor-only menu actions, spawn items, and panels via `IEditorExtension` (`IEditorHost`) — includes `Sample_SceneStats`.
-- **Security & Shipping Lock:** Untrusted external binaries require explicit approval in the **Modules & Plugins** Trust modal (`Config/TrustedPackages.json`). Configuring with `-DRVELENT_SHIPPING=ON` builds a locked static runtime that disables external discovery and strips Editor/Developer modules.
+- **Security & Shipping Lock:** Untrusted external binaries require explicit approval in the **Add-ons** trust review (`Config/TrustedAddons.json`). Configuring with `-DRVELENT_SHIPPING=ON` builds a locked static runtime that disables external discovery and strips Editor/Developer modules.
 
 ---
 

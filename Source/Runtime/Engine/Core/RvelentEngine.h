@@ -5,8 +5,8 @@
 
 #include "Runtime/Core/Events/Events.h"
 #include "Runtime/Core/Types.h"
+#include "Runtime/Engine/Core/AddonRegistry.h"
 #include "Runtime/Engine/Core/Layer.h"
-#include "Runtime/Engine/Core/ModuleRegistry.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Engine/Core/UpdateScheduler.h"
 #include "Runtime/Engine/Framework/GameManager.h"
@@ -55,7 +55,7 @@ namespace Rvelent {
         const WindowProps& GetBootWindowProps() const override { return m_BootWindowProps; }
         bool IsShippingBuild() const override;
 
-        ModuleRegistry& GetModules() { return m_Modules; }
+        AddonRegistry& GetAddons() { return m_Addons; }
         BootStage GetBootStage() const { return m_BootStage; }
 
         // Service-backed convenience getters
@@ -75,7 +75,7 @@ namespace Rvelent {
         WindowProps m_BootWindowProps;
         std::filesystem::path m_ExecutablePath;
         ServiceRegistry m_Services;
-        ModuleRegistry m_Modules;
+        AddonRegistry m_Addons;
         UpdateScheduler m_Scheduler;
         BootStage m_BootStage = BootStage::Uninitialized;
 
