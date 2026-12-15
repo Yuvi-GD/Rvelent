@@ -20,7 +20,7 @@ option(RVELENT_BUILD_EDITOR   "Build RvelentEditor executable" ON)
 option(RVELENT_BUILD_GAME     "Build standalone RvelentGame executable" ON)
 option(RVELENT_BUILD_PROGRAM  "Build minimal headless RvelentProgram executable" ON)
 option(RVELENT_ENABLE_TETHER  "Enable UI_Tether runtime UI module" ON)
-option(RVELENT_SHARED_RUNTIME "Build RvelentRuntime as a shared library (enables external dynamic add-ons)" OFF)
+option(RVELENT_SHARED_RUNTIME "Build RvelentKernel/Runtime as shared libraries (enables dynamic add-ons)" OFF)
 option(RVELENT_SHIPPING       "Shipping security lock: disable external dynamic add-on discovery" OFF)
 
 # --- 3. GLOBAL THIRDPARTY LOADER (Single submodule root in ThirdParty/) ---
@@ -35,45 +35,45 @@ macro(rv_use_thirdparty name)
     endif()
 endmacro()
 
-# Minimal Kernel dependencies
-rv_use_thirdparty(EnTT)
-rv_use_thirdparty(glm)
+# Pure Kernel & Interfaces minimal dependencies (zero EnTT/SDL/GPU/ImGui)
 rv_use_thirdparty(spdlog)
+rv_use_thirdparty(glm)
 
 # --- 4. RVELENT KERNEL & RUNTIME LIBRARIES ---
 file(GLOB_RECURSE KERNEL_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Source/Kernel/*.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Kernel/*.h"
 )
-# KernelHost currently bridges Engine/Scene until Stage B extracts Scene_EnTT into Addons/Frameworks/.
-list(FILTER KERNEL_SOURCES EXCLUDE REGEX ".*/Kernel/KernelHost/.*")
 
 file(GLOB_RECURSE INTERFACE_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Source/Interfaces/*.h"
 )
 
 file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/Source/Kernel/KernelHost/*.cpp"
-    "${CMAKE_SOURCE_DIR}/Source/Kernel/KernelHost/*.h"
     "${CMAKE_SOURCE_DIR}/Source/Runtime/*.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Runtime/*.h"
 )
 # Launch/ holds the standalone game entry point (linked only into RvelentGame).
 list(FILTER RUNTIME_SOURCES EXCLUDE REGEX ".*/Runtime/Launch/.*")
 
-set(STATIC_ADDON_NAMES "Threading_Default" "Platform_SDL" "Assets_glTF")
+set(STATIC_MODULE_NAMES "Threading_Default" "ECS_EnTT" "Platform_SDL" "Assets_glTF")
 if(RVELENT_RENDERER STREQUAL "Diligent")
-    list(APPEND STATIC_ADDON_NAMES "Render_Diligent")
+    list(APPEND STATIC_MODULE_NAMES "Render_Diligent")
 endif()
 if(RVELENT_ENABLE_TETHER)
-    list(APPEND STATIC_ADDON_NAMES "UI_Tether")
+    list(APPEND STATIC_MODULE_NAMES "UI_Tether")
 endif()
+set(STATIC_FRAMEWORK_NAMES "Scene_EnTT")
 
 set(STATIC_ADDON_SOURCES "")
 if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
-    foreach(addon_name IN LISTS STATIC_ADDON_NAMES)
+    foreach(addon_name IN LISTS STATIC_MODULE_NAMES)
         file(GLOB_RECURSE addon_srcs CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Addons/Modules/${addon_name}/Source/*.cpp")
         list(APPEND STATIC_ADDON_SOURCES ${addon_srcs})
+    endforeach()
+    foreach(fw_name IN LISTS STATIC_FRAMEWORK_NAMES)
+        file(GLOB_RECURSE fw_srcs CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Addons/Frameworks/${fw_name}/Source/*.cpp")
+        list(APPEND STATIC_ADDON_SOURCES ${fw_srcs})
     endforeach()
     list(APPEND RUNTIME_SOURCES ${STATIC_ADDON_SOURCES})
 else()
@@ -118,6 +118,7 @@ target_include_directories(RvelentKernel
 target_link_libraries(RvelentKernel
     PUBLIC
         spdlog::spdlog
+        glm::glm
 )
 if(UNIX AND NOT APPLE)
     target_link_libraries(RvelentKernel PRIVATE ${CMAKE_DL_LIBS})
@@ -135,8 +136,6 @@ target_include_directories(RvelentRuntime
 target_link_libraries(RvelentRuntime
     PUBLIC
         RvelentKernel
-        EnTT::EnTT
-        glm::glm
 )
 
 # Standalone SDK target for external .rmodule / .rframework / .rplugin / .rextension binaries
@@ -155,8 +154,11 @@ function(rv_configure_addon_from_dir addon_dir addon_name target_name)
 endfunction()
 
 if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
-    foreach(addon_name IN LISTS STATIC_ADDON_NAMES)
+    foreach(addon_name IN LISTS STATIC_MODULE_NAMES)
         rv_configure_addon_from_dir("${CMAKE_SOURCE_DIR}/Addons/Modules/${addon_name}" "${addon_name}" RvelentRuntime)
+    endforeach()
+    foreach(fw_name IN LISTS STATIC_FRAMEWORK_NAMES)
+        rv_configure_addon_from_dir("${CMAKE_SOURCE_DIR}/Addons/Frameworks/${fw_name}" "${fw_name}" RvelentRuntime)
     endforeach()
 else()
     function(rv_add_source_addons addon_root addon_folder)
@@ -183,23 +185,10 @@ else()
     rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Modules" "Modules")
     rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Frameworks" "Frameworks")
     rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Plugins" "Plugins")
-    if(RVELENT_BUILD_EDITOR)
-        rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Extensions" "Extensions")
-    endif()
+    rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Extensions" "Extensions")
 endif()
 
-# --- 6. RVELENT GAME LIBRARY ---
-file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/Source/Game/*.cpp"
-    "${CMAKE_SOURCE_DIR}/Source/Game/*.h"
-)
-
-add_library(RvelentGameLib STATIC ${GAME_SOURCES})
-source_group(TREE "${CMAKE_SOURCE_DIR}/Source" FILES ${GAME_SOURCES})
-set_target_properties(RvelentGameLib PROPERTIES FOLDER "Rvelent")
-target_link_libraries(RvelentGameLib PUBLIC RvelentRuntime)
-
-# --- 7. APPLICATIONS: RVELENT EDITOR ---
+# --- 6. APPLICATIONS: RVELENT EDITOR ---
 if(RVELENT_BUILD_EDITOR)
     file(GLOB_RECURSE EDITOR_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/Source/Editor/*.cpp"
@@ -230,7 +219,7 @@ if(RVELENT_BUILD_EDITOR)
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT RvelentEditor)
 endif()
 
-# --- 8. APPLICATIONS: RVELENT GAME ---
+# --- 7. APPLICATIONS: RVELENT GAME ---
 if(RVELENT_BUILD_GAME)
     file(GLOB_RECURSE LAUNCH_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/Source/Runtime/Launch/*.cpp"
@@ -244,10 +233,10 @@ if(RVELENT_BUILD_GAME)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
         VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:RvelentGame>"
     )
-    target_link_libraries(RvelentGame PRIVATE RvelentGameLib)
+    target_link_libraries(RvelentGame PRIVATE RvelentRuntime)
 endif()
 
-# --- 9. APPLICATIONS: RVELENT PROGRAM (Minimal Headless Kernel Host) ---
+# --- 8. APPLICATIONS: RVELENT PROGRAM (Minimal Headless Kernel & Simulation Host) ---
 if(RVELENT_BUILD_PROGRAM)
     file(GLOB_RECURSE PROGRAM_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/Source/Program/*.cpp"

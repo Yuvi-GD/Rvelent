@@ -1,12 +1,11 @@
 #pragma once
 
 #include <cstdint>
-#include <entt/entt.hpp>
 #include <glm/glm.hpp>
 
-namespace Rvelent {
+#include "Interfaces/Framework/IWorldService.h"
 
-    class Scene;
+namespace Rvelent {
 
     enum class GizmoOperation : uint8_t {
         Translate = 0,
@@ -20,7 +19,7 @@ namespace Rvelent {
     };
 
     /**
-     * @brief Editor Viewport Transform Gizmo Interface (planned ImGuizmo backend).
+     * @brief Editor Viewport Transform Gizmo Interface.
      */
     class IGizmo {
     public:
@@ -32,8 +31,8 @@ namespace Rvelent {
         virtual GizmoSpace GetSpace() const = 0;
 
         virtual bool Manipulate(
-            Scene& scene,
-            entt::entity target,
+            IWorldService& world,
+            EntityId target,
             const glm::mat4& viewMatrix,
             const glm::mat4& projMatrix,
             const glm::vec4& viewportRect) = 0;

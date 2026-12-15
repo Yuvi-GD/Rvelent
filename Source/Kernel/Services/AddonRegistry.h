@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "Kernel/Export.h"
@@ -81,7 +82,8 @@ namespace Rvelent {
             IModuleHost& host,
             std::vector<AddonManifest> manifests,
             const std::vector<std::string>* allowFilter,
-            bool activateImmediately);
+            bool activateImmediately,
+            bool includeEditorExtensions = true);
 
         void UpsertAddonRecord(const AddonManifest& manifest, AddonStatus status, std::string msg, bool builtin, bool trusted);
 
@@ -90,6 +92,7 @@ namespace Rvelent {
         std::vector<Scope<IModule>> m_Pending;
         std::vector<FactoryEntry> m_Factories;
         std::unordered_map<std::string, std::string> m_ActiveModuleOverrides;
+        std::unordered_set<std::string> m_DisabledAddons;
         std::vector<Scope<IModule>> m_ActiveOrder;
         std::vector<LoadedSharedObject> m_SharedObjects;
         std::vector<AddonRecord> m_Addons;

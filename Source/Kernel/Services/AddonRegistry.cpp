@@ -76,6 +76,7 @@ namespace Rvelent {
 
     void AddonRegistry::LoadActiveModuleOverrides() {
         m_ActiveModuleOverrides.clear();
+        m_DisabledAddons.clear();
         const auto cfgPath = VFS::GetEngineRoot() / "Config" / "EngineConfig.json";
         std::ifstream in(cfgPath, std::ios::binary);
         if (!in) {
@@ -92,11 +93,22 @@ namespace Rvelent {
                     }
                 }
             }
+            if (root.contains("disabledAddons") && root["disabledAddons"].is_array()) {
+                for (const auto& item : root["disabledAddons"]) {
+                    if (item.is_string()) {
+                        m_DisabledAddons.insert(item.get<std::string>());
+                    }
+                }
+            }
         } catch (...) {}
     }
 
     bool AddonRegistry::IsModuleSelectedByConfig(const AddonManifest& manifest, std::string& outDeselectedBy) const {
-        if (manifest.kind != AddonKind::Module) {
+        if (m_DisabledAddons.contains(manifest.id)) {
+            outDeselectedBy = "disabledAddons";
+            return false;
+        }
+        if (manifest.kind != AddonKind::Module && manifest.kind != AddonKind::Framework) {
             return true;
         }
         for (const auto& iface : manifest.provides) {
@@ -161,7 +173,8 @@ namespace Rvelent {
         IModuleHost& host,
         std::vector<AddonManifest> manifests,
         const std::vector<std::string>* allowFilter,
-        bool activateImmediately) {
+        bool activateImmediately,
+        bool includeEditorExtensions) {
 
         if (host.IsShippingBuild()) {
             return;
@@ -245,8 +258,30 @@ namespace Rvelent {
 
             std::string selectedBy;
             if (!IsModuleSelectedByConfig(manifest, selectedBy)) {
-                UpsertAddonRecord(manifest, AddonStatus::Disabled, "Deselected in EngineConfig.json (active: " + selectedBy + ")", manifest.binaryStem.empty(), m_TrustStore.IsTrusted(manifest.id));
+                const std::string msg = selectedBy == "disabledAddons"
+                    ? "Disabled in EngineConfig.json"
+                    : ("Deselected in EngineConfig.json (active: " + selectedBy + ")");
+                UpsertAddonRecord(manifest, AddonStatus::Disabled, msg, manifest.binaryStem.empty(), m_TrustStore.IsTrusted(manifest.id));
                 continue;
+            }
+
+            if (!includeEditorExtensions && manifest.scope == ModuleScope::EditorOnly) {
+                UpsertAddonRecord(manifest, AddonStatus::Disabled, "Editor-only add-on (inactive outside Editor)", false, m_TrustStore.IsTrusted(manifest.id));
+                continue;
+            }
+
+            if (host.IsHeadlessBoot()) {
+                bool needsVisualHost = false;
+                for (const auto& p : manifest.provides) {
+                    if (p == "IWindow" || p == "IInputSystem" || p == "IRenderer" || p == "IUISystem") {
+                        needsVisualHost = true;
+                        break;
+                    }
+                }
+                if (needsVisualHost) {
+                    UpsertAddonRecord(manifest, AddonStatus::Disabled, "Visual host add-on skipped in headless boot", false, m_TrustStore.IsTrusted(manifest.id));
+                    continue;
+                }
             }
 
             if (allowFilter) {
@@ -459,15 +494,18 @@ namespace Rvelent {
         const auto& addonsRoot = VFS::GetEngineRoot() / "Addons";
 
         auto frameworks = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Frameworks", AddonKind::Framework, AddonOrigin::Engine);
-        LoadManifestList(host, std::move(frameworks), nullptr, true);
+        for (const auto& manifest : frameworks) {
+            if (std::filesystem::exists(manifest.rootDir / "Source")) {
+                m_TrustStore.SetTrusted(manifest.id, true);
+            }
+        }
+        LoadManifestList(host, std::move(frameworks), nullptr, true, includeEditorExtensions);
 
         auto plugins = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Plugins", AddonKind::Plugin, AddonOrigin::Engine);
-        LoadManifestList(host, std::move(plugins), nullptr, true);
+        LoadManifestList(host, std::move(plugins), nullptr, true, includeEditorExtensions);
 
-        if (includeEditorExtensions) {
-            auto extensions = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Extensions", AddonKind::Extension, AddonOrigin::Engine);
-            LoadManifestList(host, std::move(extensions), nullptr, true);
-        }
+        auto extensions = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Extensions", AddonKind::Extension, AddonOrigin::Engine);
+        LoadManifestList(host, std::move(extensions), nullptr, true, includeEditorExtensions);
     }
 
     void AddonRegistry::DiscoverAndLoadProjectAddons(
@@ -481,12 +519,10 @@ namespace Rvelent {
         }
 
         auto plugins = AddonManifestIO::DiscoverInDirectory(projectDir / "Plugins", AddonKind::Plugin, AddonOrigin::Project);
-        LoadManifestList(host, std::move(plugins), &enabledPlugins, true);
+        LoadManifestList(host, std::move(plugins), &enabledPlugins, true, includeEditorExtensions);
 
-        if (includeEditorExtensions) {
-            auto extensions = AddonManifestIO::DiscoverInDirectory(projectDir / "Extensions", AddonKind::Extension, AddonOrigin::Project);
-            LoadManifestList(host, std::move(extensions), nullptr, true);
-        }
+        auto extensions = AddonManifestIO::DiscoverInDirectory(projectDir / "Extensions", AddonKind::Extension, AddonOrigin::Project);
+        LoadManifestList(host, std::move(extensions), nullptr, true, includeEditorExtensions);
     }
 
     Result<void> AddonRegistry::StartupAll(IModuleHost& host) {

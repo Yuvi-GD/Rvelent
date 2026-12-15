@@ -6,20 +6,20 @@ Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestrati
 
 ## 1. Core Architecture & Boundary Rules
 
-1. **Zero UI / Backend Bleed Across Boundaries**
-   - `RvelentRuntime` must never include `Editor/`, `Dear ImGui`, or leak concrete backend headers (`DiligentCore`, `SDL3`, `Tether`) through public interfaces.
-   - All engine subsystems communicate through pure interfaces registered in `ServiceRegistry` (`InterfaceId<T>` + `RV_INTERFACE_NAME`).
+1. **Zero UI / Backend / ECS Bleed Across Boundaries**
+   - `RvelentKernel` and `RvelentRuntime` must never include `Editor/`, `Dear ImGui`, concrete backend headers (`DiligentCore`, `SDL3`, `Tether`), or concrete ECS/scene implementations (`EnTT`, `Scene_EnTT`).
+   - All subsystems communicate strictly through pure interfaces under `Source/Interfaces/` registered in `ServiceRegistry` (`InterfaceId<T>` + `RV_INTERFACE_NAME`).
 2. **Thin Kernel Lifecycle**
-   - `RvelentEngine` implements `IModuleHost` (`GetServices()`, `GetScheduler()`, `GetEventBus()`, `GetBootWindowProps()`, `IsShippingBuild()`).
-   - Modules implement `IModule` (`GetDescriptor()`, `Startup(IModuleHost&)`, `Shutdown(IModuleHost&)`) and hook per-frame work via `UpdateScheduler::Schedule(...)` (`UpdateStage` + priority). Never hardcode per-subsystem loops inside `RvelentEngine::Run()`.
+   - `RvelentEngine` (`Source/Kernel/`) implements `IModuleHost` (`GetServices()`, `GetScheduler()`, `GetEventBus()`, `GetBootWindowProps()`, `IsShippingBuild()`, `IsHeadlessBoot()`).
+   - Modules and Frameworks implement `IModule` (`GetDescriptor()`, `Startup(IModuleHost&)`, `Shutdown(IModuleHost&)`) and hook per-frame work via `UpdateScheduler::Schedule(...)`. Simulation and Editor stay cleanly detached via `ISimulationSession` and `IWorldService`.
 3. **Existing Abstract Interfaces (Extend or Implement—Do Not Bypass)**
    - Platform & Threading: `IWindow`, `IInputSystem`, `IJobSystem`
-   - Assets & Rendering: `IAssetImporter`, `IMeshOptimizer`, `IRenderer`, `IGpuMesh`, `IMaterial`, `ITexture`
-   - UI & Profiling: `IUISystem`, `IProfiler`
-   - Gameplay & Domain Slots: `ISceneController`, `IAudioSystem`, `IPhysicsSystem`, `IAnimationSystem`, `INavigationSystem`
+   - Assets & Rendering: `IAssetImporter`, `IMeshOptimizer`, `IRenderer` (`RenderSceneView`), `IEditorRenderBridge`, `IGpuMesh`, `IMaterial`, `ITexture`
+   - UI & Profiling: `IUISystem`, `IProfiler`, `IEditorUI`, `IEditorHost`, `IEditorExtension`
+   - Gameplay & Domain Slots: `IWorldService`, `ISimulationSession`, `ISceneController`, `IAudioSystem`, `IPhysicsSystem`, `IAnimationSystem`, `INavigationSystem`
 4. **Coordinate System & ECS Conventions**
    - World space is **Z-Up** (`+Z` Up, yaw around Z, pitch around X).
-   - Gameplay entities use EnTT (`Scene`), intrusive `HierarchyComponent`, persistent `GameManager`, and replaceable `SceneControllerBase` via `SceneContext`. Keep components as pure data structs.
+   - EnTT scene graph (`Scene`, intrusive `HierarchyComponent`, `GameManager`, `SceneControllerBase`) lives cleanly inside `Addons/Frameworks/Scene_EnTT/` depending on `Addons/Modules/ECS_EnTT/`. Keep components as pure data structs.
 5. **Dual UI & Hardware/OS Neutrality**
    - Editor workspace uses **Dear ImGui** (docking) behind `IEditorUI` / `IEditorHost`; runtime/in-game HUD uses **Tether UI** behind `IUISystem`.
    - Never hardcode Windows-only APIs or `.dll` extensions inside engine or package code—use `OSProcess`/`DynamicLibrary` in `Core` and `IWindow::OpenFileDialog` / `IEditorRenderBridge` at subsystem boundaries.

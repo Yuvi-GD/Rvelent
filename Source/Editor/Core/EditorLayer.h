@@ -1,14 +1,13 @@
 #pragma once
 
-#include <memory>
+#include <functional>
 #include <string>
 #include <vector>
-#include <entt/entt.hpp>
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/ImGuiEditorUI.h"
-#include "Interfaces/Editor/IEditorExtension.h"
 #include "Editor/Modals/ProjectModals.h"
+#include "Interfaces/Editor/IEditorExtension.h"
 #include "Interfaces/Editor/IEditorPanel.h"
 #include "Kernel/KernelHost/Layer.h"
 
@@ -34,7 +33,7 @@ namespace Rvelent {
 
         // IEditorHost (Guarded plugin / extension interface)
         IEditorUI& GetUI() override { return m_EditorUI; }
-        Scene* GetActiveScene() override;
+        IWorldService* GetActiveWorld() override;
         void RegisterPanel(Scope<IEditorPanel> panel) override;
         void RegisterSpawnItem(EditorSpawnItem item) override;
         void RegisterMenuAction(std::string_view menuName, std::string_view itemLabel, std::function<void()> callback) override;
@@ -81,7 +80,6 @@ namespace Rvelent {
         UndoHistoryPanel* m_UndoHistoryPanel = nullptr;
         ProjectModals m_Modals;
 
-        std::string m_SceneBackupJson;
         EngineLaunchConfig m_EngineConfigBeforeRestart;
         std::vector<std::string> m_ProjectPluginsBeforeRestart;
         std::vector<std::string> m_TrustedAddonsBeforeRestart;
