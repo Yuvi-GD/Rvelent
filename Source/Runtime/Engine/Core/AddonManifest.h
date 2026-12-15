@@ -13,7 +13,8 @@
 namespace Rvelent {
 
     enum class AddonKind : uint8_t {
-        Module = 0, // .rmodule (Engine backend / subsystem)
+        Module = 0, // .rmodule (Engine backend / library driver)
+        Framework,  // .rframework (Engine subsystem built on top of Modules)
         Plugin,     // .rplugin (Game/Project runtime feature or integration)
         Extension   // .rextension (Editor-only tool/UI/bridge targeting Kernel/Module/Framework)
     };

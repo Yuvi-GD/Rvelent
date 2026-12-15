@@ -1,0 +1,16 @@
+{
+  "abiVersion": 1,
+  "id": "ECS_EnTT",
+  "name": "EnTT Entity Registry",
+  "version": "3.14.0",
+  "author": "Rvelent",
+  "category": "Core ECS",
+  "tags": ["EnTT", "ECS", "DataOriented"],
+  "requiresRestart": true,
+  "description": "Cache-friendly EnTT entity component registry module used by Scene_EnTT.",
+  "scope": "EngineRuntime",
+  "provides": [],
+  "requiresAddons": [],
+  "requiresInterfaces": [],
+  "capabilities": ["ECS"]
+}

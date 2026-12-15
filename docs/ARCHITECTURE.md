@@ -8,21 +8,23 @@ Rvelent is a modular **C++23** 3D game engine built around a thin Engine Kernel,
 
 ```mermaid
 flowchart TD
-    Editor["RvelentEditor App (ImGui Workspace + IEditorHost)"] --> Runtime["RvelentRuntime Kernel"]
+    Program["RvelentProgram (Headless Kernel)"] --> Runtime["RvelentRuntime Kernel"]
+    Editor["RvelentEditor App (Shared ImGui + IEditorRenderBridge)"] --> Runtime
     Game["RvelentGame App (Standalone Runtime)"] --> Runtime
     SDK["RvelentSDK Interface"] --> Runtime
 
-    ExtModules[".rmodule Backends"] -.SDL_LoadObject.-> SDK
-    RuntimePlugins[".rplugin Game Features"] -.SDL_LoadObject.-> SDK
-    EditorExtensions[".rextension Editor Tools"] -.SDL_LoadObject.-> SDK
+    ExtModules[".rmodule Backends"] -.DynamicLibrary.-> SDK
+    Frameworks[".rframework Subsystems"] -.DynamicLibrary.-> SDK
+    RuntimePlugins[".rplugin Game Features"] -.DynamicLibrary.-> SDK
+    EditorExtensions[".rextension Editor Tools"] -.DynamicLibrary.-> SDK
 
-    Runtime --> Kernel["Engine Kernel (ServiceRegistry, UpdateScheduler, AddonRegistry, EventBus)"]
-    Kernel --> Interfaces["Abstract Interfaces (IWindow, IInputSystem, IJobSystem, IAssetImporter, IRenderer, IUISystem, IAudioSystem, IPhysicsSystem, IProfiler)"]
+    Runtime --> Kernel["Engine Kernel (ServiceRegistry, UpdateScheduler, AddonRegistry, EventBus, BootSpec, CrashGuard)"]
+    Kernel --> Interfaces["Abstract Interfaces (IWindow, IInputSystem, IJobSystem, IAssetImporter, IRenderer, IEditorRenderBridge, IUISystem, IAudioSystem, IPhysicsSystem, IProfiler)"]
     Runtime --> Scene["Scene & Framework (EnTT Registry, HierarchyComponent, GameManager, SceneControllerBase)"]
     Runtime --> Assets["VFS, AssetManager & MeshData"]
 ```
 
-**Core Boundary Rule:** `RvelentRuntime` never includes or depends on `Editor`, `Dear ImGui`, or concrete backend internals across module boundaries. Subsystems register and resolve purely through typed `InterfaceId<T>` interfaces in `ServiceRegistry`.
+**Core Boundary Rule:** `RvelentRuntime` links only OS/STL + EnTT/GLM/spdlog/nlohmann_json (zero `SDL3`, `DiligentCore`, `Tether`, or `Dear ImGui` dependencies). `RvelentEditor` links only `RvelentRuntime` + shared `imgui.dll` and drives rendering through `IEditorRenderBridge`. Subsystems register and resolve purely through typed `InterfaceId<T>` interfaces in `ServiceRegistry`.
 
 ---
 
@@ -32,8 +34,8 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Language** | **C++23** | `std::expected`, `std::format`, `std::filesystem` |
 | **Build System** | **CMake 3.30+ & `CMakePresets.json`** | `windows-x64` Visual Studio 2026 preset + `RvelentSDK` |
-| **Platform HAL** | **SDL3 (`3.4.22`)** | Windowing, DPI scaling, native dialogs, `SDL_LoadObject`, `SDL_CreateProcess` |
-| **Renderer Backend** | **Diligent Engine (`DiligentCore`)** | D3D12 (Windows default), cross-platform Vulkan/Metal/WebGPU architecture |
+| **Platform HAL** | **Native `OSProcess` / `DynamicLibrary` + `Platform_SDL` (`SDL3 3.4.22`)** | Kernel process/library loading; SDL3 module for windowing, DPI scaling, native dialogs |
+| **Renderer Backend** | **Diligent Engine (`DiligentCore`)** | D3D12 (Windows default), `IEditorRenderBridge` (`DiligentEditorBridge`), cross-platform Vulkan/Metal/WebGPU architecture |
 | **ECS & Scene** | **EnTT (`3.14.0`)** | Entity registry, intrusive `HierarchyComponent`, `SceneSystem` |
 | **Math** | **GLM (`1.0.1`)** | Vectors, quaternions, matrices, Z-Up world transforms |
 | **Logging** | **spdlog (`1.15.0`)** | Structured logging (`RV_CORE_*`, `RV_*`) with DLL-safe singletons |
@@ -55,11 +57,12 @@ flowchart TD
 
 ## 4. Unified Add-on System & Security
 
-Rvelent separates extendability into three manifest-driven add-on kinds resolved cross-platform from a single binary stem (`.dll` / `.dylib` / `.so`) via `SDL_LoadObject`:
+Rvelent separates extendability into four manifest-driven add-on kinds under `Addons/` with per-addon `<AddonName>.cmake` dependency declarations referencing global `ThirdParty/`, resolved cross-platform from a single binary stem (`.dll` / `.dylib` / `.so`) via `DynamicLibrary`:
 
 | Add-on Kind | Manifest | Scope | Activation Control |
 | :--- | :--- | :--- | :--- |
 | **Engine Module** | `.rmodule` | `EngineRuntime` | `Config/EngineConfig.json` (`activeModules`) |
+| **Framework** | `.rframework` | `EngineRuntime` | `Config/EngineConfig.json` / `BootSpec` (`activeModules`) |
 | **Runtime Plugin** | `.rplugin` | `GameRuntime` | Project `.rproj` (`enabledPlugins`) |
 | **Editor Extension** | `.rextension` | `EditorOnly` | Editor host only (`IEditorExtension` / `IEditorHost`) |
 

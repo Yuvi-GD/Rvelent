@@ -22,7 +22,7 @@ Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestrati
    - Gameplay entities use EnTT (`Scene`), intrusive `HierarchyComponent`, persistent `GameManager`, and replaceable `SceneControllerBase` via `SceneContext`. Keep components as pure data structs.
 5. **Dual UI & Hardware/OS Neutrality**
    - Editor workspace uses **Dear ImGui** (docking) behind `IEditorUI` / `IEditorHost`; runtime/in-game HUD uses **Tether UI** behind `IUISystem`.
-   - Never hardcode Windows-only APIs or `.dll` extensions inside engine or package code—use SDL3 abstractions (`SDL_LoadObject`, `SDL_CreateProcess`, `IWindow::OpenFileDialog`).
+   - Never hardcode Windows-only APIs or `.dll` extensions inside engine or package code—use `OSProcess`/`DynamicLibrary` in `Core` and `IWindow::OpenFileDialog` / `IEditorRenderBridge` at subsystem boundaries.
 
 ---
 
@@ -31,6 +31,7 @@ Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestrati
 | Package Type | Manifest | Scope | Activation / Binding |
 | :--- | :--- | :--- | :--- |
 | **Engine Module** | `.rmodule` | `EngineRuntime` | `Config/EngineConfig.json` (`activeModules`) |
+| **Framework** | `.rframework` | `GameRuntime` | Subsystem built on Modules (`requiresAddons`) |
 | **Runtime Plugin** | `.rplugin` | `GameRuntime` | Project `.rproj` (`enabledPlugins`) |
 | **Editor Extension** | `.rextension` | `EditorOnly` | `IEditorExtension` bound to `IEditorHost` |
 
