@@ -22,6 +22,7 @@ namespace Rvelent {
         const char* KindLabel(AddonKind k) {
             switch (k) {
                 case AddonKind::Module:    return "Module";
+                case AddonKind::Framework: return "Framework";
                 case AddonKind::Plugin:    return "Plugin";
                 case AddonKind::Extension: return "Extension";
             }
@@ -44,6 +45,7 @@ namespace Rvelent {
         ImVec4 KindColor(AddonKind kind) {
             switch (kind) {
                 case AddonKind::Module:    return ImVec4(0.28f, 0.58f, 0.92f, 1.0f);
+                case AddonKind::Framework: return ImVec4(0.24f, 0.72f, 0.86f, 1.0f);
                 case AddonKind::Plugin:    return ImVec4(0.27f, 0.72f, 0.55f, 1.0f);
                 case AddonKind::Extension: return ImVec4(0.69f, 0.48f, 0.90f, 1.0f);
             }
@@ -243,15 +245,14 @@ namespace Rvelent {
             ImGui::InputTextWithHint("##AddonSearch", "Search add-ons...", m_Search, sizeof(m_Search));
             ImGui::Separator();
 
-            const AddonKind activeKind =
-                m_SegmentIdx == 0 ? AddonKind::Module :
-                m_SegmentIdx == 1 ? AddonKind::Extension :
-                                    AddonKind::Plugin;
-
             std::vector<const AddonRecord*> segmentRecords;
             std::map<std::string, std::vector<const AddonRecord*>> groupedByCategory;
             for (const auto& rec : records) {
-                if (rec.manifest.kind != activeKind) {
+                const bool matchesTab =
+                    (m_SegmentIdx == 0 && (rec.manifest.kind == AddonKind::Module || rec.manifest.kind == AddonKind::Framework)) ||
+                    (m_SegmentIdx == 1 && rec.manifest.kind == AddonKind::Extension) ||
+                    (m_SegmentIdx == 2 && rec.manifest.kind == AddonKind::Plugin);
+                if (!matchesTab) {
                     continue;
                 }
                 if (!MatchesAddonSearch(rec.manifest, m_Search)) {

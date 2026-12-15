@@ -49,6 +49,9 @@ namespace Rvelent {
         for (const auto& dyn : m_SharedObjects) {
             if (dyn.addonId == id) return true;
         }
+        for (const auto& rec : m_Addons) {
+            if (rec.manifest.id == id && rec.status == AddonStatus::Active) return true;
+        }
         return false;
     }
 
@@ -454,6 +457,9 @@ namespace Rvelent {
             return;
         }
         const auto& addonsRoot = VFS::GetEngineRoot() / "Addons";
+
+        auto frameworks = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Frameworks", AddonKind::Framework, AddonOrigin::Engine);
+        LoadManifestList(host, std::move(frameworks), nullptr, true);
 
         auto plugins = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Plugins", AddonKind::Plugin, AddonOrigin::Engine);
         LoadManifestList(host, std::move(plugins), nullptr, true);

@@ -18,6 +18,7 @@ set_property(CACHE RVELENT_RENDERER PROPERTY STRINGS "Diligent")
 
 option(RVELENT_BUILD_EDITOR   "Build RvelentEditor executable" ON)
 option(RVELENT_BUILD_GAME     "Build standalone RvelentGame executable" ON)
+option(RVELENT_BUILD_PROGRAM  "Build minimal headless RvelentProgram executable" ON)
 option(RVELENT_ENABLE_TETHER  "Enable UI_Tether runtime UI module" ON)
 option(RVELENT_SHARED_RUNTIME "Build RvelentRuntime as a shared library (enables external dynamic add-ons)" OFF)
 option(RVELENT_SHIPPING       "Shipping security lock: disable external dynamic add-on discovery" OFF)
@@ -145,6 +146,7 @@ else()
     endfunction()
 
     rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Modules" "Modules")
+    rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Frameworks" "Frameworks")
     rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Plugins" "Plugins")
     if(RVELENT_BUILD_EDITOR)
         rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Extensions" "Extensions")
@@ -208,4 +210,21 @@ if(RVELENT_BUILD_GAME)
         VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:RvelentGame>"
     )
     target_link_libraries(RvelentGame PRIVATE RvelentGameLib)
+endif()
+
+# --- 9. APPLICATIONS: RVELENT PROGRAM (Minimal Headless Kernel Host) ---
+if(RVELENT_BUILD_PROGRAM)
+    file(GLOB_RECURSE PROGRAM_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/Source/Program/*.cpp"
+        "${CMAKE_SOURCE_DIR}/Source/Program/*.h"
+    )
+
+    add_executable(RvelentProgram ${PROGRAM_SOURCES})
+    source_group(TREE "${CMAKE_SOURCE_DIR}/Source" FILES ${PROGRAM_SOURCES})
+    set_target_properties(RvelentProgram PROPERTIES
+        FOLDER "Rvelent"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
+        VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:RvelentProgram>"
+    )
+    target_link_libraries(RvelentProgram PRIVATE RvelentRuntime)
 endif()

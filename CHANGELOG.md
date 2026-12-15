@@ -12,6 +12,17 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-15 — `AddonKind::Framework`, `ECS_EnTT` / `Scene_EnTT`, & Headless `RvelentProgram` (`feat/modular-kernel`)
+- **Changed:**
+  - Enabled `AddonKind::Framework` (`.rframework`) in `AddonManifest`, `AddonRegistry` (including `HasAddonId` validation across active manifest-only add-ons), `CMakeLists.txt` (`Addons/Frameworks`), and `AddonsPanel` (grouped under the **Engine** tab alongside Modules).
+  - Added `Addons/Modules/ECS_EnTT/ECS_EnTT.rmodule` and `Addons/Frameworks/Scene_EnTT/Scene_EnTT.rframework` (`requiresAddons: ["ECS_EnTT"]`).
+  - Added `RvelentProgram` (`Source/Program/main.cpp`) as a minimal headless Kernel host booting via `WorkspaceRole::Headless` without `IWindow` or `IRenderer`.
+  - Updated `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `AGENTS.md`.
+- **Verified:**
+  - Configured `windows-x64` and built `RvelentProgram`, `RvelentEditor`, and `RvelentGame` cleanly (`exit code 0`).
+  - `RvelentProgram.exe` booted headless, ran a Kernel update tick, and exited cleanly with code `0`.
+  - Smoke-tested `RvelentEditor.exe` and `RvelentGame.exe` (`--project Templates/ShowcaseProject/ShowcaseProject.rproj`): both `RUNNING_CLEAN` for 3s with zero stderr.
+
 ## 2026-12-15 — Decouple Editor UI from Direct SDL3 & DiligentCore (`feat/modular-kernel`)
 - **Changed:**
   - Added `IEditorRenderBridge` (`Source/Runtime/Interfaces/Render/IEditorRenderBridge.h`) and `IWindow::GetDisplayScale()`, implemented in `DiligentEditorBridge` (`Addons/Modules/Render_Diligent/Source/DiligentEditorBridge.h/.cpp`) and `SDLWindow` (`Addons/Modules/Platform_SDL`).

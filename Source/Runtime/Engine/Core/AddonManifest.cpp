@@ -22,6 +22,7 @@ namespace Rvelent {
 
         AddonKind KindFromExtension(const std::filesystem::path& p) {
             const auto ext = LowerExt(p);
+            if (ext == ".rframework") return AddonKind::Framework;
             if (ext == ".rplugin") return AddonKind::Plugin;
             if (ext == ".rextension") return AddonKind::Extension;
             return AddonKind::Module;
@@ -33,11 +34,12 @@ namespace Rvelent {
             if (s == "DeveloperOnly") return ModuleScope::DeveloperOnly;
             if (s == "EngineRuntime") return ModuleScope::EngineRuntime;
             if (kind == AddonKind::Extension) return ModuleScope::EditorOnly;
-            if (kind == AddonKind::Plugin) return ModuleScope::GameRuntime;
+            if (kind == AddonKind::Plugin || kind == AddonKind::Framework) return ModuleScope::GameRuntime;
             return ModuleScope::EngineRuntime;
         }
 
         std::string DefaultCategory(const AddonManifest& m) {
+            if (m.kind == AddonKind::Framework) return "Frameworks";
             if (m.kind == AddonKind::Extension) return "Editor Tooling";
             if (m.kind == AddonKind::Plugin) return "Features";
             for (const auto& p : m.provides) {
@@ -116,7 +118,8 @@ namespace Rvelent {
         }
 
         const char* expectedExt = ".rmodule";
-        if (expectedKind == AddonKind::Plugin) expectedExt = ".rplugin";
+        if (expectedKind == AddonKind::Framework) expectedExt = ".rframework";
+        else if (expectedKind == AddonKind::Plugin) expectedExt = ".rplugin";
         else if (expectedKind == AddonKind::Extension) expectedExt = ".rextension";
 
         for (const auto& entry : std::filesystem::recursive_directory_iterator(rootDir, ec)) {
