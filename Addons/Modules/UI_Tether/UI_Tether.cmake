@@ -1,0 +1,11 @@
+set(TETHER_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(TETHER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(TETHER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(TETHER_BUILD_RUNNERS OFF CACHE BOOL "" FORCE)
+set(TETHER_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+rv_use_thirdparty(Tether)
+
+function(rv_configure_addon_UI_Tether target_name)
+    target_compile_definitions(${target_name} PUBLIC RVELENT_HAS_TETHER=1)
+    target_link_libraries(${target_name} PRIVATE Tether::tether)
+endfunction()

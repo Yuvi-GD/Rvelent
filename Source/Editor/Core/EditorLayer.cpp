@@ -10,7 +10,6 @@
 #include <imgui_impl_sdl3.h>
 #include <nlohmann/json.hpp>
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_process.h>
 #include <sstream>
 
 #include <ImGui/interface/ImGuiImplDiligent.hpp>
@@ -30,6 +29,7 @@
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/Events/Events.h"
 #include "Runtime/Core/IO/VFS.h"
+#include "Runtime/Core/Platform/OSProcess.h"
 #include "Runtime/Engine/Assets/AssetManager.h"
 #include "Runtime/Engine/Core/RvelentEngine.h"
 #include "Runtime/Engine/Project/Project.h"
@@ -74,7 +74,7 @@ namespace Rvelent {
         }
         const auto loaded = m_Context.engine->GetAddons().GetLoadedSharedObjects();
         for (const auto& info : loaded) {
-            if (!info.handle || info.kind != AddonKind::Extension) {
+            if (!info.library.IsLoaded() || info.kind != AddonKind::Extension) {
                 continue;
             }
             const bool alreadyBound = std::any_of(m_BoundExtensions.begin(), m_BoundExtensions.end(),
@@ -84,7 +84,7 @@ namespace Rvelent {
             }
 
             using ExportExtFn = const EditorExtensionBinaryExport* (*)();
-            auto fn = reinterpret_cast<ExportExtFn>(SDL_LoadFunction(info.handle, "RvelentExportEditorExtension"));
+            auto fn = reinterpret_cast<ExportExtFn>(info.library.GetSymbol("RvelentExportEditorExtension"));
             if (!fn) {
                 continue;
             }
@@ -166,24 +166,20 @@ namespace Rvelent {
             if (exePath.empty()) {
                 exePath = VFS::GetEngineRoot() / "Bin" / "Debug" / "RvelentEditor.exe";
             }
-            const std::string exeStr = exePath.string();
-            std::string projStr;
-            std::vector<const char*> args{exeStr.c_str()};
+            std::vector<std::string> launchArgs;
             if (ProjectManager::HasActiveProject() && !ProjectManager::GetActiveProject().projectFilePath.empty()) {
-                projStr = ProjectManager::GetActiveProject().projectFilePath.string();
-                args.push_back("--project");
-                args.push_back(projStr.c_str());
+                launchArgs.push_back("--project");
+                launchArgs.push_back(ProjectManager::GetActiveProject().projectFilePath.string());
             }
-            args.push_back(nullptr);
 
-            if (SDL_Process* proc = SDL_CreateProcess(args.data(), false)) {
-                SDL_DestroyProcess(proc);
+            std::string launchErr;
+            if (OSProcess::LaunchDetached(exePath, launchArgs, launchErr)) {
                 m_Context.restartRequired = false;
                 SDL_Event quitEvent{};
                 quitEvent.type = SDL_EVENT_QUIT;
                 SDL_PushEvent(&quitEvent);
             } else {
-                RV_ERROR("Failed to restart Rvelent Editor: {}", SDL_GetError());
+                RV_ERROR("Failed to restart Rvelent Editor: {}", launchErr);
             }
         };
         m_Context.cancelRestartFn = [this]() {

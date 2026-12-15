@@ -1,4 +1,4 @@
-#include "Modules/Assets_glTF/Source/GltfAssetImporter.h"
+#include "Addons/Modules/Assets_glTF/Source/GltfAssetImporter.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Interfaces/Core/IModule.h"
 

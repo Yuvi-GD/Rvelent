@@ -8,11 +8,10 @@
 #include <vector>
 
 #include "Runtime/Core/Export.h"
+#include "Runtime/Core/Platform/OSProcess.h"
 #include "Runtime/Core/Types.h"
 #include "Runtime/Engine/Core/AddonManifest.h"
 #include "Runtime/Interfaces/Core/IModule.h"
-
-struct SDL_SharedObject;
 
 namespace Rvelent {
 
@@ -31,7 +30,7 @@ namespace Rvelent {
         struct LoadedSharedObjectInfo {
             std::string addonId;
             AddonKind kind = AddonKind::Module;
-            SDL_SharedObject* handle = nullptr;
+            DynamicLibrary library;
         };
 
         RV_API void RegisterModule(Scope<IModule> module);
@@ -66,7 +65,7 @@ namespace Rvelent {
         };
 
         struct LoadedSharedObject {
-            SDL_SharedObject* handle = nullptr;
+            DynamicLibrary library;
             std::string addonId;
             AddonKind kind = AddonKind::Module;
             IModule* instance = nullptr;

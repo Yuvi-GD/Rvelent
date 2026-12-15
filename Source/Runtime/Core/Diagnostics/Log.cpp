@@ -1,8 +1,10 @@
 #include "Runtime/Core/Diagnostics/Log.h"
 
 #include <deque>
+#include <filesystem>
 #include <mutex>
 #include <spdlog/sinks/base_sink.h>
+#include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 
 namespace Rvelent {
@@ -62,6 +64,13 @@ namespace Rvelent {
         s_RingSink->set_pattern("[%T] [%n] %v");
 
         std::vector<spdlog::sink_ptr> sinks{stdoutSink, s_RingSink};
+        try {
+            std::error_code ec;
+            std::filesystem::create_directories("Logs", ec);
+            auto fileSink = std::make_shared<spdlog::sinks::basic_file_sink_mt>("Logs/Rvelent.log", true);
+            fileSink->set_pattern("[%Y-%m-%d %T] [%n] [%l] %v");
+            sinks.push_back(std::move(fileSink));
+        } catch (...) {}
 
         s_CoreLogger = std::make_shared<spdlog::logger>("RVELENT", sinks.begin(), sinks.end());
         s_CoreLogger->set_level(spdlog::level::trace);
