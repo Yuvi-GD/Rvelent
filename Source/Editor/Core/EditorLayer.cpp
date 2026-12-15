@@ -19,20 +19,20 @@
 #include "Editor/Panels/SettingsPanel.h"
 #include "Editor/Panels/UndoHistoryPanel.h"
 #include "Editor/Panels/ViewportPanel.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/Services/EventBus.h"
-#include "Kernel/IO/VFS.h"
-#include "Kernel/Platform/OSProcess.h"
-#include "Runtime/Assets/AssetManager.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Runtime/Project/Project.h"
-#include "Runtime/Engine/Scene/Components.h"
 #include "Interfaces/Assets/IAssetImporter.h"
+#include "Interfaces/Framework/ISimulationSession.h"
 #include "Interfaces/Platform/IInputSystem.h"
 #include "Interfaces/Platform/IWindow.h"
 #include "Interfaces/Render/IEditorRenderBridge.h"
 #include "Interfaces/Render/IRenderer.h"
 #include "Interfaces/UI/IUISystem.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/IO/VFS.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Kernel/Platform/OSProcess.h"
+#include "Kernel/Services/EventBus.h"
+#include "Runtime/Assets/AssetManager.h"
+#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 
@@ -40,8 +40,8 @@ namespace Rvelent {
 
     EditorLayer::~EditorLayer() = default;
 
-    Scene* EditorLayer::GetActiveScene() {
-        return m_Context.engine ? &m_Context.engine->GetActiveScene() : nullptr;
+    IWorldService* EditorLayer::GetActiveWorld() {
+        return m_Context.world;
     }
 
     void EditorLayer::RegisterPanel(Scope<IEditorPanel> panel) {
@@ -118,6 +118,8 @@ namespace Rvelent {
 
     void EditorLayer::OnAttach(RvelentEngine& engine) {
         m_Context.engine = &engine;
+        m_Context.simulation = engine.GetServices().TryGet<ISimulationSession>();
+        m_Context.world = engine.GetServices().TryGet<IWorldService>();
         SettingsPanel::LoadAllConfigs(m_Context);
         m_EngineConfigBeforeRestart = m_Context.engineConfig;
         m_TrustedAddonsBeforeRestart = engine.GetAddons().GetTrustStore().GetTrustedIds();
@@ -304,20 +306,18 @@ namespace Rvelent {
                 });
         };
         m_Context.commitSceneUndoFn = [this](const std::string& label, const std::string& beforeJson) {
-            if (!m_Context.engine || m_Context.isPIEPlaying) {
+            if (!m_Context.engine || !m_Context.world || m_Context.isPIEPlaying) {
                 return;
             }
-            auto& scene = m_Context.engine->GetActiveScene();
-            const std::string afterJson = SceneSerializer::SerializeToString(scene);
+            const std::string afterJson = m_Context.world->SerializeToString();
             m_Context.commandHistory.Push(EditorUndoEntry{
                 .label = label,
                 .beforeState = beforeJson,
                 .afterState = afterJson,
                 .applyState = [this](const std::string& stateJson) {
-                    if (!m_Context.engine) return;
-                    auto& sc = m_Context.engine->GetActiveScene();
-                    SceneSerializer::DeserializeFromString(sc, stateJson);
-                    m_Context.selectedEntity = sc.FindSceneRoot();
+                    if (!m_Context.world) return;
+                    m_Context.world->DeserializeFromString(stateJson);
+                    m_Context.selectedEntity = m_Context.world->FindSceneRoot();
                 }
             });
         };
@@ -361,16 +361,18 @@ namespace Rvelent {
             m_Context.currentLevelPath = VFS::Resolve(ProjectManager::GetActiveProject().startupLevel);
             if (std::filesystem::exists(m_Context.currentLevelPath)) {
                 OpenLevel(m_Context.currentLevelPath);
-            } else {
-                SceneSerializer::BuildFromTemplate(engine.GetActiveScene(), LevelTemplateKind::Showcase, "Scene Root");
-                m_Context.selectedEntity = engine.GetActiveScene().FindSceneRoot();
+            } else if (m_Context.world) {
+                m_Context.world->BuildFromTemplate(LevelTemplateKind::Showcase, "Scene Root");
+                m_Context.selectedEntity = m_Context.world->FindSceneRoot();
             }
         } else {
             m_Context.contentActiveRoot = VFS::GetEngineContentRoot();
             m_Context.contentCurrentDir = m_Context.contentActiveRoot;
             m_Context.currentLevelPath.clear();
-            SceneSerializer::BuildFromTemplate(engine.GetActiveScene(), LevelTemplateKind::Blank, "Scene Root");
-            m_Context.selectedEntity = engine.GetActiveScene().FindSceneRoot();
+            if (m_Context.world) {
+                m_Context.world->BuildFromTemplate(LevelTemplateKind::Blank, "Scene Root");
+                m_Context.selectedEntity = m_Context.world->FindSceneRoot();
+            }
         }
 
         if (auto* ui = engine.GetServices().TryGet<IUISystem>()) {
@@ -410,15 +412,16 @@ namespace Rvelent {
     }
 
     void EditorLayer::OpenProjectAndLoadStartup(const std::filesystem::path& rprojPath) {
-        if (!m_Context.engine) {
+        if (!m_Context.simulation) {
             return;
         }
-        auto res = m_Context.engine->OpenProject(rprojPath);
+        auto res = m_Context.simulation->OpenProject(rprojPath, true);
         if (!res) {
             RV_ERROR("Failed to open project: {}", res.error().message);
             return;
         }
         BindLoadedEditorExtensions();
+        m_Context.world = m_Context.simulation->GetWorld();
         const auto& proj = ProjectManager::GetActiveProject();
         m_ProjectPluginsBeforeRestart = proj.enabledPlugins;
 
@@ -450,25 +453,12 @@ namespace Rvelent {
     }
 
     void EditorLayer::CreateNewLevelAsset(const std::string& levelName, LevelTemplateKind templateKind, const std::filesystem::path& targetDir) {
-        if (!m_Context.engine || levelName.empty()) {
+        if (!m_Context.engine || !m_Context.simulation || levelName.empty()) {
             return;
         }
         SyncPlayInEditorState(false);
         if (auto* ui = m_Context.engine->GetServices().TryGet<IUISystem>()) {
             ui->SetPlaying(false);
-        }
-
-        auto& scene = m_Context.engine->GetActiveScene();
-        const char* tplRelPath = "engine://Starter/Levels/Showcase.rlevel";
-        if (templateKind == LevelTemplateKind::Blank) {
-            tplRelPath = "engine://Starter/Levels/Blank.rlevel";
-        } else if (templateKind == LevelTemplateKind::BasicLit) {
-            tplRelPath = "engine://Starter/Levels/BasicLit.rlevel";
-        }
-
-        const auto tplPhysical = VFS::Resolve(tplRelPath);
-        if (!std::filesystem::exists(tplPhysical) || !SceneSerializer::LoadFromFile(scene, tplPhysical)) {
-            SceneSerializer::BuildFromTemplate(scene, templateKind, "Scene Root");
         }
 
         std::filesystem::path folder = targetDir;
@@ -487,13 +477,17 @@ namespace Rvelent {
                     : (VFS::GetEngineContentRoot() / "Starter" / "Levels");
             }
         }
-        m_Context.currentLevelPath = folder / (levelName + ".rlevel");
-        m_Context.selectedEntity = scene.FindSceneRoot();
-        SaveCurrentLevel();
+
+        if (auto res = m_Context.simulation->CreateLevelFromTemplate(levelName, templateKind, folder); res) {
+            m_Context.currentLevelPath = *res;
+            m_Context.selectedEntity = m_Context.world ? m_Context.world->FindSceneRoot() : kNullEntity;
+        } else {
+            RV_ERROR("Failed to create level '{}': {}", levelName, res.error().message);
+        }
     }
 
     void EditorLayer::OpenLevel(const std::filesystem::path& path) {
-        if (!m_Context.engine) {
+        if (!m_Context.engine || !m_Context.simulation) {
             return;
         }
         SyncPlayInEditorState(false);
@@ -501,13 +495,17 @@ namespace Rvelent {
             ui->SetPlaying(false);
         }
 
-        if (auto res = SceneSerializer::LoadFromFile(m_Context.engine->GetActiveScene(), path); res) {
+        if (auto res = m_Context.simulation->LoadLevel(path); res) {
             m_Context.currentLevelPath = path;
             m_Context.commandHistory.Clear();
-            m_Context.selectedEntity = m_Context.engine->GetActiveScene().FindSceneRoot();
-            auto view = m_Context.engine->GetActiveScene().GetRegistry().view<MeshComponent>();
-            if (view.begin() != view.end()) {
-                m_Context.selectedEntity = *view.begin();
+            m_Context.selectedEntity = m_Context.world ? m_Context.world->FindSceneRoot() : kNullEntity;
+            if (m_Context.world) {
+                for (const EntityId e : m_Context.world->GetRootEntities()) {
+                    if (m_Context.world->HasComponent(e, ComponentKind::Mesh)) {
+                        m_Context.selectedEntity = e;
+                        break;
+                    }
+                }
             }
         } else {
             RV_ERROR("Failed to open level: {}", res.error().message);
@@ -515,39 +513,31 @@ namespace Rvelent {
     }
 
     void EditorLayer::SaveCurrentLevel() {
-        if (!m_Context.engine || m_Context.currentLevelPath.empty()) {
+        if (!m_Context.simulation || m_Context.currentLevelPath.empty()) {
             return;
         }
         if (m_Context.isPIEPlaying) {
             RV_WARN("Stop Play-In-Editor before saving level");
             return;
         }
-        if (auto res = SceneSerializer::SaveToFile(m_Context.engine->GetActiveScene(), m_Context.currentLevelPath); !res) {
+        if (auto res = m_Context.simulation->SaveLevel(m_Context.currentLevelPath); !res) {
             RV_ERROR("Failed to save level: {}", res.error().message);
-        } else {
-            AssetManager::Refresh();
         }
     }
 
     void EditorLayer::SyncPlayInEditorState(bool wantPlay) {
-        if (!m_Context.engine || wantPlay == m_Context.isPIEPlaying) {
+        if (!m_Context.simulation || wantPlay == m_Context.isPIEPlaying) {
             return;
         }
 
-        auto& scene = m_Context.engine->GetActiveScene();
         if (wantPlay) {
-            m_SceneBackupJson = SceneSerializer::SerializeToString(scene);
+            m_Context.simulation->StartSimulation(true, true);
             m_Context.isPIEPlaying = true;
-            m_Context.engine->BeginPlay(true);
             RV_INFO("Entered Play-In-Editor mode");
         } else {
-            m_Context.engine->EndPlay();
+            m_Context.simulation->StopSimulation(true);
             m_Context.isPIEPlaying = false;
-            if (!m_SceneBackupJson.empty()) {
-                SceneSerializer::DeserializeFromString(scene, m_SceneBackupJson);
-                m_SceneBackupJson.clear();
-                m_Context.selectedEntity = scene.FindSceneRoot();
-            }
+            m_Context.selectedEntity = m_Context.world ? m_Context.world->FindSceneRoot() : kNullEntity;
             RV_INFO("Exited Play-In-Editor mode (scene restored)");
         }
     }
@@ -573,48 +563,38 @@ namespace Rvelent {
         if (!m_Context.viewportHovered) {
             return;
         }
-        if (e.key == KeyCode::F && m_Context.selectedEntity != entt::null) {
-            auto& reg = m_Context.engine->GetActiveScene().GetRegistry();
-            if (auto* targetTr = reg.try_get<TransformComponent>(m_Context.selectedEntity)) {
-                auto camView = reg.view<TransformComponent, CameraComponent>();
-                for (auto c : camView) {
-                    if (camView.get<CameraComponent>(c).primary) {
-                        auto& camTr = camView.get<TransformComponent>(c);
-                        camTr.position = glm::vec3(targetTr->worldMatrix[3]) + glm::vec3{0.0f, -4.2f, 1.4f};
-                        camTr.rotationEuler = {-18.0f, 0.0f, 90.0f};
-                        break;
-                    }
+        if (e.key == KeyCode::F && m_Context.selectedEntity != kNullEntity && m_Context.world) {
+            TransformData targetTr{};
+            if (m_Context.world->GetTransform(m_Context.selectedEntity, targetTr)) {
+                const EntityId camId = m_Context.world->GetPrimaryCameraEntity();
+                TransformData camTr{};
+                if (camId != kNullEntity && m_Context.world->GetTransform(camId, camTr)) {
+                    camTr.position = glm::vec3(targetTr.worldMatrix[3]) + glm::vec3{0.0f, -4.2f, 1.4f};
+                    camTr.rotationEuler = {-18.0f, 0.0f, 90.0f};
+                    m_Context.world->SetTransform(camId, camTr);
                 }
             }
         }
     }
 
     void EditorLayer::OnEntitySelected(const EntitySelectedEvent& e) {
-        m_Context.selectedEntity = e.entityId == 0 ? entt::null : static_cast<entt::entity>(static_cast<uint32_t>(e.entityId));
+        m_Context.selectedEntity = e.entityId;
     }
 
     void EditorLayer::OnUpdate(float deltaTime) {
-        if (!m_Context.engine || !m_Context.viewportHovered) {
+        if (!m_Context.engine || !m_Context.viewportHovered || !m_Context.world) {
             return;
         }
 
         const auto& input = m_Context.engine->GetInput();
-        auto& reg = m_Context.engine->GetActiveScene().GetRegistry();
-
-        TransformComponent* camTr = nullptr;
-        auto camView = reg.view<TransformComponent, CameraComponent>();
-        for (auto e : camView) {
-            if (camView.get<CameraComponent>(e).primary) {
-                camTr = &camView.get<TransformComponent>(e);
-                break;
-            }
-        }
-        if (!camTr) {
+        const EntityId camId = m_Context.world->GetPrimaryCameraEntity();
+        TransformData camTr{};
+        if (camId == kNullEntity || !m_Context.world->GetTransform(camId, camTr)) {
             return;
         }
 
-        const float pitchRad = glm::radians(camTr->rotationEuler.x);
-        const float yawRad = glm::radians(camTr->rotationEuler.z);
+        const float pitchRad = glm::radians(camTr.rotationEuler.x);
+        const float yawRad = glm::radians(camTr.rotationEuler.z);
         const glm::vec3 forward = glm::normalize(glm::vec3{
             std::cos(pitchRad) * std::cos(yawRad),
             std::cos(pitchRad) * std::sin(yawRad),
@@ -623,49 +603,58 @@ namespace Rvelent {
         const glm::vec3 up{0.0f, 0.0f, 1.0f};
         const glm::vec3 right = glm::normalize(glm::cross(forward, up));
 
+        bool cameraModified = false;
         const float scrollY = input.GetScrollDelta().y;
         if (std::abs(scrollY) > 0.001f) {
-            camTr->position += forward * (scrollY * 0.65f);
+            camTr.position += forward * (scrollY * 0.65f);
+            cameraModified = true;
         }
 
         const bool altHeld = input.IsKeyDown(KeyCode::LeftAlt) || input.IsKeyDown(KeyCode::RightAlt);
         if (altHeld && input.IsMouseButtonDown(MouseButton::Left)) {
             glm::vec3 pivot{0.0f, 0.0f, 0.0f};
-            if (m_Context.selectedEntity != entt::null && reg.valid(m_Context.selectedEntity) &&
-                !reg.all_of<SceneSettingsComponent>(m_Context.selectedEntity)) {
-                if (const auto* targetTr = reg.try_get<TransformComponent>(m_Context.selectedEntity)) {
-                    pivot = glm::vec3(targetTr->worldMatrix[3]);
+            if (m_Context.selectedEntity != kNullEntity && m_Context.world->IsValid(m_Context.selectedEntity) &&
+                !m_Context.world->HasComponent(m_Context.selectedEntity, ComponentKind::SceneSettings)) {
+                TransformData targetTr{};
+                if (m_Context.world->GetTransform(m_Context.selectedEntity, targetTr)) {
+                    pivot = glm::vec3(targetTr.worldMatrix[3]);
                 }
             }
-            const float dist = std::max(0.75f, glm::length(camTr->position - pivot));
+            const float dist = std::max(0.75f, glm::length(camTr.position - pivot));
             const glm::vec2 delta = input.GetMouseDelta();
             const float sens = m_Context.preferences.mouseSensitivity;
-            camTr->rotationEuler.z -= delta.x * sens;
-            camTr->rotationEuler.x = std::clamp(camTr->rotationEuler.x - delta.y * sens, -89.0f, 89.0f);
+            camTr.rotationEuler.z -= delta.x * sens;
+            camTr.rotationEuler.x = std::clamp(camTr.rotationEuler.x - delta.y * sens, -89.0f, 89.0f);
 
-            const float newPitch = glm::radians(camTr->rotationEuler.x);
-            const float newYaw = glm::radians(camTr->rotationEuler.z);
+            const float newPitch = glm::radians(camTr.rotationEuler.x);
+            const float newYaw = glm::radians(camTr.rotationEuler.z);
             const glm::vec3 newForward = glm::normalize(glm::vec3{
                 std::cos(newPitch) * std::cos(newYaw),
                 std::cos(newPitch) * std::sin(newYaw),
                 std::sin(newPitch)
             });
-            camTr->position = pivot - newForward * dist;
+            camTr.position = pivot - newForward * dist;
+            cameraModified = true;
         } else if (input.IsMouseButtonDown(MouseButton::Right)) {
             const glm::vec2 delta = input.GetMouseDelta();
             const float sens = m_Context.preferences.mouseSensitivity;
-            camTr->rotationEuler.z -= delta.x * sens;
-            camTr->rotationEuler.x = std::clamp(camTr->rotationEuler.x - delta.y * sens, -89.0f, 89.0f);
+            camTr.rotationEuler.z -= delta.x * sens;
+            camTr.rotationEuler.x = std::clamp(camTr.rotationEuler.x - delta.y * sens, -89.0f, 89.0f);
 
             const float speed = m_Context.preferences.cameraMoveSpeed
                 * (input.IsKeyDown(KeyCode::LeftShift) ? m_Context.preferences.cameraFastMultiplier : 1.0f)
                 * deltaTime;
-            if (input.IsKeyDown(KeyCode::W)) camTr->position += forward * speed;
-            if (input.IsKeyDown(KeyCode::S)) camTr->position -= forward * speed;
-            if (input.IsKeyDown(KeyCode::D)) camTr->position += right * speed;
-            if (input.IsKeyDown(KeyCode::A)) camTr->position -= right * speed;
-            if (input.IsKeyDown(KeyCode::E)) camTr->position += up * speed;
-            if (input.IsKeyDown(KeyCode::Q)) camTr->position -= up * speed;
+            if (input.IsKeyDown(KeyCode::W)) camTr.position += forward * speed;
+            if (input.IsKeyDown(KeyCode::S)) camTr.position -= forward * speed;
+            if (input.IsKeyDown(KeyCode::D)) camTr.position += right * speed;
+            if (input.IsKeyDown(KeyCode::A)) camTr.position -= right * speed;
+            if (input.IsKeyDown(KeyCode::E)) camTr.position += up * speed;
+            if (input.IsKeyDown(KeyCode::Q)) camTr.position -= up * speed;
+            cameraModified = true;
+        }
+
+        if (cameraModified) {
+            m_Context.world->SetTransform(camId, camTr);
         }
     }
 
@@ -944,7 +933,7 @@ namespace Rvelent {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 4.0f));
         if (ImGui::BeginViewportSideBar("##BottomStatusBar", ImGui::GetMainViewport(), ImGuiDir_Down, 26.0f, flags)) {
             if (ImGui::BeginMenuBar()) {
-                const auto entityCount = m_Context.engine->GetActiveScene().GetRegistry().storage<entt::entity>().size();
+                const size_t entityCount = m_Context.world ? m_Context.world->GetEntityCount() : 0;
                 ImGui::TextDisabled("%s   |   Entities: %zu   |   Layout: %s",
                                     m_Context.isPIEPlaying ? "Playing (PIE)" : "Editing",
                                     entityCount,

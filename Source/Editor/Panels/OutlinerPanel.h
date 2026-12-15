@@ -1,7 +1,7 @@
 #pragma once
 
-#include <entt/entt.hpp>
 #include "Interfaces/Editor/IEditorPanel.h"
+#include "Interfaces/Framework/IWorldService.h"
 
 namespace Rvelent {
 
@@ -11,10 +11,10 @@ namespace Rvelent {
         void OnDraw(EditorContext& ctx) override;
 
     private:
-        void DrawEntityNode(EditorContext& ctx, entt::entity entity, entt::entity sceneRoot);
+        void DrawEntityNode(EditorContext& ctx, EntityId entity, EntityId sceneRoot);
 
         char m_Filter[128]{};
-        entt::entity m_PendingDelete = entt::null;
+        EntityId m_PendingDelete = kNullEntity;
     };
 
 }

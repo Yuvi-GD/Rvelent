@@ -1,20 +1,9 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <vector>
 
-#include "Kernel/Services/EventBus.h"
-#include "Kernel/Types.h"
-#include "Kernel/Export.h"
-#include "Kernel/Services/AddonRegistry.h"
-#include "Kernel/Services/BootProfile.h"
-#include "Kernel/KernelHost/Layer.h"
-#include "Kernel/Services/ServiceRegistry.h"
-#include "Kernel/Services/UpdateScheduler.h"
-#include "Runtime/Engine/Framework/GameManager.h"
-#include "Runtime/Engine/Framework/SceneContext.h"
-#include "Runtime/Engine/Scene/Scene.h"
-#include "Interfaces/Audio/IAudioSystem.h"
 #include "Interfaces/Core/IModule.h"
 #include "Interfaces/Platform/IInputSystem.h"
 #include "Interfaces/Platform/IWindow.h"
@@ -22,34 +11,45 @@
 #include "Interfaces/Render/IRenderer.h"
 #include "Interfaces/Threading/IJobSystem.h"
 #include "Interfaces/UI/IUISystem.h"
+#include "Kernel/Export.h"
+#include "Kernel/KernelHost/Layer.h"
+#include "Kernel/Services/AddonRegistry.h"
+#include "Kernel/Services/BootProfile.h"
+#include "Kernel/Services/EventBus.h"
+#include "Kernel/Services/ServiceRegistry.h"
+#include "Kernel/Services/UpdateScheduler.h"
+#include "Kernel/Types.h"
 
 namespace Rvelent {
 
     /**
      * @brief Thin multi-domain Engine Kernel implementing IModuleHost.
-     * Owns core services, module lifecycle, stage scheduler, active scene, and layers.
+     * Owns core services, add-on lifecycle, stage scheduler, and layers
+     * without hardcoding scene, gameplay, UI, or rendering backends.
      */
     class RvelentEngine final : public IModuleHost {
     public:
-        RvelentEngine();
-        ~RvelentEngine() override;
+        using BuiltinAddonRegistrar = std::function<void(AddonRegistry&)>;
+        using RenderViewBuilder = std::function<void(RenderSceneView&)>;
+        using SimulationActiveFn = std::function<bool()>;
 
-        void SetExecutablePath(const std::filesystem::path& exePath);
+        RV_KERNEL_API RvelentEngine();
+        RV_KERNEL_API ~RvelentEngine() override;
+
+        RV_KERNEL_API void SetExecutablePath(const std::filesystem::path& exePath);
         const std::filesystem::path& GetExecutablePath() const { return m_ExecutablePath; }
-        void RegisterModule(Scope<IModule> module);
+        RV_KERNEL_API void RegisterModule(Scope<IModule> module);
+        RV_KERNEL_API void SetBuiltinAddonRegistrar(BuiltinAddonRegistrar fn);
+        RV_KERNEL_API void SetRenderViewBuilder(RenderViewBuilder fn);
+        RV_KERNEL_API void SetSimulationActivePredicate(SimulationActiveFn fn);
 
-        RV_RUNTIME_API Result<void> Initialize(const BootSpec& spec);
-        RV_RUNTIME_API Result<void> Initialize(const WindowProps& windowProps = {}, bool editorMode = false);
-        RV_RUNTIME_API void Run();
-        RV_RUNTIME_API void RequestExit();
-        RV_RUNTIME_API void Shutdown();
+        RV_KERNEL_API Result<void> Initialize(const BootSpec& spec);
+        RV_KERNEL_API Result<void> Initialize(const WindowProps& windowProps = {}, bool editorMode = false);
+        RV_KERNEL_API void Run();
+        RV_KERNEL_API void RequestExit();
+        RV_KERNEL_API void Shutdown();
 
-        Result<void> OpenProject(const std::filesystem::path& rprojPath);
-
-        void PushLayer(Scope<Layer> layer);
-
-        void BeginPlay(bool isPIE);
-        void EndPlay();
+        RV_KERNEL_API void PushLayer(Scope<Layer> layer);
 
         // IModuleHost
         ServiceRegistry& GetServices() override { return m_Services; }
@@ -58,25 +58,23 @@ namespace Rvelent {
         EventBus& GetEventBus() override { return m_EventBus; }
         const WindowProps& GetBootWindowProps() const override { return m_BootWindowProps; }
         bool IsShippingBuild() const override;
+        bool IsHeadlessBoot() const override { return !m_BootSpec.requireWindow && !m_BootSpec.requireRenderer; }
 
         AddonRegistry& GetAddons() { return m_Addons; }
         const BootSpec& GetBootSpec() const { return m_BootSpec; }
         BootStage GetBootStage() const { return m_BootStage; }
+        bool IsEditorMode() const { return m_EditorMode; }
 
-        // Service-backed convenience getters
+        // Optional service-backed getters
         IWindow& GetWindow() { return m_Services.Get<IWindow>(); }
         IInputSystem& GetInput() { return m_Services.Get<IInputSystem>(); }
         IRenderer& GetRenderer() { return m_Services.Get<IRenderer>(); }
         IUISystem& GetRuntimeUI() { return m_Services.Get<IUISystem>(); }
         IJobSystem& GetJobSystem() { return m_Services.Get<IJobSystem>(); }
         IProfiler* GetProfiler() const { return m_Services.TryGet<IProfiler>(); }
-        Scene& GetActiveScene() { return *m_ActiveScene; }
-        GameManager& GetGameManager() { return *m_GameManager; }
 
     private:
         void RenderFrame();
-        void OnVfsMountsChanged(const VfsMountsChangedEvent&);
-        SceneContext MakeSceneContext(bool isPIE);
 
         BootSpec m_BootSpec;
         WindowProps m_BootWindowProps;
@@ -86,15 +84,16 @@ namespace Rvelent {
         UpdateScheduler m_Scheduler;
         BootStage m_BootStage = BootStage::Uninitialized;
 
-        Scope<Scene> m_ActiveScene;
-        Scope<GameManager> m_GameManager;
+        BuiltinAddonRegistrar m_BuiltinRegistrar;
+        RenderViewBuilder m_RenderViewBuilder;
+        SimulationActiveFn m_IsSimulationActive;
+
         EventBus m_EventBus;
         std::vector<Scope<Layer>> m_Layers;
 
         bool m_Initialized = false;
         bool m_Running = false;
         bool m_IsRenderingFrame = false;
-        bool m_IsPIE = false;
         bool m_EditorMode = false;
     };
 

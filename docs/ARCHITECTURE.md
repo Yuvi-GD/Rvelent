@@ -8,23 +8,21 @@ Rvelent is a modular **C++23** 3D game engine built around a thin Engine Kernel,
 
 ```mermaid
 flowchart TD
-    Program["RvelentProgram (Headless Kernel)"] --> Runtime["RvelentRuntime Kernel"]
-    Editor["RvelentEditor App (Shared ImGui + IEditorRenderBridge)"] --> Runtime
-    Game["RvelentGame App (Standalone Runtime)"] --> Runtime
+    Program["RvelentProgram (Headless / CLI / AI Extensions)"] --> Runtime["RvelentRuntime (SimulationSession, Project, Assets)"]
+    Game["RvelentGame (Standalone Launch)"] --> Runtime
+    Editor["RvelentEditor App (Detached ImGui Shell)"] --> Runtime
     SDK["RvelentSDK Interface"] --> Runtime
 
-    ExtModules[".rmodule Backends"] -.DynamicLibrary.-> SDK
-    Frameworks[".rframework Subsystems"] -.DynamicLibrary.-> SDK
+    ExtModules[".rmodule Backends (ECS_EnTT, Platform_SDL, Render_Diligent, ...)"] -.DynamicLibrary.-> SDK
+    Frameworks[".rframework Subsystems (Scene_EnTT -> IWorldService)"] -.DynamicLibrary.-> SDK
     RuntimePlugins[".rplugin Game Features"] -.DynamicLibrary.-> SDK
-    EditorExtensions[".rextension Editor Tools"] -.DynamicLibrary.-> SDK
+    Extensions[".rextension Editor & Runtime Tools"] -.DynamicLibrary.-> SDK
 
-    Runtime --> Kernel["Engine Kernel (ServiceRegistry, UpdateScheduler, AddonRegistry, EventBus, BootSpec, CrashGuard)"]
-    Kernel --> Interfaces["Abstract Interfaces (IWindow, IInputSystem, IJobSystem, IAssetImporter, IRenderer, IEditorRenderBridge, IUISystem, IAudioSystem, IPhysicsSystem, IProfiler)"]
-    Runtime --> Scene["Scene & Framework (EnTT Registry, HierarchyComponent, GameManager, SceneControllerBase)"]
-    Runtime --> Assets["VFS, AssetManager & MeshData"]
+    Runtime --> Kernel["RvelentKernel (ServiceRegistry, UpdateScheduler, AddonRegistry, EventBus, BootSpec, CrashGuard, VFS)"]
+    Kernel --> Interfaces["Source/Interfaces (IWindow, IInputSystem, IJobSystem, IAssetImporter, IRenderer, IEditorRenderBridge, IWorldService, ISimulationSession, IUISystem, IAudioSystem, IPhysicsSystem, IProfiler)"]
 ```
 
-**Core Boundary Rule:** `RvelentRuntime` links only OS/STL + EnTT/GLM/spdlog/nlohmann_json (zero `SDL3`, `DiligentCore`, `Tether`, or `Dear ImGui` dependencies). `RvelentEditor` links only `RvelentRuntime` + shared `imgui.dll` and drives rendering through `IEditorRenderBridge`. Subsystems register and resolve purely through typed `InterfaceId<T>` interfaces in `ServiceRegistry`.
+**Core Boundary Rule:** `RvelentKernel` links only `spdlog` + OS dynamic loading (zero `EnTT`, `SDL3`, `DiligentCore`, `Tether`, or `Dear ImGui`). `RvelentRuntime` adds only `Project`, `AssetManager`, and detached `SimulationSession`. `RvelentEditor` links only `RvelentRuntime` + `RvelentKernel` + shared `imgui.dll`, driving rendering through `IEditorRenderBridge` and world inspection through `IWorldService` + `ISimulationSession`.
 
 ---
 
@@ -49,9 +47,9 @@ flowchart TD
 1. **Service Locator (`ServiceRegistry`)**: Interfaces declare `RV_INTERFACE_NAME(Type)` and register implementations via `Register`, `Replace`, or DLL-safe `RegisterExternal`.
 2. **Stage Scheduler (`UpdateScheduler`)**: Modules attach priority-ordered callbacks across deterministic stages (`FrameStart`, `Input`, `FixedSimulation`, `Update`, `PreRender`, `Render`, `PostRender`, `UI`, `FrameEnd`, `Paused`).
 3. **Add-on Lifecycle (`AddonRegistry`)**: Discovers and validates add-on manifests and dependency graphs (`requiresAddons`, `requiresInterfaces`, and optional targets), starts built-in and dynamic modules through `IModule::Startup(IModuleHost&)`, and shuts them down in reverse order.
-4. **Data-Oriented ECS (`Scene`)**:
-   - Entities are `entt::entity` identifiers paired with composable components (`TagComponent`, `HierarchyComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, `RotatorComponent`, `SceneSettingsComponent`).
-   - Game flow delegates to `GameManager` (persistent) and `SceneControllerBase` (per-scene lifecycle) via `SceneContext`.
+4. **Detached Simulation & ECS Framework (`SimulationSession` + `Scene_EnTT`)**:
+   - `SimulationSession` (`ISimulationSession`) manages project open, level load/save, Play/Simulate/Step ticks, and `RenderSceneView` extraction independently of any UI layer.
+   - `Scene_EnTT` (`.rframework` requiring `ECS_EnTT` `.rmodule`) owns the EnTT registry, Z-Up components (`TagComponent`, `HierarchyComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, `RotatorComponent`, `SceneSettingsComponent`), `GameManager`, `SceneControllerBase`, and `SceneSerializer`, exposing them through `IWorldService`.
 
 ---
 
@@ -61,10 +59,10 @@ Rvelent separates extendability into four manifest-driven add-on kinds under `Ad
 
 | Add-on Kind | Manifest | Scope | Activation Control |
 | :--- | :--- | :--- | :--- |
-| **Engine Module** | `.rmodule` | `EngineRuntime` | `Config/EngineConfig.json` (`activeModules`) |
-| **Framework** | `.rframework` | `EngineRuntime` | `Config/EngineConfig.json` / `BootSpec` (`activeModules`) |
+| **Engine Module** | `.rmodule` | `EngineRuntime` | `Config/EngineConfig.json` (`activeModules`, `disabledAddons`) |
+| **Framework** | `.rframework` | `GameRuntime` / `EngineRuntime` | `Config/EngineConfig.json` (`activeModules`, `disabledAddons`) |
 | **Runtime Plugin** | `.rplugin` | `GameRuntime` | Project `.rproj` (`enabledPlugins`) |
-| **Editor Extension** | `.rextension` | `EditorOnly` | Editor host only (`IEditorExtension` / `IEditorHost`) |
+| **Extension** | `.rextension` | `EditorOnly` or `EngineRuntime` | `IEditorExtension` in Editor; non-Editor tools load in Headless/Game too |
 
 ### Security Boundaries
 
@@ -75,6 +73,4 @@ Rvelent separates extendability into four manifest-driven add-on kinds under `Ad
 
 ### Repository Source Package Builds
 
-The repository CMake project centrally discovers source packages under `Modules/*`, `Plugins/*`, and `Extensions/*`. Each source package keeps only source and manifest files; it does not own or require a package-local `CMakeLists.txt`. This is a repository build convenience only. A shipped `.dll`, `.dylib`, or `.so` is loaded through its manifest and C ABI without CMake.
-
-Core engine implementations live as `.rmodule` source packages under `Modules/*/Source`. They do not live under `Source/Plugins` and are not referenced by concrete implementation headers from `RvelentEngine`. Shared builds export these sources as ordinary dynamic modules; static and shipping builds compile the same sources as built-in `IModule` implementations and expose no duplicate C ABI exports.
+The repository CMake project centrally discovers source packages under `Addons/Modules/*`, `Addons/Frameworks/*`, `Addons/Plugins/*`, and `Addons/Extensions/*`. Each package declares its own third-party dependencies via `<AddonName>.cmake` referencing the root `ThirdParty/` directory, without owning a standalone `CMakeLists.txt`. Shared development builds (`RVELENT_SHARED_RUNTIME=ON`) compile source add-ons as ordinary shared libraries; static and shipping builds (`RVELENT_SHIPPING=ON`) compile selected modules/frameworks statically as built-in `IModule` implementations with external directory discovery disabled.

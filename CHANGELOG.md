@@ -12,6 +12,18 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-15 — 4-Layer `Source/` Architecture, `Scene_EnTT` Framework Extraction & Detached Simulation (`feat/modular-kernel`)
+- **Changed:**
+  - Reorganized `Source/` into 4 architectural layers + headless runner (`Source/Kernel/`, `Source/Interfaces/`, `Source/Runtime/`, `Source/Editor/`, `Source/Program/`), eliminating the `Source/Runtime/Core/` vs `Source/Runtime/Engine/Core/` duplication and removing `Source/Game/`.
+  - Purged all `EnTT`, `Scene`, and `GameManager` dependencies from `Source/` and `Render_Diligent`: replaced `EventBus` with pure standard C++, abstracted rendering inputs behind `RenderSceneView` (`IRenderer::RenderScene(const RenderSceneView&)`), moved `MeshGenerator` into `Addons/Modules/Render_Diligent/`, moved `Scene`, `Components`, `SceneSystem`, `SceneSerializer`, `GameManager`, `SceneControllerBase`, and `DefaultSceneController` into `Addons/Frameworks/Scene_EnTT/`, and backed `Addons/Modules/ECS_EnTT/` with a compiled `.rmodule` owning `EnTT`.
+  - Added `IWorldService` (`Source/Interfaces/Framework/IWorldService.h`) and detached `ISimulationSession` / `SimulationSession` (`Source/Runtime/Simulation/`), porting `OutlinerPanel`, `DetailsPanel`, `ViewportPanel`, `ContentBrowserPanel`, `EditorLayer`, `IGizmo`, and `Sample_SceneStats` off concrete EnTT types.
+  - Enabled non-`EditorOnly` `.rextension` loading and project/level/simulation CLI flags (`--project`, `--level`, `--simulate-steps`) in headless `RvelentProgram` (`IModuleHost::IsHeadlessBoot()`), and exposed **Frameworks** as a dedicated segment tab with `disabledAddons` config persistence in `AddonsPanel` and `SettingsPanel`.
+- **Verified:**
+  - Configured `windows-x64` (`cmake --preset windows-x64`) and sequentially built `RvelentProgram`, `RvelentGame`, `RvelentEditor`, `ECS_EnTT`, `Scene_EnTT`, `Threading_Default`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent`, `UI_Tether`, `Sample_Profiler`, `Sample_Telemetry`, and `Sample_SceneStats` cleanly (`exit code 0`).
+  - `dumpbin /DEPENDENTS` confirmed `RvelentKernel.dll`, `RvelentRuntime.dll`, `RvelentProgram.exe`, `RvelentGame.exe`, and `RvelentEditor.exe` have zero `EnTT`, `SDL3.dll`, `DiligentCore`, or `Tether` DLL dependencies (`RvelentEditor.exe` links only `RvelentRuntime.dll`, `RvelentKernel.dll`, `imgui.dll`, and CRT/Win32).
+  - `.\Bin\Debug\RvelentProgram.exe --project "Templates/ShowcaseProject/ShowcaseProject.rproj" --simulate-steps 5` dynamically loaded `ECS_EnTT.dll` and `Scene_EnTT.dll`, stepped 5 headless ticks (`entities=6`), and shut down cleanly (`exit code 0`).
+  - Smoke-tested `RvelentEditor.exe` and `RvelentGame.exe` (`--project Templates/ShowcaseProject/ShowcaseProject.rproj`): both `RUNNING_CLEAN` for 3s with zero stderr.
+
 ## 2026-12-15 — `AddonKind::Framework`, `ECS_EnTT` / `Scene_EnTT`, & Headless `RvelentProgram` (`feat/modular-kernel`)
 - **Changed:**
   - Enabled `AddonKind::Framework` (`.rframework`) in `AddonManifest`, `AddonRegistry` (including `HasAddonId` validation across active manifest-only add-ons), `CMakeLists.txt` (`Addons/Frameworks`), and `AddonsPanel` (grouped under the **Engine** tab alongside Modules).

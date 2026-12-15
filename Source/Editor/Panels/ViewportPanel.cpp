@@ -3,13 +3,11 @@
 #include <imgui.h>
 
 #include "Editor/Core/EditorContext.h"
-#include "Kernel/Services/EventBus.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Runtime/Engine/Scene/Components.h"
-#include "Runtime/Engine/Scene/Scene.h"
-#include "Runtime/Engine/Scene/SceneSerializer.h"
+#include "Interfaces/Framework/IWorldService.h"
 #include "Interfaces/Render/IRenderer.h"
 #include "Interfaces/UI/IUISystem.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Kernel/Services/EventBus.h"
 
 namespace Rvelent {
 
@@ -87,20 +85,23 @@ namespace Rvelent {
                     if (ImGui::BeginDragDropTarget()) {
                         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("RVELENT_ASSET_MESH")) {
                             const char* vpath = static_cast<const char*>(payload->Data);
-                            if (vpath && vpath[0] != '\0') {
-                                auto& scene = ctx.engine->GetActiveScene();
-                                const std::string before = SceneSerializer::SerializeToString(scene);
+                            if (vpath && vpath[0] != '\0' && ctx.world) {
+                                auto* world = ctx.world;
+                                const std::string before = world->SerializeToString();
                                 const std::filesystem::path p(vpath);
-                                const auto spawned = scene.CreateEntity(p.stem().string());
-                                auto& reg = scene.GetRegistry();
-                                reg.get<TransformComponent>(spawned).position = {0.0f, 0.0f, 0.5f};
-                                auto& mc = reg.emplace<MeshComponent>(spawned);
+                                const EntityId spawned = world->CreateEntity(p.stem().string());
+                                TransformData tr;
+                                tr.position = {0.0f, 0.0f, 0.5f};
+                                world->SetTransform(spawned, tr);
+                                world->AddComponent(spawned, ComponentKind::Mesh);
+                                MeshComponentData mc;
                                 mc.assetPath = vpath;
                                 mc.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                                world->SetMesh(spawned, mc);
                                 if (ctx.commitSceneUndoFn) {
                                     ctx.commitSceneUndoFn("Drop Mesh in Viewport", before);
                                 }
-                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(spawned))});
+                                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{spawned});
                             }
                         }
                         ImGui::EndDragDropTarget();

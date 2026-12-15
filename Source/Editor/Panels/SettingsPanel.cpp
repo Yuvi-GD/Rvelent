@@ -115,6 +115,14 @@ namespace Rvelent {
                         }
                     }
                 }
+                if (j.contains("disabledAddons") && j["disabledAddons"].is_array()) {
+                    ctx.engineConfig.disabledAddons.clear();
+                    for (const auto& item : j["disabledAddons"]) {
+                        if (item.is_string()) {
+                            ctx.engineConfig.disabledAddons.push_back(item.get<std::string>());
+                        }
+                    }
+                }
             } catch (...) {}
         }
     }
@@ -157,6 +165,9 @@ namespace Rvelent {
                 activeObj[iface] = modId;
             }
             j["activeModules"] = std::move(activeObj);
+        }
+        if (!ctx.engineConfig.disabledAddons.empty()) {
+            j["disabledAddons"] = ctx.engineConfig.disabledAddons;
         }
         if (std::ofstream out(path, std::ios::binary | std::ios::trunc); out) {
             out << j.dump(2);

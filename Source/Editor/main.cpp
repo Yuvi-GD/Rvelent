@@ -7,6 +7,7 @@
 #include "Editor/Core/EditorLayer.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
+#include "Runtime/Simulation/SimulationSession.h"
 
 #if defined(_WIN32)
 extern "C" {
@@ -43,15 +44,21 @@ int main(int argc, char** argv) {
     if (argc > 0 && argv[0]) {
         engine.SetExecutablePath(argv[0]);
     }
+
+    Rvelent::SimulationSession session;
+    session.BindKernel(engine);
+
     if (auto res = engine.Initialize(windowProps, true); !res) {
         RV_CORE_ERROR("Engine initialization failed: {}", res.error().message);
         return -1;
     }
 
+    session.AttachToInitializedKernel();
+
     for (int i = 1; i + 1 < argc; ++i) {
         if (std::string_view(argv[i]) == "--project") {
             const std::filesystem::path rprojPath(argv[i + 1]);
-            if (auto projRes = engine.OpenProject(rprojPath); !projRes) {
+            if (auto projRes = session.OpenProject(rprojPath, true); !projRes) {
                 RV_CORE_WARN("Failed to open CLI project '{}': {}", rprojPath.string(), projRes.error().message);
             }
             break;
@@ -60,6 +67,7 @@ int main(int argc, char** argv) {
 
     engine.PushLayer(Rvelent::CreateScope<Rvelent::EditorLayer>());
     engine.Run();
+    session.DetachFromKernel();
     engine.Shutdown();
 
     return 0;

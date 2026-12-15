@@ -107,6 +107,21 @@ namespace Rvelent {
             }
         }
 
+        bool IsAddonDisabledInConfig(const EditorContext& ctx, std::string_view id) {
+            return std::find(ctx.engineConfig.disabledAddons.begin(), ctx.engineConfig.disabledAddons.end(), id) !=
+                   ctx.engineConfig.disabledAddons.end();
+        }
+
+        void SetAddonDisabledInConfig(EditorContext& ctx, std::string_view id, bool disabled) {
+            auto& list = ctx.engineConfig.disabledAddons;
+            auto it = std::find(list.begin(), list.end(), id);
+            if (disabled && it == list.end()) {
+                list.emplace_back(id);
+            } else if (!disabled && it != list.end()) {
+                list.erase(it);
+            }
+        }
+
         bool IsProviderSelected(const AddonManifest& manifest, const EditorContext& ctx) {
             if (manifest.provides.empty()) {
                 return false;
@@ -158,7 +173,10 @@ namespace Rvelent {
             !ctx.engine->GetAddons().GetTrustStore().IsTrusted(m.id)) {
             return false;
         }
-        if (m.kind == AddonKind::Module && !m.provides.empty()) {
+        if (IsAddonDisabledInConfig(ctx, m.id)) {
+            return false;
+        }
+        if ((m.kind == AddonKind::Module || m.kind == AddonKind::Framework) && !m.provides.empty()) {
             return IsProviderSelected(m, ctx) || record.status == AddonStatus::Active;
         }
         if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project && !record.isBuiltin) {
@@ -175,7 +193,7 @@ namespace Rvelent {
         if (record.status == AddonStatus::Untrusted) {
             return true;
         }
-        if (m.kind == AddonKind::Module && !m.provides.empty()) {
+        if (m.kind == AddonKind::Module || m.kind == AddonKind::Framework) {
             return true;
         }
         if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project && !record.isBuiltin) {
@@ -194,14 +212,15 @@ namespace Rvelent {
             return;
         }
 
-        if (m.kind == AddonKind::Module && !m.provides.empty()) {
-            if (wantEnable) {
+        if (m.kind == AddonKind::Module || m.kind == AddonKind::Framework) {
+            SetAddonDisabledInConfig(ctx, m.id, !wantEnable);
+            if (wantEnable && !m.provides.empty()) {
                 for (const auto& iface : m.provides) {
                     ctx.engineConfig.activeModules[iface] = m.id;
                 }
-                if (m.requiresRestart) {
-                    ctx.restartRequired = true;
-                }
+            }
+            if (m.requiresRestart) {
+                ctx.restartRequired = true;
             }
             return;
         }
@@ -230,8 +249,8 @@ namespace Rvelent {
         const auto& records = ctx.engine->GetAddons().GetAddonRecords();
 
         if (ImGui::Begin("Add-ons", &m_Open)) {
-            const char* segmentNames[] = {"Engine", "Extensions", "Plugins"};
-            if (EditorWidgets::SegmentedTabs(segmentNames, 3, m_SegmentIdx)) {
+            const char* segmentNames[] = {"Modules", "Frameworks", "Extensions", "Plugins"};
+            if (EditorWidgets::SegmentedTabs(segmentNames, 4, m_SegmentIdx)) {
                 m_SelectedCategory.clear();
             }
 
@@ -249,9 +268,10 @@ namespace Rvelent {
             std::map<std::string, std::vector<const AddonRecord*>> groupedByCategory;
             for (const auto& rec : records) {
                 const bool matchesTab =
-                    (m_SegmentIdx == 0 && (rec.manifest.kind == AddonKind::Module || rec.manifest.kind == AddonKind::Framework)) ||
-                    (m_SegmentIdx == 1 && rec.manifest.kind == AddonKind::Extension) ||
-                    (m_SegmentIdx == 2 && rec.manifest.kind == AddonKind::Plugin);
+                    (m_SegmentIdx == 0 && rec.manifest.kind == AddonKind::Module) ||
+                    (m_SegmentIdx == 1 && rec.manifest.kind == AddonKind::Framework) ||
+                    (m_SegmentIdx == 2 && rec.manifest.kind == AddonKind::Extension) ||
+                    (m_SegmentIdx == 3 && rec.manifest.kind == AddonKind::Plugin);
                 if (!matchesTab) {
                     continue;
                 }
@@ -282,8 +302,9 @@ namespace Rvelent {
                 ImGui::Spacing();
 
                 const char* groupHeader =
-                    m_SegmentIdx == 0 ? "MODULES & SUBSYSTEMS" :
-                    m_SegmentIdx == 1 ? "EDITOR EXTENSIONS" :
+                    m_SegmentIdx == 0 ? "MODULES" :
+                    m_SegmentIdx == 1 ? "FRAMEWORKS" :
+                    m_SegmentIdx == 2 ? "EXTENSIONS" :
                                         "PLUGINS";
                 ImGui::Separator();
                 ImGui::TextDisabled("%s", groupHeader);

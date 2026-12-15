@@ -1,9 +1,10 @@
 #include <filesystem>
 #include <string_view>
 
-#include "Game/GameLayer.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
+#include "Runtime/Project/Project.h"
+#include "Runtime/Simulation/SimulationSession.h"
 
 #if defined(_WIN32)
 extern "C" {
@@ -17,6 +18,9 @@ int main(int argc, char** argv) {
     if (argc > 0 && argv[0]) {
         engine.SetExecutablePath(argv[0]);
     }
+
+    Rvelent::SimulationSession session;
+    session.BindKernel(engine);
 
     Rvelent::BootSpec bootSpec;
     bootSpec.role = Rvelent::WorkspaceRole::Game;
@@ -41,14 +45,18 @@ int main(int argc, char** argv) {
         return -1;
     }
 
+    session.AttachToInitializedKernel();
+
     if (!projectArg.empty()) {
-        if (auto projRes = engine.OpenProject(projectArg); !projRes) {
+        if (auto projRes = session.OpenProject(projectArg, false); !projRes) {
             RV_CORE_WARN("Failed to open CLI project '{}': {}", projectArg.string(), projRes.error().message);
         }
     }
 
-    engine.PushLayer(Rvelent::CreateScope<Rvelent::GameLayer>());
+    session.StartSimulation(false, false);
     engine.Run();
+    session.StopSimulation(false);
+    session.DetachFromKernel();
     engine.Shutdown();
 
     return 0;

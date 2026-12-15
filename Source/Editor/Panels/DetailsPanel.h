@@ -1,8 +1,7 @@
 #pragma once
 
-#include <entt/entt.hpp>
-
 #include "Interfaces/Editor/IEditorPanel.h"
+#include "Interfaces/Framework/IWorldService.h"
 
 namespace Rvelent {
 
@@ -21,7 +20,7 @@ namespace Rvelent {
             Rotator
         };
 
-        entt::entity m_LastEntity = entt::null;
+        EntityId m_LastEntity = kNullEntity;
         ComponentFilter m_SelectedComponent = ComponentFilter::All;
     };
 
