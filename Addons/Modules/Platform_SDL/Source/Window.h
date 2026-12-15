@@ -31,6 +31,7 @@ namespace Rvelent {
 
         void SetVSync(bool enabled) override { m_VSync = enabled; }
         bool IsVSync() const override { return m_VSync; }
+        void RequestClose() override { m_CloseRequested = true; }
         bool IsCloseRequested() const override { return m_CloseRequested; }
         bool WasResized() const override { return m_Resized; }
         void ClearResizedFlag() override { m_Resized = false; }

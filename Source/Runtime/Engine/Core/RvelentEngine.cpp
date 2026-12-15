@@ -1,8 +1,10 @@
 #include "Runtime/Engine/Core/RvelentEngine.h"
 
 #include <chrono>
-#include "Runtime/Engine/Core/BuiltinModules.h"
+#include <thread>
+#include "Runtime/Core/Diagnostics/CrashGuard.h"
 #include "Runtime/Core/Diagnostics/Log.h"
+#include "Runtime/Engine/Core/BuiltinModules.h"
 #include "Runtime/Core/IO/VFS.h"
 #include "Runtime/Engine/Assets/AssetManager.h"
 #include "Runtime/Engine/Project/Project.h"
@@ -41,12 +43,36 @@ namespace Rvelent {
     }
 
     Result<void> RvelentEngine::Initialize(const WindowProps& windowProps, bool editorMode) {
-        m_BootWindowProps = windowProps;
-        m_EditorMode = editorMode;
+        BootSpec spec;
+        spec.role = editorMode ? WorkspaceRole::Editor : WorkspaceRole::Game;
+        spec.windowProps = windowProps;
+        spec.requireWindow = true;
+        spec.requireRenderer = true;
+        spec.allowExternalAddons = !IsShippingBuild();
+        return Initialize(spec);
+    }
 
-        // 1. Core Foundation
+    Result<void> RvelentEngine::Initialize(const BootSpec& spec) {
+        m_BootSpec = spec;
+        m_BootWindowProps = spec.windowProps;
+        m_EditorMode = (spec.role == WorkspaceRole::Editor);
+
+        const char* roleName =
+            spec.role == WorkspaceRole::Headless ? "Headless" :
+            spec.role == WorkspaceRole::App      ? "App" :
+            spec.role == WorkspaceRole::Editor   ? "Editor" : "Game";
+
+        // 1. Core Foundation & Crash Guard
         Log::Init();
-        RV_CORE_INFO("Initializing Rvelent Kernel ({} mode)...", IsShippingBuild() ? "Shipping" : (m_EditorMode ? "Editor" : "Dev Runtime"));
+        CrashGuard::BeginBoot(roleName);
+        if (const std::string quarantined = CrashGuard::ConsumePreviousCrashedAddon(); !quarantined.empty()) {
+            RV_CORE_WARN("Previous boot crashed while loading add-on '{}'; quarantining for this session", quarantined);
+            m_Addons.SetQuarantinedAddon(quarantined);
+        }
+
+        RV_CORE_INFO("Initializing Rvelent Kernel ({} / {} mode)...",
+                     roleName,
+                     IsShippingBuild() ? "Shipping" : "Dev");
         VFS::Initialize();
         m_BootStage = BootStage::CoreReady;
 
@@ -57,7 +83,9 @@ namespace Rvelent {
         #if !defined(RVELENT_BUILD_SHARED) || !RVELENT_BUILD_SHARED
         RegisterBuiltinModules(m_Addons);
         #endif
-        m_Addons.DiscoverAndPrepareEngineModules(*this);
+        if (spec.allowExternalAddons) {
+            m_Addons.DiscoverAndPrepareEngineModules(*this);
+        }
         m_BootStage = BootStage::ModulesLoaded;
 
         if (auto modRes = m_Addons.StartupAll(*this); !modRes) {
@@ -65,15 +93,23 @@ namespace Rvelent {
         }
 
         // 3. Engine Plugins & Editor Extensions (only in non-shipping builds)
-        m_Addons.DiscoverAndLoadEngineAddons(*this, m_EditorMode);
+        if (spec.allowExternalAddons) {
+            m_Addons.DiscoverAndLoadEngineAddons(*this, m_EditorMode);
+        }
+
+        for (const auto& reqAddon : spec.requiredAddons) {
+            if (!m_Addons.HasAddonId(reqAddon)) {
+                return std::unexpected(Error{"BootSpec missing required add-on '" + reqAddon + "'"});
+            }
+        }
 
         auto* window = m_Services.TryGet<IWindow>();
-        if (!window || !window->GetNativeHandle()) {
+        if (spec.requireWindow && (!window || !window->GetNativeHandle())) {
             return std::unexpected(Error{"No valid IWindow service registered by platform module"});
         }
 
         auto* renderer = m_Services.TryGet<IRenderer>();
-        if (!renderer) {
+        if (spec.requireRenderer && !renderer) {
             return std::unexpected(Error{"No IRenderer service registered by render module"});
         }
 
@@ -81,27 +117,39 @@ namespace Rvelent {
         m_GameManager = CreateScope<GameManager>();
         m_BootStage = BootStage::ServicesReady;
 
-        renderer->SetUIOverlayCallback([this]() {
-            for (const auto& layer : m_Layers) {
-                layer->OnUIRender();
-            }
-        });
+        if (renderer) {
+            renderer->SetUIOverlayCallback([this]() {
+                for (const auto& layer : m_Layers) {
+                    layer->OnUIRender();
+                }
+            });
+        }
 
-        window->SetLiveResizeCallback([this](uint32_t width, uint32_t height) {
-            auto* r = m_Services.TryGet<IRenderer>();
-            if (!m_Initialized || !m_Running || m_IsRenderingFrame || !r) {
-                return;
-            }
-            r->Resize(width, height);
-            RenderFrame();
-        });
+        if (window) {
+            window->SetLiveResizeCallback([this](uint32_t width, uint32_t height) {
+                auto* r = m_Services.TryGet<IRenderer>();
+                if (!m_Initialized || !m_Running || m_IsRenderingFrame || !r) {
+                    return;
+                }
+                r->Resize(width, height);
+                RenderFrame();
+            });
+        }
 
         m_BootStage = BootStage::AssetsReady;
         m_Initialized = true;
+        CrashGuard::MarkBootSucceeded();
         RV_CORE_INFO("Rvelent Kernel initialized ({} modules, renderer '{}')",
                      m_Addons.GetLoadedDescriptors().size(),
-                     renderer->GetBackendName());
+                     renderer ? renderer->GetBackendName() : "Headless");
         return {};
+    }
+
+    void RvelentEngine::RequestExit() {
+        m_Running = false;
+        if (auto* window = m_Services.TryGet<IWindow>()) {
+            window->RequestClose();
+        }
     }
 
     Result<void> RvelentEngine::OpenProject(const std::filesystem::path& rprojPath) {
@@ -175,7 +223,7 @@ namespace Rvelent {
         }
 
         auto* window = m_Services.TryGet<IWindow>();
-        if (!window) {
+        if (!window && m_BootSpec.requireWindow) {
             return;
         }
 
@@ -183,7 +231,7 @@ namespace Rvelent {
         m_Running = true;
         auto lastTime = std::chrono::steady_clock::now();
 
-        while (m_Running && !window->IsCloseRequested()) {
+        while (m_Running && (!window || !window->IsCloseRequested())) {
             const auto now = std::chrono::steady_clock::now();
             const float dt = std::chrono::duration<float>(now - lastTime).count();
             lastTime = now;
@@ -195,19 +243,21 @@ namespace Rvelent {
                 input->BeginFrame();
             }
 
-            window->PollEvents([this, input](const void* nativeEvent) {
-                if (input) {
-                    input->ProcessNativeEvent(nativeEvent, m_EventBus);
-                }
-                for (const auto& layer : m_Layers) {
-                    layer->OnRawEvent(nativeEvent);
-                }
-            });
+            if (window) {
+                window->PollEvents([this, input](const void* nativeEvent) {
+                    if (input) {
+                        input->ProcessNativeEvent(nativeEvent, m_EventBus);
+                    }
+                    for (const auto& layer : m_Layers) {
+                        layer->OnRawEvent(nativeEvent);
+                    }
+                });
+            }
 
             m_Scheduler.DispatchStage(UpdateStage::Input, dt);
             m_EventBus.Dispatch();
 
-            if (window->WasResized()) {
+            if (window && window->WasResized()) {
                 if (auto* renderer = m_Services.TryGet<IRenderer>()) {
                     renderer->Resize(window->GetWidth(), window->GetHeight());
                 }
@@ -240,7 +290,11 @@ namespace Rvelent {
                 layer->OnUpdate(dt);
             }
 
-            RenderFrame();
+            if (m_Services.TryGet<IRenderer>()) {
+                RenderFrame();
+            } else {
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            }
             m_Scheduler.DispatchStage(UpdateStage::FrameEnd, dt);
         }
     }
