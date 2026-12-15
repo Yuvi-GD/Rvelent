@@ -25,6 +25,9 @@ namespace Rvelent {
 
         uint32_t GetWidth() const override { return m_Width; }
         uint32_t GetHeight() const override { return m_Height; }
+        float GetDisplayScale() const override {
+            return m_Window ? SDL_GetWindowDisplayScale(m_Window) : 1.0f;
+        }
 
         void* GetNativeWindow() const override { return m_Window; }
         void* GetNativeHandle() const override;

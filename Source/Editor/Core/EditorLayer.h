@@ -12,15 +12,12 @@
 #include "Editor/Panels/IEditorPanel.h"
 #include "Runtime/Engine/Core/Layer.h"
 
-namespace Diligent {
-    class ImGuiImplDiligent;
-}
-
 namespace Rvelent {
 
     struct KeyPressedEvent;
     struct EntitySelectedEvent;
     class AddonsPanel;
+    class IEditorRenderBridge;
     class SettingsPanel;
     class UndoHistoryPanel;
 
@@ -75,7 +72,7 @@ namespace Rvelent {
 
         EditorContext m_Context;
         ImGuiEditorUI m_EditorUI;
-        std::unique_ptr<Diligent::ImGuiImplDiligent> m_ImGuiDiligent;
+        IEditorRenderBridge* m_RenderBridge = nullptr;
         std::vector<Scope<IEditorPanel>> m_Panels;
         std::vector<CustomMenuAction> m_ExtensionMenus;
         std::vector<BoundEditorExtension> m_BoundExtensions;
