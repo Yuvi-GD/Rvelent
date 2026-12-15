@@ -6,7 +6,6 @@
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
-#include <SDL3/SDL_loadso.h>
 
 #include "Runtime/Core/Diagnostics/Log.h"
 #include "Runtime/Core/IO/VFS.h"
@@ -304,18 +303,19 @@ namespace Rvelent {
                 continue;
             }
 
-            SDL_SharedObject* so = SDL_LoadObject(binPath.string().c_str());
-            if (!so) {
-                RV_CORE_ERROR("Failed loading '{}' ({}): {}", manifest.id, binPath.filename().string(), SDL_GetError());
-                UpsertAddonRecord(manifest, AddonStatus::LoadFailed, SDL_GetError(), false, true);
+            DynamicLibrary lib;
+            std::string loadErr;
+            if (!lib.Load(binPath, loadErr)) {
+                RV_CORE_ERROR("Failed loading '{}' ({}): {}", manifest.id, binPath.filename().string(), loadErr);
+                UpsertAddonRecord(manifest, AddonStatus::LoadFailed, loadErr, false, true);
                 continue;
             }
 
             using ExportFn = const ModuleBinaryExport* (*)();
-            auto exportFn = reinterpret_cast<ExportFn>(SDL_LoadFunction(so, "RvelentExportModule"));
+            auto exportFn = reinterpret_cast<ExportFn>(lib.GetSymbol("RvelentExportModule"));
             if (!exportFn) {
                 RV_CORE_ERROR("Binary '{}' does not export RvelentExportModule", binPath.filename().string());
-                SDL_UnloadObject(so);
+                lib.Unload();
                 UpsertAddonRecord(manifest, AddonStatus::IncompatibleABI, "Missing RvelentExportModule entry point", false, true);
                 continue;
             }
@@ -324,14 +324,14 @@ namespace Rvelent {
             if (!exp || exp->magic != kModuleMagic || exp->abiVersion != kModuleAbiVersion ||
                 exp->isDebugBuild != kModuleIsDebugBuild || !exp->createModuleFn || !exp->destroyModuleFn) {
                 RV_CORE_ERROR("ABI or build configuration mismatch in add-on '{}'", manifest.id);
-                SDL_UnloadObject(so);
+                lib.Unload();
                 UpsertAddonRecord(manifest, AddonStatus::IncompatibleABI, "ABI or Debug/Release build mismatch", false, true);
                 continue;
             }
 
             IModule* modPtr = exp->createModuleFn();
             if (!modPtr) {
-                SDL_UnloadObject(so);
+                lib.Unload();
                 UpsertAddonRecord(manifest, AddonStatus::LoadFailed, "Add-on constructor returned null", false, true);
                 continue;
             }
@@ -347,7 +347,7 @@ namespace Rvelent {
                 if (auto startRes = modPtr->Startup(host); !startRes) {
                     RV_CORE_ERROR("Failed starting dynamic add-on '{}': {}", manifest.id, startRes.error().message);
                     exp->destroyModuleFn(modPtr);
-                    SDL_UnloadObject(so);
+                    lib.Unload();
                     UpsertAddonRecord(manifest, AddonStatus::LoadFailed, startRes.error().message, false, true);
                     continue;
                 }
@@ -356,7 +356,7 @@ namespace Rvelent {
             }
 
             m_SharedObjects.push_back(LoadedSharedObject{
-                .handle = so,
+                .library = lib,
                 .addonId = manifest.id,
                 .kind = manifest.kind,
                 .instance = modPtr,
@@ -379,7 +379,7 @@ namespace Rvelent {
             return;
         }
         m_TrustStore.Load();
-        auto modules = AddonManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Modules", AddonKind::Module, AddonOrigin::Engine);
+        auto modules = AddonManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Addons" / "Modules", AddonKind::Module, AddonOrigin::Engine);
 
         // Repository source modules are engine-owned build targets; external binaries still require trust approval.
         for (const auto& manifest : modules) {
@@ -437,13 +437,13 @@ namespace Rvelent {
         if (host.IsShippingBuild()) {
             return;
         }
-        const auto& engineRoot = VFS::GetEngineRoot();
+        const auto& addonsRoot = VFS::GetEngineRoot() / "Addons";
 
-        auto plugins = AddonManifestIO::DiscoverInDirectory(engineRoot / "Plugins", AddonKind::Plugin, AddonOrigin::Engine);
+        auto plugins = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Plugins", AddonKind::Plugin, AddonOrigin::Engine);
         LoadManifestList(host, std::move(plugins), nullptr, true);
 
         if (includeEditorExtensions) {
-            auto extensions = AddonManifestIO::DiscoverInDirectory(engineRoot / "Extensions", AddonKind::Extension, AddonOrigin::Engine);
+            auto extensions = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Extensions", AddonKind::Extension, AddonOrigin::Engine);
             LoadManifestList(host, std::move(extensions), nullptr, true);
         }
     }
@@ -598,9 +598,7 @@ namespace Rvelent {
                     dyn.destroyFn(dyn.instance);
                 }
             }
-            if (dyn.handle) {
-                SDL_UnloadObject(dyn.handle);
-            }
+            dyn.library.Unload();
             RV_CORE_INFO("Unloaded dynamic add-on '{}'", dyn.addonId);
         }
 
@@ -635,11 +633,11 @@ namespace Rvelent {
         std::vector<LoadedSharedObjectInfo> out;
         out.reserve(m_SharedObjects.size());
         for (const auto& dyn : m_SharedObjects) {
-            if (dyn.handle) {
+            if (dyn.library.IsLoaded()) {
                 out.push_back(LoadedSharedObjectInfo{
                     .addonId = dyn.addonId,
                     .kind = dyn.kind,
-                    .handle = dyn.handle
+                    .library = dyn.library
                 });
             }
         }

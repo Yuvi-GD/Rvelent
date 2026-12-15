@@ -1,4 +1,4 @@
-#include "Modules/Render_Diligent/Source/DiligentRenderer.h"
+#include "Addons/Modules/Render_Diligent/Source/DiligentRenderer.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Interfaces/Assets/IAssetImporter.h"
 #include "Runtime/Interfaces/Core/IModule.h"

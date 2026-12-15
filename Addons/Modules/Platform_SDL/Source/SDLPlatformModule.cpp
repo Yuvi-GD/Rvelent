@@ -1,5 +1,5 @@
-#include "Modules/Platform_SDL/Source/SDLInput.h"
-#include "Modules/Platform_SDL/Source/Window.h"
+#include "Addons/Modules/Platform_SDL/Source/SDLInput.h"
+#include "Addons/Modules/Platform_SDL/Source/Window.h"
 #include "Runtime/Engine/Core/ServiceRegistry.h"
 #include "Runtime/Interfaces/Core/IModule.h"
 

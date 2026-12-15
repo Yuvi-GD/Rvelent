@@ -12,6 +12,17 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-15 — Pure RvelentCore, Global ThirdParty Per-Addon CMake & Unified `Addons/` (`feat/modular-kernel`)
+- **Changed:**
+  - Added cross-platform `DynamicLibrary` and `OSProcess::LaunchDetached` in `Source/Runtime/Core/Platform/OSProcess.h/.cpp` and added flushed file logging (`Logs/Rvelent.log`) in `Log.cpp`, removing `SDL3` from `RvelentRuntime` and `AddonRegistry`.
+  - Consolidated `Modules/`, `Plugins/`, and `Extensions/` into `Addons/{Modules,Plugins,Extensions}` (with `Addons/Frameworks/` placeholder) and updated `AddonRegistry` discovery roots.
+  - Added per-addon `<AddonName>.cmake` entry points (`Platform_SDL.cmake`, `Render_Diligent.cmake`, `Assets_glTF.cmake`, `UI_Tether.cmake`) using `rv_use_thirdparty(...)` against the single root `ThirdParty/` directory, stripping `SDL3`, `DiligentCore`, `DiligentTools`, `Tether`, `tinygltf`, and `stb` from `RvelentRuntime` and `RvelentSDK`.
+  - Kept `Threading_Default` as a default-enabled `.rmodule` rather than bloating `RvelentCore`.
+- **Verified:**
+  - Built `RvelentEditor`, `RvelentGame`, and all 8 Add-on DLLs cleanly (`exit code 0`).
+  - `dumpbin /DEPENDENTS Bin\Debug\RvelentRuntime.dll` confirmed zero `SDL3.dll`, Diligent, or Tether dependencies on `RvelentRuntime.dll`.
+  - Smoke-tested `RvelentEditor.exe` and `RvelentGame.exe` (`--project Templates/ShowcaseProject/ShowcaseProject.rproj`): both stayed `RUNNING_CLEAN` for 3s with zero stderr and wrote `Logs/Rvelent.log`.
+
 ## 2026-12-15 — Unified Add-on Model & Settings-Style Add-ons UI (`feat/modular-kernel`)
 - **Changed:**
   - Refactored `PackageManifest` / `ModuleRegistry` / `PackagesPanel` into `AddonManifest`, `AddonRegistry`, `AddonTrustStore` (`Config/TrustedAddons.json` with legacy `TrustedPackages.json` read fallback), and `AddonsPanel`.
