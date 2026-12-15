@@ -31,14 +31,14 @@ Prefer building new subsystems, backends, or tools as standalone modular package
 - **Runtime Plugins (`.rplugin`):** Implement gameplay/runtime features enabled per project via `.rproj` (`enabledPlugins`).
 - **Editor Extensions (`.rextension`):** Export `RV_EXPORT_EDITOR_EXTENSION` implementing `IEditorExtension` (`OnRegister(IEditorHost&)`) to add menus, spawn presets, or panels cleanly without polluting `RvelentRuntime`.
 
-To test external native packages in **Rvelent Editor**, open **Window -> Modules & Plugins**, click **Review & Trust...**, approve the binary into your local `Config/TrustedPackages.json`, and click **Save & Restart**.
+To test external native packages in **Rvelent Editor**, open **Window -> Add-ons**, click **Review & Trust...**, approve the binary, then choose **Save & Restart** in the global restart prompt.
 
 ---
 
 ## Commit, Documentation & Handoff Hygiene
 
 1. **Logical Commits:** Split multi-domain changes into clean, single-purpose commits (`feat(...)`, `fix(...)`, `docs(...)`).
-2. **Keep Local Files Uncommitted:** Never commit `Config/TrustedPackages.json`, `imgui.ini`, `Projects/`, `Bin/`, or `build/`.
+2. **Keep Local Files Uncommitted:** Never commit `Config/TrustedAddons.json`, legacy `Config/TrustedPackages.json`, `imgui.ini`, `Projects/`, `Bin/`, or `build/`.
 3. **Update Shared Context Before Wrapping Up:**
    - Prepend a concise dated entry to [CHANGELOG.md](CHANGELOG.md) summarizing what changed, which symbols/interfaces were added or touched, and what checks passed.
    - Update [docs/ROADMAP.md](docs/ROADMAP.md) if a planned item moved to `In Progress` or `Completed`.

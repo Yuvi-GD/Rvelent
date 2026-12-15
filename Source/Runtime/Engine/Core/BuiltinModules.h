@@ -2,8 +2,8 @@
 
 namespace Rvelent {
 
-    class ModuleRegistry;
+    class AddonRegistry;
 
-    void RegisterBuiltinModules(ModuleRegistry& registry);
+    void RegisterBuiltinModules(AddonRegistry& registry);
 
 }

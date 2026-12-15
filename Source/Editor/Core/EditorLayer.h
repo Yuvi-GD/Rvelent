@@ -20,7 +20,7 @@ namespace Rvelent {
 
     struct KeyPressedEvent;
     struct EntitySelectedEvent;
-    class PackagesPanel;
+    class AddonsPanel;
     class SettingsPanel;
     class UndoHistoryPanel;
 
@@ -61,6 +61,7 @@ namespace Rvelent {
         void BuildDefaultDockLayout(unsigned int dockspaceId);
         void DrawMainMenuBar();
         void DrawBottomStatusBar();
+        void DrawRestartPrompt();
 
         void OpenProjectAndLoadStartup(const std::filesystem::path& rprojPath);
         void CreateNewFolder(const std::string& folderName);
@@ -78,14 +79,17 @@ namespace Rvelent {
         std::vector<Scope<IEditorPanel>> m_Panels;
         std::vector<CustomMenuAction> m_ExtensionMenus;
         std::vector<BoundEditorExtension> m_BoundExtensions;
-        PackagesPanel* m_PackagesPanel = nullptr;
+        AddonsPanel* m_AddonsPanel = nullptr;
         SettingsPanel* m_SettingsPanel = nullptr;
         UndoHistoryPanel* m_UndoHistoryPanel = nullptr;
         ProjectModals m_Modals;
 
         std::string m_SceneBackupJson;
+        EngineLaunchConfig m_EngineConfigBeforeRestart;
+        std::vector<std::string> m_ProjectPluginsBeforeRestart;
+        std::vector<std::string> m_TrustedAddonsBeforeRestart;
         bool m_FocusContentTabOnce = false;
-        bool m_FocusPackagesOnce = false;
+        bool m_FocusAddonsOnce = false;
         bool m_FocusSettingsTabOnce = false;
         bool m_FocusUndoHistoryOnce = false;
     };

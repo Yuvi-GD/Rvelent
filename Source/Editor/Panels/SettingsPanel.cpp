@@ -195,7 +195,8 @@ namespace Rvelent {
             ImGui::InputTextWithHint("##SettingsSearch", "Search settings...", m_Search, sizeof(m_Search));
 
             ImGui::SameLine();
-            if (EditorWidgets::GreenAddButton("Save", ImVec2(96.0f, 28.0f))) {
+            const char* saveLabel = m_SegmentIdx == 2 ? "Apply" : "Save";
+            if (EditorWidgets::GreenAddButton(saveLabel, ImVec2(96.0f, 28.0f))) {
                 if (m_SegmentIdx == 0) {
                     SavePreferences(ctx);
                 } else if (m_SegmentIdx == 1) {
@@ -206,33 +207,10 @@ namespace Rvelent {
                     }
                 } else {
                     ctx.restartRequired = true;
-                    SaveEngineConfig(ctx);
                 }
             }
 
             ImGui::Separator();
-
-            if (ctx.restartRequired) {
-                ImGui::PushStyleColor(ImGuiCol_ChildBg, pal.warningBg);
-                ImGui::BeginChild("RestartBanner", ImVec2(0.0f, 38.0f), true);
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(pal.warningText,
-                                   "Pending configuration or module changes require restarting Rvelent to take effect.");
-                if (ctx.saveAndRestartFn) {
-                    ImGui::SameLine();
-                    const float btnW = 132.0f;
-                    const float targetX = ImGui::GetWindowContentRegionMax().x - btnW;
-                    if (targetX > ImGui::GetCursorPosX() + 12.0f) {
-                        ImGui::SetCursorPosX(targetX);
-                    }
-                    if (EditorWidgets::AccentButton("Save & Restart", true, ImVec2(btnW, 0.0f))) {
-                        ctx.saveAndRestartFn();
-                    }
-                }
-                ImGui::EndChild();
-                ImGui::PopStyleColor();
-                ImGui::Spacing();
-            }
 
             auto matchesFilter = [&](const char* label) -> bool {
                 return m_Search[0] == '\0' || EditorTheme::ContainsCaseInsensitive(label, m_Search);

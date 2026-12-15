@@ -19,11 +19,11 @@
 #include <Graphics/GraphicsEngine/interface/SwapChain.h>
 
 #include "Editor/Core/EditorTheme.h"
+#include "Editor/Panels/AddonsPanel.h"
 #include "Editor/Panels/ContentBrowserPanel.h"
 #include "Editor/Panels/DetailsPanel.h"
 #include "Editor/Panels/OutlinerPanel.h"
 #include "Editor/Panels/OutputLogPanel.h"
-#include "Editor/Panels/PackagesPanel.h"
 #include "Editor/Panels/SettingsPanel.h"
 #include "Editor/Panels/UndoHistoryPanel.h"
 #include "Editor/Panels/ViewportPanel.h"
@@ -72,13 +72,13 @@ namespace Rvelent {
         if (!m_Context.engine) {
             return;
         }
-        const auto loaded = m_Context.engine->GetModules().GetLoadedSharedObjects();
+        const auto loaded = m_Context.engine->GetAddons().GetLoadedSharedObjects();
         for (const auto& info : loaded) {
-            if (!info.handle || info.kind != PackageKind::Extension) {
+            if (!info.handle || info.kind != AddonKind::Extension) {
                 continue;
             }
             const bool alreadyBound = std::any_of(m_BoundExtensions.begin(), m_BoundExtensions.end(),
-                [&](const BoundEditorExtension& b) { return b.moduleId == info.moduleId; });
+                [&](const BoundEditorExtension& b) { return b.moduleId == info.addonId; });
             if (alreadyBound) {
                 continue;
             }
@@ -91,7 +91,7 @@ namespace Rvelent {
             const EditorExtensionBinaryExport* exp = fn();
             if (!exp || exp->magic != kModuleMagic || exp->abiVersion != kModuleAbiVersion ||
                 exp->isDebugBuild != kModuleIsDebugBuild || !exp->createExtensionFn || !exp->destroyExtensionFn) {
-                RV_ERROR("Editor extension '{}' ABI/build mismatch during IEditorExtension binding", info.moduleId);
+                RV_ERROR("Editor extension '{}' ABI/build mismatch during IEditorExtension binding", info.addonId);
                 continue;
             }
 
@@ -101,11 +101,11 @@ namespace Rvelent {
             }
             ext->OnRegister(*this);
             m_BoundExtensions.push_back(BoundEditorExtension{
-                .moduleId = info.moduleId,
+                .moduleId = info.addonId,
                 .instance = ext,
                 .destroyFn = exp->destroyExtensionFn
             });
-            RV_INFO("Bound editor extension '{}' ({}) to IEditorHost", ext->GetName(), info.moduleId);
+            RV_INFO("Bound editor extension '{}' ({}) to IEditorHost", ext->GetName(), info.addonId);
         }
     }
 
@@ -125,6 +125,8 @@ namespace Rvelent {
     void EditorLayer::OnAttach(RvelentEngine& engine) {
         m_Context.engine = &engine;
         SettingsPanel::LoadAllConfigs(m_Context);
+        m_EngineConfigBeforeRestart = m_Context.engineConfig;
+        m_TrustedAddonsBeforeRestart = engine.GetAddons().GetTrustStore().GetTrustedIds();
 
         m_Context.openProjectFn = [this](const std::filesystem::path& p) { OpenProjectAndLoadStartup(p); };
         m_Context.openLevelFn = [this](const std::filesystem::path& p) { OpenLevel(p); };
@@ -138,10 +140,10 @@ namespace Rvelent {
                 m_FocusSettingsTabOnce = true;
             }
         };
-        m_Context.openPackagesFn = [this]() {
-            if (m_PackagesPanel) {
-                m_PackagesPanel->SetOpen(true);
-                m_FocusPackagesOnce = true;
+        m_Context.openAddonsFn = [this]() {
+            if (m_AddonsPanel) {
+                m_AddonsPanel->SetOpen(true);
+                m_FocusAddonsOnce = true;
             }
         };
         m_Context.saveAndRestartFn = [this]() {
@@ -150,6 +152,7 @@ namespace Rvelent {
             }
             SettingsPanel::SavePreferences(m_Context);
             SettingsPanel::SaveEngineConfig(m_Context);
+            m_Context.engine->GetAddons().GetTrustStore().Save();
             if (ProjectManager::HasActiveProject()) {
                 if (auto saveRes = ProjectManager::SaveActiveProject(); !saveRes) {
                     RV_ERROR("Failed to save active project before restart: {}", saveRes.error().message);
@@ -175,12 +178,28 @@ namespace Rvelent {
 
             if (SDL_Process* proc = SDL_CreateProcess(args.data(), false)) {
                 SDL_DestroyProcess(proc);
+                m_Context.restartRequired = false;
                 SDL_Event quitEvent{};
                 quitEvent.type = SDL_EVENT_QUIT;
                 SDL_PushEvent(&quitEvent);
             } else {
                 RV_ERROR("Failed to restart Rvelent Editor: {}", SDL_GetError());
             }
+        };
+        m_Context.cancelRestartFn = [this]() {
+            m_Context.engineConfig = m_EngineConfigBeforeRestart;
+            if (ProjectManager::HasActiveProject()) {
+                ProjectManager::GetActiveProjectMutable().enabledPlugins = m_ProjectPluginsBeforeRestart;
+            }
+            auto& trust = m_Context.engine->GetAddons().GetTrustStore();
+            const auto currentTrusted = trust.GetTrustedIds();
+            for (const auto& id : currentTrusted) {
+                trust.SetTrusted(id, false);
+            }
+            for (const auto& id : m_TrustedAddonsBeforeRestart) {
+                trust.SetTrusted(id, true);
+            }
+            m_Context.restartRequired = false;
         };
         m_Context.importAssetDialogFn = [this](const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported) {
             if (!m_Context.engine) {
@@ -348,9 +367,9 @@ namespace Rvelent {
         auto settings = CreateScope<SettingsPanel>();
         m_SettingsPanel = settings.get();
         m_Panels.push_back(std::move(settings));
-        auto packages = CreateScope<PackagesPanel>();
-        m_PackagesPanel = packages.get();
-        m_Panels.push_back(std::move(packages));
+        auto addons = CreateScope<AddonsPanel>();
+        m_AddonsPanel = addons.get();
+        m_Panels.push_back(std::move(addons));
 
         if (ProjectManager::HasActiveProject()) {
             m_Context.contentActiveRoot = VFS::GetProjectContentRoot();
@@ -393,7 +412,7 @@ namespace Rvelent {
             m_Context.engine->GetEventBus().Sink<EntitySelectedEvent>().disconnect<&EditorLayer::OnEntitySelected>(this);
         }
         m_Panels.clear();
-        m_PackagesPanel = nullptr;
+        m_AddonsPanel = nullptr;
         m_SettingsPanel = nullptr;
         m_UndoHistoryPanel = nullptr;
 
@@ -416,6 +435,7 @@ namespace Rvelent {
         }
         BindLoadedEditorExtensions();
         const auto& proj = ProjectManager::GetActiveProject();
+        m_ProjectPluginsBeforeRestart = proj.enabledPlugins;
 
         m_Context.contentActiveRoot = VFS::GetProjectContentRoot();
         m_Context.contentCurrentDir = m_Context.contentActiveRoot;
@@ -692,7 +712,7 @@ namespace Rvelent {
         ImGui::DockBuilderDockWindow("Output Log", dockBottom);
         ImGui::DockBuilderDockWindow("Viewport", dockMain);
         ImGui::DockBuilderDockWindow("Settings", dockMain);
-        ImGui::DockBuilderDockWindow("Modules & Plugins", dockMain);
+        ImGui::DockBuilderDockWindow("Add-ons", dockMain);
 
         ImGui::DockBuilderFinish(dockspaceId);
         m_FocusContentTabOnce = true;
@@ -712,6 +732,7 @@ namespace Rvelent {
 
         if (!ProjectManager::HasActiveProject()) {
             m_Modals.DrawProjectBrowser(m_Context, true);
+            DrawRestartPrompt();
             ImGui::Render();
             m_ImGuiDiligent->Render(context);
             return;
@@ -735,6 +756,7 @@ namespace Rvelent {
             panel->OnDraw(m_Context);
         }
         m_Modals.Draw(m_Context);
+        DrawRestartPrompt();
 
         if (m_FocusContentTabOnce) {
             ImGui::SetWindowFocus("Content Browser");
@@ -744,9 +766,9 @@ namespace Rvelent {
             ImGui::SetWindowFocus("Settings");
             m_FocusSettingsTabOnce = false;
         }
-        if (m_FocusPackagesOnce) {
-            ImGui::SetWindowFocus("Modules & Plugins");
-            m_FocusPackagesOnce = false;
+        if (m_FocusAddonsOnce) {
+            ImGui::SetWindowFocus("Add-ons");
+            m_FocusAddonsOnce = false;
         }
         if (m_FocusUndoHistoryOnce) {
             ImGui::SetWindowFocus("Undo History");
@@ -810,9 +832,9 @@ namespace Rvelent {
                         m_Context.openSettingsFn();
                     }
                 }
-                if (ImGui::MenuItem("Modules & Plugins...")) {
-                    if (m_Context.openPackagesFn) {
-                        m_Context.openPackagesFn();
+                if (ImGui::MenuItem("Add-ons...")) {
+                    if (m_Context.openAddonsFn) {
+                        m_Context.openAddonsFn();
                     }
                 }
                 ImGui::EndMenu();
@@ -832,8 +854,8 @@ namespace Rvelent {
                         panel->SetOpen(open);
                         if (open && panel.get() == m_SettingsPanel) {
                             m_FocusSettingsTabOnce = true;
-                        } else if (open && panel.get() == m_PackagesPanel) {
-                            m_FocusPackagesOnce = true;
+                        } else if (open && panel.get() == m_AddonsPanel) {
+                            m_FocusAddonsOnce = true;
                         }
                     }
                 }
@@ -869,6 +891,73 @@ namespace Rvelent {
             ImGui::EndMainMenuBar();
         }
         ImGui::PopStyleVar();
+    }
+
+    void EditorLayer::DrawRestartPrompt() {
+        if (!m_Context.restartRequired) {
+            return;
+        }
+
+        const auto& pal = EditorTheme::GetPalette();
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const ImVec2 workPos = viewport->WorkPos;
+        const ImVec2 workSize = viewport->WorkSize;
+        ImGui::SetNextWindowPos(
+            ImVec2(workPos.x + workSize.x - 18.0f, workPos.y + 14.0f),
+            ImGuiCond_Always,
+            ImVec2(1.0f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(430.0f, 0.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowBgAlpha(0.98f);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, pal.panelBg);
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(pal.warningText.x, pal.warningText.y, pal.warningText.z, 0.55f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f, 14.0f));
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoDecoration |
+            ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_NoNav |
+            ImGuiWindowFlags_NoScrollbar |
+            ImGuiWindowFlags_NoScrollWithMouse |
+            ImGuiWindowFlags_AlwaysAutoResize;
+
+        if (ImGui::Begin("##RestartRequiredPrompt", nullptr, flags)) {
+            const ImVec2 winPos = ImGui::GetWindowPos();
+            const ImVec2 winSize = ImGui::GetWindowSize();
+            ImGui::GetWindowDrawList()->AddRectFilled(
+                ImVec2(winPos.x + 1.0f, winPos.y + 6.0f),
+                ImVec2(winPos.x + 5.0f, winPos.y + winSize.y - 6.0f),
+                EditorTheme::ToCol32(pal.warningText), 2.0f);
+
+            ImGui::TextColored(pal.warningText, "Restart required");
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(pal.textPrimary, "Save pending add-on or engine changes and restart to apply them.");
+            ImGui::PopTextWrapPos();
+            ImGui::Spacing();
+            const float cancelWidth = 92.0f;
+            const float restartWidth = 142.0f;
+            const float buttonsWidth = cancelWidth + restartWidth + ImGui::GetStyle().ItemSpacing.x;
+            ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - buttonsWidth);
+            if (ImGui::Button("Cancel", ImVec2(cancelWidth, 30.0f))) {
+                if (m_Context.cancelRestartFn) {
+                    m_Context.cancelRestartFn();
+                } else {
+                    m_Context.restartRequired = false;
+                }
+            }
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Button, pal.accentPrimary);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, pal.accentHover);
+            if (ImGui::Button("Save & Restart", ImVec2(restartWidth, 30.0f)) && m_Context.saveAndRestartFn) {
+                m_Context.saveAndRestartFn();
+            }
+            ImGui::PopStyleColor(2);
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor(2);
     }
 
     void EditorLayer::DrawBottomStatusBar() {
