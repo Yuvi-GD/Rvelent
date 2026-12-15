@@ -1,5 +1,5 @@
-#include "Runtime/Engine/Framework/GameManager.h"
-#include "Runtime/Engine/Framework/SceneControllerBase.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/GameManager.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/SceneControllerBase.h"
 
 namespace Rvelent {
 

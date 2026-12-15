@@ -1,5 +1,5 @@
-#include "Runtime/Engine/Scene/Scene.h"
-#include "Runtime/Engine/Scene/Components.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/Scene.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/Components.h"
 
 namespace Rvelent {
 

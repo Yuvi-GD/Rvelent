@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Runtime/Engine/Framework/SceneControllerBase.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/SceneControllerBase.h"
 
 namespace Rvelent {
 

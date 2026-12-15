@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <string>
 #include <unordered_map>
-#include "Runtime/Assets/Mesh.h"
+#include "Addons/Modules/Render_Diligent/Source/MeshGenerator.h"
 #include "Interfaces/Assets/IAssetImporter.h"
 #include "Interfaces/Render/IRenderer.h"
 
@@ -28,7 +28,7 @@ namespace Rvelent {
         void Shutdown() override;
 
         void BeginFrame() override;
-        void RenderScene(const Scene& scene) override;
+        void RenderScene(const RenderSceneView& view) override;
         void EndFrame() override;
 
         void Resize(uint32_t width, uint32_t height) override;

@@ -6,10 +6,11 @@
   "author": "Rvelent",
   "category": "Frameworks",
   "tags": ["Scene", "Hierarchy", "Serialization"],
+  "binary": "Scene_EnTT",
   "requiresRestart": true,
   "description": "Z-Up Scene graph, HierarchyComponent, GameManager, and SceneSerializer framework built on ECS_EnTT.",
   "scope": "GameRuntime",
-  "provides": [],
+  "provides": ["IWorldService"],
   "requiresAddons": ["ECS_EnTT"],
   "requiresInterfaces": [],
   "capabilities": ["SceneGraph", "Serialization"]

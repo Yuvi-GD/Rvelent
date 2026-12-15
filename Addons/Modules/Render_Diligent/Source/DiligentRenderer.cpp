@@ -1,8 +1,6 @@
 #include "Addons/Modules/Render_Diligent/Source/DiligentRenderer.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
-#include "Runtime/Engine/Scene/Components.h"
-#include "Runtime/Engine/Scene/Scene.h"
 
 #include <algorithm>
 #include <cctype>
@@ -708,7 +706,7 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         }
     }
 
-    void DiligentRenderer::RenderScene(const Scene& scene) {
+    void DiligentRenderer::RenderScene(const RenderSceneView& sceneView) {
         if (!m_ImmediateContext || !m_ViewportRTV || !m_MeshPSO) {
             return;
         }
@@ -717,41 +715,19 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         auto* dsv = m_ViewportDSV.RawPtr();
         m_ImmediateContext->SetRenderTargets(1, &rtv, dsv, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 
-        const auto& registry = scene.GetRegistry();
-
-        glm::vec3 skyTint{0.105f, 0.135f, 0.185f};
-        float vpClear[4] = {0.085f, 0.095f, 0.125f, 1.0f};
-        auto settingsView = registry.view<SceneSettingsComponent>();
-        if (settingsView.begin() != settingsView.end()) {
-            const auto& sc = settingsView.get<SceneSettingsComponent>(*settingsView.begin());
-            skyTint = sc.skyClearColor;
-            vpClear[0] = sc.skyClearColor.r;
-            vpClear[1] = sc.skyClearColor.g;
-            vpClear[2] = sc.skyClearColor.b;
-        }
+        const glm::vec3 skyTint = sceneView.skyClearColor;
+        const float vpClear[4] = {skyTint.r, skyTint.g, skyTint.b, 1.0f};
         m_ImmediateContext->ClearRenderTarget(rtv, vpClear, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
         if (dsv) {
             m_ImmediateContext->ClearDepthStencil(dsv, Diligent::CLEAR_DEPTH_FLAG, 1.0f, 0, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
         }
 
-        glm::vec3 camPos{0.0f, -6.2f, 2.8f};
-        glm::vec3 camRot{-16.0f, 0.0f, 90.0f};
-        float fovDeg = 45.0f;
-        float nearClip = 0.1f;
-        float farClip = 200.0f;
-        auto camView = registry.view<TransformComponent, CameraComponent>();
-        for (auto e : camView) {
-            const auto& cam = camView.get<CameraComponent>(e);
-            if (cam.primary) {
-                const auto& tr = camView.get<TransformComponent>(e);
-                camPos = tr.position;
-                camRot = tr.rotationEuler;
-                fovDeg = cam.fovDegrees;
-                nearClip = cam.nearClip;
-                farClip = cam.farClip;
-                break;
-            }
-        }
+        const RenderCameraData cam = sceneView.hasCamera ? sceneView.camera : RenderCameraData{};
+        const glm::vec3 camPos = cam.position;
+        const glm::vec3 camRot = cam.rotationEuler;
+        const float fovDeg = cam.fovDegrees;
+        const float nearClip = cam.nearClip;
+        const float farClip = cam.farClip;
 
         // Right-Handed Z-Up forward vector (X=Pitch, Z=Yaw)
         const float pitchRad = glm::radians(camRot.x);
@@ -777,12 +753,10 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         glm::vec3 lightDir{0.45f, -0.55f, 0.85f};
         glm::vec3 lightColor{1.0f, 0.96f, 0.90f};
         float lightIntensity = 1.2f;
-        auto lightView = registry.view<TransformComponent, LightComponent>();
-        for (auto e : lightView) {
-            const auto& lt = lightView.get<LightComponent>(e);
-            const auto& tr = lightView.get<TransformComponent>(e);
-            const float pitch = glm::radians(tr.rotationEuler.x);
-            const float yaw = glm::radians(tr.rotationEuler.z);
+        if (!sceneView.lights.empty()) {
+            const auto& lt = sceneView.lights.front();
+            const float pitch = glm::radians(lt.rotationEuler.x);
+            const float yaw = glm::radians(lt.rotationEuler.z);
             lightDir = glm::normalize(glm::vec3{
                 std::cos(pitch) * std::sin(yaw),
                 std::cos(pitch) * std::cos(yaw),
@@ -790,7 +764,6 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
             });
             lightColor = lt.color;
             lightIntensity = lt.intensity;
-            break;
         }
 
         if (m_SkyPSO && m_ShadingMode != 2) {
@@ -812,20 +785,14 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
         m_ImmediateContext->SetPipelineState(activePSO);
         const Diligent::Uint64 offset = 0;
 
-        auto meshView = registry.view<TransformComponent, MeshComponent>();
-        for (auto e : meshView) {
-            const auto& mesh = meshView.get<MeshComponent>(e);
-            if (!mesh.visible) {
-                continue;
-            }
-
+        for (const auto& mesh : sceneView.meshes) {
             const GPUMesh* gpuPtr = ResolveImportedMesh(mesh.assetPath);
             if (!gpuPtr || gpuPtr->indexCount == 0) {
                 continue;
             }
 
             const auto& gpu = *gpuPtr;
-            const glm::mat4& model = meshView.get<TransformComponent>(e).GetWorldMatrix();
+            const glm::mat4& model = mesh.worldMatrix;
 
             {
                 Diligent::MapHelper<MeshConstants> cb(m_ImmediateContext, m_MeshCB, Diligent::MAP_WRITE, Diligent::MAP_FLAG_DISCARD);

@@ -1,7 +1,7 @@
-#include "Runtime/Engine/Scene/SceneSerializer.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/SceneSerializer.h"
 #include "Kernel/Diagnostics/Log.h"
-#include "Runtime/Engine/Scene/Components.h"
-#include "Runtime/Engine/Scene/Scene.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/Components.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/Scene.h"
 
 #include <fstream>
 #include <sstream>

@@ -1,8 +1,7 @@
-#include "Interfaces/Editor/IEditorExtension.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Runtime/Engine/Scene/Components.h"
-#include "Runtime/Engine/Scene/Scene.h"
 #include "Interfaces/Core/IModule.h"
+#include "Interfaces/Editor/IEditorExtension.h"
+#include "Interfaces/Framework/IWorldService.h"
+#include "Kernel/Diagnostics/Log.h"
 
 namespace Rvelent {
 
@@ -40,34 +39,35 @@ namespace Rvelent {
 
         void OnRegister(IEditorHost& host) override {
             host.RegisterMenuAction("Extensions", "Log Scene Entity Summary", [&host]() {
-                Scene* scene = host.GetActiveScene();
-                if (!scene) {
-                    RV_WARN("[Sample_SceneStats] No active scene");
+                IWorldService* world = host.GetActiveWorld();
+                if (!world) {
+                    RV_WARN("[Sample_SceneStats] No active world framework");
                     return;
                 }
-                const auto& reg = scene->GetRegistry();
-                const auto* entities = reg.storage<entt::entity>();
-                const size_t total = entities ? entities->size() : 0;
-                const auto meshes = reg.view<MeshComponent>().size();
-                const auto lights = reg.view<LightComponent>().size();
-                RV_INFO("[Sample_SceneStats] Scene Summary -> Entities: {}, Meshes: {}, Lights: {}",
-                        total, meshes, lights);
+                RV_INFO("[Sample_SceneStats] Scene Summary -> Total Entities: {}", world->GetEntityCount());
             });
 
             host.RegisterSpawnItem(EditorSpawnItem{
                 .category = "Extensions",
                 .label = "Sample Beacon",
-                .spawnFn = [](Scene& scene) {
-                    const entt::entity e = scene.CreateEntity("Sample Beacon");
-                    auto& reg = scene.GetRegistry();
-                    auto& tr = reg.emplace<TransformComponent>(e);
+                .spawnFn = [](IWorldService& world) {
+                    const EntityId e = world.CreateEntity("Sample Beacon");
+                    TransformData tr;
                     tr.position = {0.0f, 0.0f, 1.25f};
                     tr.scale = {0.65f, 0.65f, 1.4f};
-                    auto& mesh = reg.emplace<MeshComponent>(e);
+                    world.SetTransform(e, tr);
+
+                    world.AddComponent(e, ComponentKind::Mesh);
+                    MeshComponentData mesh;
                     mesh.assetPath = "engine://Meshes/Cone.rmesh";
                     mesh.color = {0.20f, 0.85f, 0.95f, 1.0f};
-                    auto& rot = reg.emplace<RotatorComponent>(e);
+                    world.SetMesh(e, mesh);
+
+                    world.AddComponent(e, ComponentKind::Rotator);
+                    RotatorComponentData rot;
                     rot.angularVelocityDeg = {0.0f, 0.0f, 90.0f};
+                    world.SetRotator(e, rot);
+
                     RV_INFO("[Sample_SceneStats] Spawned 'Sample Beacon' entity");
                 }
             });

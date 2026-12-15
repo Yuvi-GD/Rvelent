@@ -6,7 +6,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
-#include "Runtime/Assets/Mesh.h"
+#include "Interfaces/Assets/MeshData.h"
 
 namespace Rvelent {
 
