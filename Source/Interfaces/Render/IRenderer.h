@@ -4,13 +4,13 @@
 #include <functional>
 #include <string_view>
 
+#include "Interfaces/Render/RenderSceneView.h"
 #include "Kernel/InterfaceId.h"
 #include "Kernel/Types.h"
 
 namespace Rvelent {
 
     class IAssetImporter;
-    class Scene;
 
     struct RenderInitParams {
         void* nativeWindowHandle = nullptr; // HWND, NSWindow*, X11 Window, etc.
@@ -22,9 +22,6 @@ namespace Rvelent {
 
     /**
      * @brief Abstract Renderer Hardware/Pipeline Interface.
-     *
-     * Keeps Diligent, Wicked, Filament, or SDL_GPU completely isolated
-     * behind a single runtime contract.
      */
     class IRenderer {
     public:
@@ -37,7 +34,7 @@ namespace Rvelent {
         virtual void Shutdown() = 0;
 
         virtual void BeginFrame() = 0;
-        virtual void RenderScene(const Scene& scene) = 0;
+        virtual void RenderScene(const RenderSceneView& view) = 0;
         virtual void EndFrame() = 0;
 
         virtual void Resize(uint32_t width, uint32_t height) = 0;
@@ -48,10 +45,8 @@ namespace Rvelent {
         virtual void SetShadingMode(uint8_t mode) = 0; // 0 = Lit, 1 = Unlit, 2 = Wireframe
         virtual std::string_view GetBackendName() const = 0;
 
-        // Optional hook for Editor/Runtime UI overlays (e.g. ImGui or Tether)
         virtual void SetUIOverlayCallback(UIOverlayCallback callback) = 0;
 
-        // Opaque backend handles for external UI/plugin integration
         virtual void* GetNativeDevice() const = 0;
         virtual void* GetNativeContext() const = 0;
         virtual void* GetNativeSwapChain() const = 0;

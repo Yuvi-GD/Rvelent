@@ -4,17 +4,12 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include "Interfaces/Framework/IWorldService.h"
 #include "Kernel/Types.h"
 
 namespace Rvelent {
 
     class Scene;
-
-    enum class LevelTemplateKind : uint8_t {
-        Blank = 0,
-        BasicLit,
-        Showcase
-    };
 
     class SceneSerializer {
     public:

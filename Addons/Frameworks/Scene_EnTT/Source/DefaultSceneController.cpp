@@ -1,4 +1,4 @@
-#include "Game/DefaultSceneController.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/DefaultSceneController.h"
 #include "Kernel/Diagnostics/Log.h"
 
 namespace Rvelent {

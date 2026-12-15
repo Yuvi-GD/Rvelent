@@ -1,4 +1,4 @@
-#include "Runtime/Assets/Mesh.h"
+#include "Addons/Modules/Render_Diligent/Source/MeshGenerator.h"
 
 #include <cmath>
 #include <glm/gtc/constants.hpp>

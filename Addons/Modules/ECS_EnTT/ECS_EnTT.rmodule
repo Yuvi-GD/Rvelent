@@ -6,6 +6,7 @@
   "author": "Rvelent",
   "category": "Core ECS",
   "tags": ["EnTT", "ECS", "DataOriented"],
+  "binary": "ECS_EnTT",
   "requiresRestart": true,
   "description": "Cache-friendly EnTT entity component registry module used by Scene_EnTT.",
   "scope": "EngineRuntime",

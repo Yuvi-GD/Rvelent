@@ -1,11 +1,8 @@
-#include "Runtime/Engine/Framework/SceneControllerBase.h"
+#include "Addons/Frameworks/Scene_EnTT/Source/SceneControllerBase.h"
+#include "Interfaces/Framework/IWorldService.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
-#include "Runtime/Engine/Framework/SceneContext.h"
 #include "Runtime/Project/Project.h"
-#include "Runtime/Engine/Scene/Components.h"
-#include "Runtime/Engine/Scene/Scene.h"
-#include "Runtime/Engine/Scene/SceneSerializer.h"
 
 namespace Rvelent {
 
@@ -44,11 +41,11 @@ namespace Rvelent {
     }
 
     bool SceneControllerBase::LoadLevelVirtual(SceneContext& ctx, const std::string& virtualPath) {
-        if (!ctx.scene) {
+        if (!ctx.world) {
             return false;
         }
         const auto physicalPath = VFS::Resolve(virtualPath);
-        if (auto res = SceneSerializer::LoadFromFile(*ctx.scene, physicalPath); !res) {
+        if (auto res = ctx.world->LoadFromFile(physicalPath); !res) {
             RV_WARN("[{}] Could not load level '{}': {}", GetName(), virtualPath, res.error().message);
             return false;
         }
@@ -57,20 +54,16 @@ namespace Rvelent {
     }
 
     void SceneControllerBase::EnsureDefaultCamera(SceneContext& ctx) {
-        if (!ctx.scene) {
-            return;
-        }
-        auto& reg = ctx.scene->GetRegistry();
-        auto camView = reg.view<CameraComponent>();
-        if (camView.begin() != camView.end()) {
+        if (!ctx.world || ctx.world->GetPrimaryCameraEntity() != kNullEntity) {
             return;
         }
 
-        auto cam = ctx.scene->CreateEntity("Default Camera");
-        auto& tr = reg.get<TransformComponent>(cam);
+        const EntityId cam = ctx.world->CreateEntity("Default Camera");
+        TransformData tr;
         tr.position = {0.0f, -6.2f, 2.8f};
         tr.rotationEuler = {-16.0f, 0.0f, 90.0f};
-        reg.emplace<CameraComponent>(cam);
+        ctx.world->SetTransform(cam, tr);
+        ctx.world->AddComponent(cam, ComponentKind::Camera);
     }
 
 }

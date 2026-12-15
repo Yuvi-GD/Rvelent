@@ -64,6 +64,7 @@ namespace Rvelent {
         virtual EventBus& GetEventBus() = 0;
         virtual const WindowProps& GetBootWindowProps() const = 0;
         virtual bool IsShippingBuild() const = 0;
+        virtual bool IsHeadlessBoot() const = 0;
     };
 
     /**
