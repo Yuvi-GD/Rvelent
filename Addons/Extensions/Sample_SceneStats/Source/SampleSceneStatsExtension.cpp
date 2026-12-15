@@ -1,8 +1,8 @@
-#include "Editor/Interfaces/IEditorExtension.h"
-#include "Runtime/Core/Diagnostics/Log.h"
+#include "Interfaces/Editor/IEditorExtension.h"
+#include "Kernel/Diagnostics/Log.h"
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
-#include "Runtime/Interfaces/Core/IModule.h"
+#include "Interfaces/Core/IModule.h"
 
 namespace Rvelent {
 

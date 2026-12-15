@@ -1,6 +1,6 @@
 #include "Addons/Modules/UI_Tether/Source/TetherUISystem.h"
-#include "Runtime/Engine/Core/ServiceRegistry.h"
-#include "Runtime/Interfaces/Core/IModule.h"
+#include "Kernel/Services/ServiceRegistry.h"
+#include "Interfaces/Core/IModule.h"
 
 namespace Rvelent {
 

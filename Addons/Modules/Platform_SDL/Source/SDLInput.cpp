@@ -1,5 +1,5 @@
 #include "Addons/Modules/Platform_SDL/Source/SDLInput.h"
-#include "Runtime/Core/Events/Events.h"
+#include "Kernel/Services/EventBus.h"
 
 namespace Rvelent {
 

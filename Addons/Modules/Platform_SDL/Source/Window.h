@@ -3,7 +3,7 @@
 #include <mutex>
 #include <vector>
 #include <SDL3/SDL.h>
-#include "Runtime/Interfaces/Platform/IWindow.h"
+#include "Interfaces/Platform/IWindow.h"
 
 namespace Rvelent {
 

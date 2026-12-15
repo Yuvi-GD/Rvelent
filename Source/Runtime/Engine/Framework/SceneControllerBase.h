@@ -1,7 +1,7 @@
 #pragma once
 
 #include <string>
-#include "Runtime/Interfaces/Framework/ISceneController.h"
+#include "Interfaces/Framework/ISceneController.h"
 
 namespace Rvelent {
 

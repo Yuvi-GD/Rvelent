@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Runtime/Interfaces/UI/IUISystem.h"
+#include "Interfaces/UI/IUISystem.h"
 
 namespace Rvelent {
 

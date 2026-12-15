@@ -1,5 +1,5 @@
 #include "Addons/Modules/Platform_SDL/Source/Window.h"
-#include "Runtime/Core/Diagnostics/Log.h"
+#include "Kernel/Diagnostics/Log.h"
 
 namespace Rvelent {
 

@@ -7,8 +7,8 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Runtime/Core/Events/Events.h"
-#include "Runtime/Engine/Core/RvelentEngine.h"
+#include "Kernel/Services/EventBus.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
 #include "Runtime/Engine/Scene/SceneSerializer.h"
@@ -52,7 +52,7 @@ namespace Rvelent {
         const bool opened = ImGui::TreeNodeEx("##Node", flags, "%s", rowLabel);
 
         if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
-            ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{entity});
+            ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(entity))});
         }
 
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
@@ -89,7 +89,7 @@ namespace Rvelent {
                 if (ctx.commitSceneUndoFn) {
                     ctx.commitSceneUndoFn("Create Child Entity", before);
                 }
-                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{child});
+                ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(child))});
             }
             if (hier && hier->parent != entt::null && ImGui::MenuItem("Detach to Root")) {
                 const std::string before = SceneSerializer::SerializeToString(scene);
@@ -144,7 +144,7 @@ namespace Rvelent {
                     if (ctx.commitSceneUndoFn) {
                         ctx.commitSceneUndoFn("Create Empty Entity", before);
                     }
-                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(e))});
                 };
                 auto spawnMesh = [&](const char* displayName, const char* meshAssetPath) {
                     const std::string before = SceneSerializer::SerializeToString(scene);
@@ -154,7 +154,7 @@ namespace Rvelent {
                     if (ctx.commitSceneUndoFn) {
                         ctx.commitSceneUndoFn(std::string("Create ") + displayName, before);
                     }
-                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                    ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(e))});
                 };
 
                 std::vector<EditorWidgets::ContextMenuEntry> menu{
@@ -178,7 +178,7 @@ namespace Rvelent {
                             if (ctx.commitSceneUndoFn) {
                                 ctx.commitSceneUndoFn("Create Directional Light", before);
                             }
-                            ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                            ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(e))});
                         }),
                     }),
                     EditorWidgets::ContextMenuEntry::SubMenu("Cinematics", {
@@ -189,7 +189,7 @@ namespace Rvelent {
                             if (ctx.commitSceneUndoFn) {
                                 ctx.commitSceneUndoFn("Create Camera", before);
                             }
-                            ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{e});
+                            ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(e))});
                         }),
                     }),
                 };
@@ -225,7 +225,7 @@ namespace Rvelent {
                     char label[160]{};
                     std::snprintf(label, sizeof(label), "[Scene]  %s", rootTag->tag.c_str());
                     if (ImGui::Selectable(label, rootSelected)) {
-                        ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{sceneRoot});
+                        ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{static_cast<uint64_t>(entt::to_integral(sceneRoot))});
                     }
                     ImGui::PopStyleColor();
 

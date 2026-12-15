@@ -1,5 +1,5 @@
 #include "Addons/Modules/UI_Tether/Source/TetherUISystem.h"
-#include "Runtime/Core/Diagnostics/Log.h"
+#include "Kernel/Diagnostics/Log.h"
 
 #include <cstdio>
 

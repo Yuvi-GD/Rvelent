@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Editor/Interfaces/IEditorUI.h"
+#include "Interfaces/Editor/IEditorUI.h"
 
 namespace Rvelent {
 

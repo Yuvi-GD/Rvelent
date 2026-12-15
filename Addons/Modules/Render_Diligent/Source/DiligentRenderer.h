@@ -4,9 +4,9 @@
 #include <filesystem>
 #include <string>
 #include <unordered_map>
-#include "Runtime/Engine/Assets/Mesh.h"
-#include "Runtime/Interfaces/Assets/IAssetImporter.h"
-#include "Runtime/Interfaces/Render/IRenderer.h"
+#include "Runtime/Assets/Mesh.h"
+#include "Interfaces/Assets/IAssetImporter.h"
+#include "Interfaces/Render/IRenderer.h"
 
 #include <Common/interface/RefCntAutoPtr.hpp>
 #include <Graphics/GraphicsEngine/interface/Buffer.h>

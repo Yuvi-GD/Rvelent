@@ -1,9 +1,9 @@
 #include "Addons/Modules/Render_Diligent/Source/DiligentEditorBridge.h"
 #include "Addons/Modules/Render_Diligent/Source/DiligentRenderer.h"
-#include "Runtime/Engine/Core/ServiceRegistry.h"
-#include "Runtime/Interfaces/Assets/IAssetImporter.h"
-#include "Runtime/Interfaces/Core/IModule.h"
-#include "Runtime/Interfaces/Platform/IWindow.h"
+#include "Kernel/Services/ServiceRegistry.h"
+#include "Interfaces/Assets/IAssetImporter.h"
+#include "Interfaces/Core/IModule.h"
+#include "Interfaces/Platform/IWindow.h"
 
 namespace Rvelent {
 

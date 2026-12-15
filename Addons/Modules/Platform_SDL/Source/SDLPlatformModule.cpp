@@ -1,7 +1,7 @@
 #include "Addons/Modules/Platform_SDL/Source/SDLInput.h"
 #include "Addons/Modules/Platform_SDL/Source/Window.h"
-#include "Runtime/Engine/Core/ServiceRegistry.h"
-#include "Runtime/Interfaces/Core/IModule.h"
+#include "Kernel/Services/ServiceRegistry.h"
+#include "Interfaces/Core/IModule.h"
 
 namespace Rvelent {
 

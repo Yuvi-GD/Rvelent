@@ -1,5 +1,5 @@
 #include "Game/DefaultSceneController.h"
-#include "Runtime/Core/Diagnostics/Log.h"
+#include "Kernel/Diagnostics/Log.h"
 
 namespace Rvelent {
 

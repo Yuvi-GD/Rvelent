@@ -1,6 +1,6 @@
 #include "Addons/Modules/Render_Diligent/Source/DiligentRenderer.h"
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Core/IO/VFS.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/IO/VFS.h"
 #include "Runtime/Engine/Scene/Components.h"
 #include "Runtime/Engine/Scene/Scene.h"
 

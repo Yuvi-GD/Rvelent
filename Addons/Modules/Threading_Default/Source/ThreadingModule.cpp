@@ -1,7 +1,7 @@
 #include "Addons/Modules/Threading_Default/Source/ThreadPoolJobSystem.h"
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Engine/Core/ServiceRegistry.h"
-#include "Runtime/Interfaces/Core/IModule.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/Services/ServiceRegistry.h"
+#include "Interfaces/Core/IModule.h"
 
 namespace Rvelent {
 

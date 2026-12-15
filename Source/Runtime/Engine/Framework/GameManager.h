@@ -1,8 +1,8 @@
 #pragma once
 
 #include <functional>
-#include "Runtime/Core/Types.h"
-#include "Runtime/Interfaces/Framework/ISceneController.h"
+#include "Kernel/Types.h"
+#include "Interfaces/Framework/ISceneController.h"
 
 namespace Rvelent {
 

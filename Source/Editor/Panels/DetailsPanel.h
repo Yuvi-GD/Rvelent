@@ -2,7 +2,7 @@
 
 #include <entt/entt.hpp>
 
-#include "Editor/Panels/IEditorPanel.h"
+#include "Interfaces/Editor/IEditorPanel.h"
 
 namespace Rvelent {
 

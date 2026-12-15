@@ -12,10 +12,10 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Core/IO/VFS.h"
-#include "Runtime/Engine/Assets/AssetManager.h"
-#include "Runtime/Engine/Project/Project.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/IO/VFS.h"
+#include "Runtime/Assets/AssetManager.h"
+#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 

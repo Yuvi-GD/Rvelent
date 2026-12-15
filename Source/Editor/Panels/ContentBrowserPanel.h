@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
-#include "Editor/Panels/IEditorPanel.h"
+#include "Interfaces/Editor/IEditorPanel.h"
 
 namespace Rvelent {
 

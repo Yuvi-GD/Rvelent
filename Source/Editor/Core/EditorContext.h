@@ -9,7 +9,7 @@
 #include <entt/entt.hpp>
 
 #include "Editor/Core/EditorCommandHistory.h"
-#include "Editor/Interfaces/IEditorExtension.h"
+#include "Interfaces/Editor/IEditorExtension.h"
 #include "Runtime/Engine/Scene/SceneSerializer.h"
 
 namespace Rvelent {

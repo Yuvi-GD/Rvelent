@@ -40,8 +40,21 @@ rv_use_thirdparty(EnTT)
 rv_use_thirdparty(glm)
 rv_use_thirdparty(spdlog)
 
-# --- 4. RVELENT KERNEL RUNTIME LIBRARY ---
+# --- 4. RVELENT KERNEL & RUNTIME LIBRARIES ---
+file(GLOB_RECURSE KERNEL_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Kernel/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Kernel/*.h"
+)
+# KernelHost currently bridges Engine/Scene until Stage B extracts Scene_EnTT into Addons/Frameworks/.
+list(FILTER KERNEL_SOURCES EXCLUDE REGEX ".*/Kernel/KernelHost/.*")
+
+file(GLOB_RECURSE INTERFACE_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Interfaces/*.h"
+)
+
 file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Kernel/KernelHost/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Kernel/KernelHost/*.h"
     "${CMAKE_SOURCE_DIR}/Source/Runtime/*.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Runtime/*.h"
 )
@@ -64,25 +77,37 @@ if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
     endforeach()
     list(APPEND RUNTIME_SOURCES ${STATIC_ADDON_SOURCES})
 else()
-    list(FILTER RUNTIME_SOURCES EXCLUDE REGEX ".*/Engine/Core/BuiltinModules\\.(cpp|h)")
+    list(FILTER RUNTIME_SOURCES EXCLUDE REGEX ".*/Runtime/Core/BuiltinModules\\.(cpp|h)")
 endif()
 
 if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
+    add_library(RvelentKernel SHARED ${KERNEL_SOURCES} ${INTERFACE_HEADERS})
+    target_compile_definitions(RvelentKernel
+        PUBLIC  RVELENT_BUILD_SHARED=1
+        PRIVATE RVELENT_KERNEL_EXPORTS=1
+    )
+    if(WIN32)
+        set_target_properties(RvelentKernel PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    endif()
+
     add_library(RvelentRuntime SHARED ${RUNTIME_SOURCES})
     target_compile_definitions(RvelentRuntime
-        PUBLIC  RVELENT_BUILD_SHARED=1
         PRIVATE RVELENT_RUNTIME_EXPORTS=1
     )
     if(WIN32)
         set_target_properties(RvelentRuntime PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
     endif()
 else()
+    add_library(RvelentKernel STATIC ${KERNEL_SOURCES} ${INTERFACE_HEADERS})
     add_library(RvelentRuntime STATIC ${RUNTIME_SOURCES})
 endif()
+
+source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${KERNEL_SOURCES} ${INTERFACE_HEADERS})
 source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${RUNTIME_SOURCES})
+set_target_properties(RvelentKernel PROPERTIES FOLDER "Rvelent")
 set_target_properties(RvelentRuntime PROPERTIES FOLDER "Rvelent")
 
-target_include_directories(RvelentRuntime
+target_include_directories(RvelentKernel
     PUBLIC
         ${CMAKE_SOURCE_DIR}
         ${CMAKE_SOURCE_DIR}/Source
@@ -90,23 +115,33 @@ target_include_directories(RvelentRuntime
         "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
 )
 
-target_link_libraries(RvelentRuntime
+target_link_libraries(RvelentKernel
     PUBLIC
-        EnTT::EnTT
-        glm::glm
         spdlog::spdlog
 )
 if(UNIX AND NOT APPLE)
-    target_link_libraries(RvelentRuntime PRIVATE ${CMAKE_DL_LIBS})
+    target_link_libraries(RvelentKernel PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 if(RVELENT_SHIPPING)
-    target_compile_definitions(RvelentRuntime PUBLIC RVELENT_SHIPPING=1)
+    target_compile_definitions(RvelentKernel PUBLIC RVELENT_SHIPPING=1)
 endif()
 
-# Standalone SDK target for external .rmodule / .rplugin / .rextension binaries
+target_include_directories(RvelentRuntime
+    PRIVATE
+        "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
+)
+
+target_link_libraries(RvelentRuntime
+    PUBLIC
+        RvelentKernel
+        EnTT::EnTT
+        glm::glm
+)
+
+# Standalone SDK target for external .rmodule / .rframework / .rplugin / .rextension binaries
 add_library(RvelentSDK INTERFACE)
-target_link_libraries(RvelentSDK INTERFACE RvelentRuntime)
+target_link_libraries(RvelentSDK INTERFACE RvelentRuntime RvelentKernel)
 
 # --- 5. ADD-ONS (Addons/Modules, Addons/Frameworks, Addons/Plugins, Addons/Extensions) ---
 function(rv_configure_addon_from_dir addon_dir addon_name target_name)

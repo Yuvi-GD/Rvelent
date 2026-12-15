@@ -1,5 +1,5 @@
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Interfaces/Core/IModule.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Interfaces/Core/IModule.h"
 
 namespace Rvelent {
 
