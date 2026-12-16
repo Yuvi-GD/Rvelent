@@ -7,11 +7,13 @@ This document tracks what is implemented today and which modular domains are rea
 ## Completed Foundation
 
 - **Thin Engine Kernel (`RvelentKernel`):** Pure OS/STL kernel (`RvelentEngine` / `IModuleHost`, `ServiceRegistry`, `UpdateScheduler`, pure C++ `EventBus`, `AddonRegistry`) with native `OSProcess` / `DynamicLibrary` loading, `Logs/Rvelent.log` file sink, `BootSpec` profiles (`Headless`, `App`, `Game`, `Editor`), and `CrashGuard` boot-lock quarantine. Zero EnTT/SDL3/Diligent/Tether/ImGui linkage in `RvelentKernel.dll` and `RvelentRuntime.dll`.
-- **Unified Add-on System & SDK:** Five manifest-driven add-on kinds under `Addons/<KindPlural>/<Category>/<AddonName>/`: `.rinterface` multi-file contract bridges (discovered first), `.rmodule`, `.rframework`, `.rplugin`, and `.rextension`, each with per-addon `<AddonName>.cmake` build declarations referencing global `ThirdParty/`, loaded via `DynamicLibrary` (`RV_EXPORT_DYNAMIC_MODULE` / `RV_EXPORT_EDITOR_EXTENSION`), `RVELENT_SHARED_RUNTIME=ON` + `RvelentSDK` target, and sample add-ons (`Sample_Profiler`, `Sample_Telemetry`, `Sample_SceneStats`, plus domain contract packs `Rvelent_Physics`, `Rvelent_Audio`, `Rvelent_Animation`, `Rvelent_Navigation`).
+- **Unified Add-on System & SDK:** Five manifest-driven add-on kinds under `Addons/<KindPlural>/<Category>/<AddonName>/`: `.rinterface` multi-file contract bridges (discovered first), `.rmodule`, `.rframework`, `.rplugin`, and `.rextension`, each with per-addon `<AddonName>.cmake` build declarations referencing global `ThirdParty/`, loaded via `DynamicLibrary` (`RV_EXPORT_DYNAMIC_MODULE` / `RV_EXPORT_EDITOR_EXTENSION`), `RVELENT_SHARED_RUNTIME=ON` + `RvelentSDK` target, and one working sample per kind (`Sample_TelemetryBridge`, `Scene_EnTT`, `Sample_GameFramework`, `Sample_Telemetry`, `Sample_SceneStats`).
+- **Cross-DLL Foundation:** Shared dynamic CRT (`/MD`, `/MDd`) across engine and `ThirdParty/`, recursive `Source/` + `Public/` add-on layouts, Windows dev-DLL symbol export, `ENTT_API_EXPORT`/`ENTT_API_IMPORT` for `Scene_EnTT`, `sdkVersion` + `toolchainFingerprint` binary handshake, and one chronological reverse-startup shutdown stack across static and dynamic add-ons.
 - **Security Boundaries:** Native add-on trust gate (`Config/TrustedAddons.json`) + approval UI, `CrashGuard` (`Logs/BootState.lock`, `Logs/CrashReport.log`) dirty-exit quarantine, VFS traversal guard (`SafeJoinUnder`), DLL-safe singletons (`RV_KERNEL_API` / `RV_RUNTIME_API`), and `RVELENT_SHIPPING=ON` compile-time lockout.
 - **Core Runtime Modules & Frameworks:**
   - `Threading_Default` (`IJobSystem` thread-pool implementation)
-  - `ECS_EnTT` & `Scene_EnTT` (`.rmodule` + `.rframework` providing `IWorldService`, Z-Up hierarchy, `GameManager`, and `SceneSerializer`)
+  - `Scene_EnTT` (`.rmodule` providing `IWorldService`, Z-Up hierarchy, `GameManager`, and `SceneSerializer`)
+  - `Sample_GameFramework` (`.rframework` linking `Scene_EnTT` directly for cross-DLL ECS storage parity)
   - `Platform_SDL` (`IWindow` / `IInputSystem` / native file dialogs / high-DPI `GetDisplayScale`)
   - `Assets_glTF` (`IAssetImporter` tinygltf import)
   - `Render_Diligent` (`IRenderer` D3D12 offscreen viewport consuming backend-agnostic `RenderSceneView` + `IEditorRenderBridge` via `DiligentEditorBridge`)
@@ -24,10 +26,10 @@ This document tracks what is implemented today and which modular domains are rea
 
 | Domain | Target Interface / Entry Point | Next Milestone |
 | :--- | :--- | :--- |
-| **Audio Backend** | `IAudioSystem` (`Addons/Interfaces/Audio/Rvelent_Audio/Include/Audio/IAudioSystem.h`) | Implement `Audio_SDL` `.rmodule` using SDL3 audio streams + spatial audio components, registering `IAudioSystem` and scheduling its own tick via `UpdateScheduler`. |
-| **Physics Backend** | `IPhysicsSystem` (`Addons/Interfaces/Physics/Rvelent_Physics/Include/Physics/IPhysicsSystem.h`) | Implement Jolt Physics behind a swappable `.rmodule`, rigidbody/collider components, and PIE simulation wiring, scheduling its own fixed-step tick via `UpdateScheduler`. |
+| **Audio Backend** | New `Audio` `.rinterface` contract + `IAudioSystem` | Implement `Audio_SDL` `.rmodule` using SDL3 audio streams + spatial audio components, registering `IAudioSystem` and scheduling its own tick via `UpdateScheduler`. |
+| **Physics Backend** | New `Physics` `.rinterface` contract + `IPhysicsSystem` | Implement Jolt Physics behind a swappable `.rmodule`, rigidbody/collider components, and PIE simulation wiring, scheduling its own fixed-step tick via `UpdateScheduler`. |
 | **Job System Upgrade** | `IJobSystem` (`Source/Interfaces/Threading/IJobSystem.h`) | Parallel task graph backend (TaskFlow / EnkiTS `.rmodule`) with dependency DAGs and fiber/work-stealing execution. |
 | **Cross-Platform Renderers** | `IRenderer` (`Source/Interfaces/Render/IRenderer.h`) | Enable Vulkan (Linux/Windows), Metal (macOS), and WebGPU (Browser) Diligent backends, plus skeletal mesh & raytracing paths (`IGpuMesh`, `IMaterial`, `ITexture`). |
-| **Animation & Navigation** | `IAnimationSystem`, `INavigationSystem` (`Addons/Interfaces/Animation/Rvelent_Animation/Include/Animation/IAnimationSystem.h`, `Addons/Interfaces/Navigation/Rvelent_Navigation/Include/Navigation/INavigationSystem.h`) | Skeletal rig/clip playback `.rmodule` and navmesh pathfinding `.rmodule`. |
+| **Animation & Navigation** | New `Animation` / `Navigation` `.rinterface` contracts + `IAnimationSystem` / `INavigationSystem` | Skeletal rig/clip playback `.rmodule` and navmesh pathfinding `.rmodule`. |
 | **Asset Optimization** | `IMeshOptimizer` (`Source/Interfaces/Assets/IMeshOptimizer.h`) | Cooked binary `.rmesh` cache, LOD / meshlet generation, and background async import jobs. |
 | **Editor / Runtime Process Isolation** | Kernel IPC / Launcher | Run Play-In-Engine / game runtime out-of-process from `RvelentEditor` so runtime crashes never bring down the Editor workspace. |

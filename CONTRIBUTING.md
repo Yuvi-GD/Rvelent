@@ -16,7 +16,7 @@ Configure and build using the included CMake presets (`RVELENT_SHARED_RUNTIME=ON
 cmake --preset windows-x64
 cmake --build --preset windows-x64-debug --target RvelentEditor -j
 cmake --build --preset windows-x64-debug --target RvelentGame -j
-cmake --build --preset windows-x64-debug --target Sample_Profiler Sample_Telemetry Sample_SceneStats -j
+cmake --build --preset windows-x64-debug --target Scene_EnTT Sample_GameFramework Sample_Profiler Sample_Telemetry Sample_SceneStats -j
 ```
 
 > **Tip:** If you modify `CMakeLists.txt`, run `cmake --preset windows-x64` first and build `RvelentEditor` and `RvelentGame` sequentially to avoid parallel `ZERO_CHECK` races. Never create build directories inside `ThirdParty/`.
@@ -27,13 +27,13 @@ cmake --build --preset windows-x64-debug --target Sample_Profiler Sample_Telemet
 
 Prefer building new subsystems, backends, or tools as standalone modular packages linked against `RvelentSDK` rather than hardcoding dependencies into `RvelentRuntime` or `EditorLayer`:
 
-- **Interface Contracts (`.rinterface`):** Multi-file header-only contract packs (`Include/<Category>/*.h`) for optional domains (`IPhysicsSystem`, `IAudioSystem`, `IAnimationSystem`, `INavigationSystem`). They are optional bridges: implementation modules register the contract in `ServiceRegistry`, and consumers call `TryGet<T>()` with local fallback when no provider is loaded.
-- **Engine Modules (`.rmodule`):** Implement a native or `.rinterface` contract (`IRenderer`, `IProfiler`, `IJobSystem`, `IPhysicsSystem`, `IAudioSystem`, etc.) and register it in `ServiceRegistry` (`RegisterExternal` + `Unregister` for dynamic DLLs). Switch active providers in `Config/EngineConfig.json`.
-- **Frameworks (`.rframework`):** Build higher-level subsystems on top of modules (`requiresAddons`) and expose services such as `IWorldService`.
+- **Interface Contracts (`.rinterface`):** Multi-file header-only contract packs (`Include/<Category>/*.h`) for optional domains, demonstrated by `Sample_TelemetryBridge` (`ITelemetrySink`). They are optional bridges: implementation modules register the contract in `ServiceRegistry`, and consumers call `TryGet<T>()` with local fallback when no provider is loaded. Only add-ons that explicitly link a contract target receive its include path.
+- **Engine Modules (`.rmodule`):** Implement a native or `.rinterface` contract (`IRenderer`, `IProfiler`, `IJobSystem`, `IWorldService`, etc.) and register it in `ServiceRegistry` (`RegisterExternal` + `Unregister` for dynamic DLLs). Switch active providers in `Config/EngineConfig.json`. `Scene_EnTT` is a module providing `IWorldService`.
+- **Frameworks (`.rframework`):** Build higher-level subsystems on top of modules (`requiresAddons`) and expose services such as `IWorldService`; `Sample_GameFramework` links `Scene_EnTT` directly and verifies cross-DLL EnTT type parity.
 - **Runtime Plugins (`.rplugin`):** Implement gameplay/runtime features enabled per project via `.rproj` (`enabledPlugins`).
 - **Editor Extensions (`.rextension`):** Export `RV_EXPORT_EDITOR_EXTENSION` implementing `IEditorExtension` (`OnRegister(IEditorHost&)`) to add menus, spawn presets, or panels cleanly without polluting `RvelentRuntime`.
 
-Add-ons live in categorized folders under `Addons/<KindPlural>/<Category>/<AddonName>/` (for example `Addons/Modules/Rendering/Render_Diligent/` or `Addons/Interfaces/Physics/Rvelent_Physics/`).
+Add-ons live in categorized folders under `Addons/<KindPlural>/<Category>/<AddonName>/` (for example `Addons/Modules/Rendering/Render_Diligent/` or `Addons/Interfaces/Diagnostics/Sample_TelemetryBridge/`).
 
 To test external native packages in **Rvelent Editor**, open **Window -> Add-ons**, click **Review & Trust...**, approve the binary, then choose **Save & Restart** in the global restart prompt.
 
