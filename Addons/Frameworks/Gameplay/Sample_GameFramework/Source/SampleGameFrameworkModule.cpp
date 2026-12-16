@@ -1,9 +1,12 @@
 #include <entt/entt.hpp>
+#include <vector>
 
 #include "Interfaces/Core/IModule.h"
 #include "Interfaces/Framework/IWorldService.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/Services/ServiceRegistry.h"
+#include "Kernel/Services/UpdateScheduler.h"
+#include "Render_Diligent/RenderDiligentService.h"
 #include "Scene_EnTT/Components.h"
 #include "Scene_EnTT/Scene.h"
 #include "Scene_EnTT/SceneEnTTParity.h"
@@ -89,13 +92,68 @@ namespace Rvelent {
                 return std::unexpected(Error{"Cross-DLL EnTT parity check failed"});
             }
 
+            m_Services = &host.GetServices();
+            m_Scheduler = &host.GetScheduler();
+            m_DebugDrawHandle = m_Scheduler->Schedule(
+                UpdateStage::Update, UpdatePriority::Low, "Sample_GameFramework.DebugMarkers",
+                [this](float /*deltaTime*/) {
+                    auto* renderService = m_Services->TryGet<IRenderDiligentService>();
+                    auto* world = m_Services->TryGet<IWorldService>();
+                    if (!renderService || !world) {
+                        return;
+                    }
+                    if (!m_DebugMarkersLogged) {
+                        m_DebugMarkersLogged = true;
+                        RV_CORE_INFO("[Sample_GameFramework] IRenderDiligentService resolved; debug markers active");
+                    }
+
+                    constexpr glm::vec4 kMarkerColor{0.15f, 0.85f, 1.0f, 0.85f};
+                    constexpr glm::vec3 kMarkerHalfExtents{0.28f, 0.28f, 0.28f};
+                    bool drewMarker = false;
+
+                    std::vector<EntityId> pending;
+                    pending.push_back(world->FindSceneRoot());
+                    while (!pending.empty()) {
+                        const EntityId current = pending.back();
+                        pending.pop_back();
+                        for (const EntityId child : world->GetChildren(current)) {
+                            pending.push_back(child);
+                            TransformData transform;
+                            if (world->HasComponent(child, ComponentKind::Mesh) && world->GetTransform(child, transform)) {
+                                renderService->DrawBox(transform.position, kMarkerHalfExtents, kMarkerColor);
+                                drewMarker = true;
+                            }
+                        }
+                    }
+
+                    if (!drewMarker) {
+                        const EntityId camera = world->GetPrimaryCameraEntity();
+                        TransformData transform;
+                        if (camera != kNullEntity && world->GetTransform(camera, transform)) {
+                            renderService->DrawBox(transform.position, glm::vec3(0.18f), kMarkerColor);
+                        }
+                    }
+                });
+
             RV_CORE_INFO("[Sample_GameFramework] Cross-DLL EnTT type parity verified");
             return {};
         }
 
         void Shutdown(IModuleHost& /*host*/) override {
+            if (m_Scheduler && m_DebugDrawHandle.IsValid()) {
+                m_Scheduler->Unschedule(m_DebugDrawHandle);
+            }
+            m_DebugDrawHandle = {};
+            m_Scheduler = nullptr;
+            m_Services = nullptr;
             RV_CORE_INFO("[Sample_GameFramework] Shut down gameplay framework");
         }
+
+    private:
+        ServiceRegistry* m_Services = nullptr;
+        UpdateScheduler* m_Scheduler = nullptr;
+        ScheduleHandle m_DebugDrawHandle;
+        bool m_DebugMarkersLogged = false;
     };
 
     Scope<IModule> CreateSampleGameFrameworkModule() {
