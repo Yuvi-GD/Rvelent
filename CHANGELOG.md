@@ -12,6 +12,12 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-16 — `feat/modular-kernel` Pre-PR Roadmap Alignment (`feat/modular-kernel`)
+- **Changed:**
+  - Updated `docs/ROADMAP.md` to include `Rvelent::Audio_SDL` in SDK distribution, align Physics/Animation/Navigation tracks with the concrete 3D Stack `.rmodule` architecture, and outline the upcoming `feat/gameplay-stack` gates (`<UserDocuments>/Rvelent/` external projects, fixed-step simulation + transform interpolation, `Physics_Jolt`, PIE gameplay input, `UI_Tether` HUD, and textured PBR/shadows).
+- **Verified:** Docs-only alignment; zero C++ or CMake files modified after Stage 4 verification (`6d72dda`).
+- **Open / Next:** Merge `feat/modular-kernel` into `main`, then branch `feat/gameplay-stack` for Gate 1.
+
 ## 2026-12-16 — SDL3 Audio Module, Spatial Playback & SDK Export (`feat/modular-kernel`)
 - **Changed:**
   - Added the categorized `Audio_SDL` engine module with public header-only `IAudioService` (`AudioVoiceId`, `AudioPlayParams`, device/voice controls, master volume, listener sync, active voice count) and no SDL3 headers in `Public/Audio_SDL/`.
