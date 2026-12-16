@@ -1,0 +1,17 @@
+{
+  "abiVersion": 2,
+  "id": "ExternalSample",
+  "name": "External Sample Plugin",
+  "version": "0.1.0",
+  "author": "External",
+  "category": "Samples",
+  "tags": ["SDK", "External", "Sample"],
+  "requiresRestart": true,
+  "description": "Out-of-tree plugin built with find_package(Rvelent CONFIG REQUIRED) that verifies Scene_EnTT type parity and resolves the optional telemetry contract.",
+  "scope": "GameRuntime",
+  "binary": "ExternalSample",
+  "provides": [],
+  "requiresAddons": ["Scene_EnTT"],
+  "requiresInterfaces": ["IWorldService"],
+  "capabilities": ["SDK"]
+}

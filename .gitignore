@@ -78,3 +78,7 @@ log.txt
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# --- Local External SDK Sample Build Outputs ---
+Samples/*/build/
+Samples/*/Bin/
