@@ -146,6 +146,9 @@ namespace Rvelent {
         }
         m_Addons.SetStackAllowlist(m_BootSpec.allowedAddons);
 
+        // Register AddonSettingsRegistry before add-on discovery so add-ons can register their settings
+        m_Services.RegisterExternal<AddonSettingsRegistry>(&m_AddonSettings);
+
         if (m_BuiltinRegistrar) {
             m_BuiltinRegistrar(m_Addons);
         }
@@ -349,6 +352,7 @@ namespace Rvelent {
 
         m_Scheduler.Clear();
         m_Addons.ShutdownAll(*this);
+        m_Services.Unregister<AddonSettingsRegistry>();
         m_Services.Clear();
         Log::Shutdown();
 

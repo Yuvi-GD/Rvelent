@@ -5,6 +5,7 @@
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
+#include "Kernel/Services/AddonSettings.h"
 #include "Runtime/Assets/AssetManager.h"
 #include "Runtime/Core/BuiltinModules.h"
 #include "Runtime/Project/Project.h"
@@ -67,6 +68,12 @@ namespace Rvelent {
         if (m_Attached) {
             m_Kernel->GetEventBus().Sink<VfsMountsChangedEvent>().disconnect<&SimulationSession::OnVfsMountsChanged>(this);
             m_Kernel->GetServices().Unregister<ISimulationSession>();
+
+            // Clear project config directory for AddonSettingsRegistry
+            if (auto* settingsReg = m_Kernel->GetServices().TryGet<AddonSettingsRegistry>()) {
+                settingsReg->SetProjectConfigDir({});
+            }
+
             m_Attached = false;
         }
         m_Kernel = nullptr;
@@ -101,6 +108,19 @@ namespace Rvelent {
         if (!res) {
             return std::unexpected(res.error());
         }
+
+        // Set project config directory for AddonSettingsRegistry so Framework/Plugin settings load from project
+        if (auto* settingsReg = m_Kernel->GetServices().TryGet<AddonSettingsRegistry>()) {
+            settingsReg->SetProjectConfigDir(res->projectDir / "Config");
+            // Reload any active Framework/Plugin sections
+            for (auto* section : settingsReg->GetSectionsByKind(AddonKind::Framework)) {
+                section->onChanged(*section);
+            }
+            for (auto* section : settingsReg->GetSectionsByKind(AddonKind::Plugin)) {
+                section->onChanged(*section);
+            }
+        }
+
         m_Kernel->GetAddons().DiscoverAndLoadProjectAddons(*m_Kernel, res->projectDir, res->enabledPlugins, editorMode);
         AssetManager::Refresh();
         return {};

@@ -5,6 +5,7 @@
 #include "Kernel/Services/EventBus.h"
 #include "Kernel/Services/ServiceRegistry.h"
 #include "Kernel/Services/UpdateScheduler.h"
+#include "Kernel/Services/AddonSettings.h"
 #include "Render_Diligent/RenderDiligentService.h"
 
 namespace Rvelent {
@@ -48,6 +49,29 @@ namespace Rvelent {
                     m_Physics->DrawDebugBodies(render);
                 });
 
+            if (auto* settings = host.GetServices().TryGet<AddonSettingsRegistry>()) {
+                JoltPhysicsWorld* physics = m_Physics.get();
+                AddonSettingsSection section;
+                section.addonId = "Physics_Jolt";
+                section.displayName = "Jolt Physics";
+                section.kind = AddonKind::Module;
+                section.category = "Physics";
+                section.fields = {
+                    {.key="gravity", .label="Gravity", .type=AddonSettingType::Vec3, .defaultVec3={0.0f,0.0f,-9.81f}, .vec3Value={0.0f,0.0f,-9.81f}},
+                    {.key="collisionSteps", .label="Collision Steps", .type=AddonSettingType::Int, .defaultInt=1, .minValue=1.0f, .maxValue=8.0f, .intValue=1},
+                    {.key="debugDraw", .label="Debug Draw", .type=AddonSettingType::Bool, .defaultBool=false, .boolValue=false}
+                };
+                section.onChanged = [physics](const AddonSettingsSection& s) {
+                    if (!physics) return;
+                    for (const auto& f : s.fields) {
+                        if (f.key == "gravity") physics->SetGravity(f.vec3Value);
+                        if (f.key == "collisionSteps") physics->SetCollisionSteps(static_cast<uint32_t>(f.intValue));
+                        if (f.key == "debugDraw") physics->SetDebugDrawEnabled(f.boolValue);
+                    }
+                };
+                settings->RegisterSection(std::move(section));
+            }
+
             RV_CORE_INFO("[Physics_Jolt] Initialized Jolt fixed-step physics world (Z-Up gravity)");
             return {};
         }
@@ -57,6 +81,9 @@ namespace Rvelent {
             host.GetScheduler().Unschedule(m_DebugHandle);
             m_FixedHandle = {};
             m_DebugHandle = {};
+            if (auto* settings = host.GetServices().TryGet<AddonSettingsRegistry>()) {
+                settings->UnregisterSection("Physics_Jolt");
+            }
             host.GetServices().Unregister<IPhysicsWorld>();
             m_Physics.reset();
             m_Host = nullptr;

@@ -15,6 +15,7 @@
 #include "Kernel/Export.h"
 #include "Kernel/KernelHost/Layer.h"
 #include "Kernel/Services/AddonRegistry.h"
+#include "Kernel/Services/AddonSettings.h"
 #include "Kernel/Services/BootProfile.h"
 #include "Kernel/Services/EventBus.h"
 #include "Kernel/Services/ServiceRegistry.h"
@@ -109,6 +110,7 @@ namespace Rvelent {
         bool m_Running = false;
         bool m_IsRenderingFrame = false;
         bool m_EditorMode = false;
+        AddonSettingsRegistry m_AddonSettings;
     };
 
 }

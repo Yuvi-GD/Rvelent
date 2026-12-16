@@ -47,6 +47,7 @@ namespace Rvelent {
         uint32_t GetBodyCount() const override;
         void SetDebugDrawEnabled(bool enabled) override;
         bool IsDebugDrawEnabled() const override;
+        void SetCollisionSteps(uint32_t steps);
 
         void DrawDebugBodies(void* renderService);
         std::vector<PhysicsContactEvent> DrainContactEvents();
