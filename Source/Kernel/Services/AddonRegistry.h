@@ -40,6 +40,9 @@ namespace Rvelent {
         RV_API void SetExecutableDir(std::filesystem::path exeDir);
         RV_API void SetQuarantinedAddon(std::string addonId);
 
+        /** @brief Restricts discovered engine add-ons to a stack allowlist (empty = no restriction). */
+        RV_API void SetStackAllowlist(std::vector<std::string> allowedIds);
+
         RV_API void DiscoverAndLoadInterfaces(IModuleHost& host);
         RV_API void DiscoverAndPrepareEngineModules(IModuleHost& host);
         RV_API void DiscoverAndLoadEngineAddons(IModuleHost& host, bool includeEditorExtensions);
@@ -86,6 +89,7 @@ namespace Rvelent {
 
         void LoadActiveModuleOverrides();
         bool IsModuleSelectedByConfig(const AddonManifest& manifest, std::string& outDeselectedBy) const;
+        bool IsExcludedByStack(const AddonManifest& manifest) const;
         void MaterializeFactories();
         void LoadManifestList(
             IModuleHost& host,
@@ -98,6 +102,7 @@ namespace Rvelent {
 
         std::filesystem::path m_ExeDir;
         std::string m_QuarantinedAddon;
+        std::vector<std::string> m_StackAllowlist;
         std::vector<Scope<IModule>> m_Pending;
         std::vector<FactoryEntry> m_Factories;
         std::unordered_map<std::string, std::string> m_ActiveModuleOverrides;

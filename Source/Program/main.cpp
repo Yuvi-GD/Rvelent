@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <string>
 #include <string_view>
 
 #include "Kernel/Diagnostics/Log.h"
@@ -26,6 +27,7 @@ int main(int argc, char** argv) {
 
     std::filesystem::path projectArg;
     std::filesystem::path levelArg;
+    std::string stackArg;
     int simulateSteps = 1;
 
     for (int i = 1; i < argc; ++i) {
@@ -45,7 +47,12 @@ int main(int argc, char** argv) {
             levelArg = argv[++i];
         } else if (arg == "--simulate-steps" && i + 1 < argc) {
             simulateSteps = std::max(1, std::atoi(argv[++i]));
+        } else if (arg == "--stack" && i + 1 < argc) {
+            stackArg = argv[++i];
         }
+    }
+    if (!stackArg.empty()) {
+        spec.stackProfile = stackArg;
     }
 
     if (auto res = engine.Initialize(spec); !res) {

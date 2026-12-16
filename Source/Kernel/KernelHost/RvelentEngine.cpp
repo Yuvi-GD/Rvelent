@@ -83,10 +83,26 @@ namespace Rvelent {
         m_BootStage = BootStage::CoreReady;
         m_BootStage = BootStage::ConfigReady;
 
+        if (!m_BootSpec.stackProfile.empty()) {
+            std::filesystem::path stackPath(m_BootSpec.stackProfile);
+            if (!stackPath.has_extension() || !std::filesystem::exists(stackPath)) {
+                const std::string stackName = stackPath.has_extension()
+                    ? stackPath.stem().string()
+                    : stackPath.filename().string();
+                stackPath = VFS::GetEngineRoot() / "Config" / "Stacks" / (stackName + ".json");
+            }
+            if (auto stackRes = BootProfileIO::ApplyStackProfile(m_BootSpec, stackPath); !stackRes) {
+                return std::unexpected(stackRes.error());
+            }
+            RV_CORE_INFO("Active stack profile '{}' ({} allowed, {} required add-ons)",
+                         m_BootSpec.stackProfile, m_BootSpec.allowedAddons.size(), m_BootSpec.requiredAddons.size());
+        }
+        m_Addons.SetStackAllowlist(m_BootSpec.allowedAddons);
+
         if (m_BuiltinRegistrar) {
             m_BuiltinRegistrar(m_Addons);
         }
-        if (spec.allowExternalAddons) {
+        if (m_BootSpec.allowExternalAddons) {
             m_Addons.DiscoverAndLoadInterfaces(*this);
             m_Addons.DiscoverAndPrepareEngineModules(*this);
         }
@@ -96,23 +112,23 @@ namespace Rvelent {
             return std::unexpected(modRes.error());
         }
 
-        if (spec.allowExternalAddons) {
+        if (m_BootSpec.allowExternalAddons) {
             m_Addons.DiscoverAndLoadEngineAddons(*this, m_EditorMode);
         }
 
-        for (const auto& reqAddon : spec.requiredAddons) {
+        for (const auto& reqAddon : m_BootSpec.requiredAddons) {
             if (!m_Addons.HasAddonId(reqAddon)) {
                 return std::unexpected(Error{"BootSpec missing required add-on '" + reqAddon + "'"});
             }
         }
 
         auto* window = m_Services.TryGet<IWindow>();
-        if (spec.requireWindow && (!window || !window->GetNativeHandle())) {
+        if (m_BootSpec.requireWindow && (!window || !window->GetNativeHandle())) {
             return std::unexpected(Error{"No valid IWindow service registered by platform module"});
         }
 
         auto* renderer = m_Services.TryGet<IRenderer>();
-        if (spec.requireRenderer && !renderer) {
+        if (m_BootSpec.requireRenderer && !renderer) {
             return std::unexpected(Error{"No IRenderer service registered by render module"});
         }
 

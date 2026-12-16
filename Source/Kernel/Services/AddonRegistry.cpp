@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <unordered_map>
@@ -33,6 +34,10 @@ namespace Rvelent {
 
     void AddonRegistry::SetQuarantinedAddon(std::string addonId) {
         m_QuarantinedAddon = std::move(addonId);
+    }
+
+    void AddonRegistry::SetStackAllowlist(std::vector<std::string> allowedIds) {
+        m_StackAllowlist = std::move(allowedIds);
     }
 
     bool AddonRegistry::HasRegisteredAddons() const {
@@ -121,6 +126,17 @@ namespace Rvelent {
         return true;
     }
 
+    bool AddonRegistry::IsExcludedByStack(const AddonManifest& manifest) const {
+        if (m_StackAllowlist.empty()) {
+            return false;
+        }
+        // Interface contracts and project-local add-ons are never stack-filtered.
+        if (manifest.origin != AddonOrigin::Engine || manifest.kind == AddonKind::Interface) {
+            return false;
+        }
+        return std::find(m_StackAllowlist.begin(), m_StackAllowlist.end(), manifest.id) == m_StackAllowlist.end();
+    }
+
     void AddonRegistry::MaterializeFactories() {
         for (auto& factory : m_Factories) {
             if (!factory.fn) {
@@ -192,10 +208,14 @@ namespace Rvelent {
 
         // Topologically order manifests by provides/requiresAddons/requiresInterfaces/targetAddon
         if (manifests.size() > 1) {
+            auto isSelectable = [&](const AddonManifest& candidate) {
+                std::string deselectedBy;
+                return IsModuleSelectedByConfig(candidate, deselectedBy) && !IsExcludedByStack(candidate);
+            };
+
             std::unordered_map<std::string, std::string> providerOf;
             for (const auto& m : manifests) {
-                std::string deselectedBy;
-                if (!IsModuleSelectedByConfig(m, deselectedBy)) {
+                if (!isSelectable(m)) {
                     continue;
                 }
                 for (const auto& p : m.provides) {
@@ -208,6 +228,12 @@ namespace Rvelent {
             std::vector<bool> placed(manifests.size(), false);
             std::unordered_set<std::string> readyIds;
 
+            auto idPending = [&](const std::string& id) {
+                return std::any_of(manifests.begin(), manifests.end(), [&](const AddonManifest& candidate) {
+                    return candidate.id == id && isSelectable(candidate);
+                });
+            };
+
             while (ordered.size() < manifests.size()) {
                 bool progressed = false;
                 for (size_t i = 0; i < manifests.size(); ++i) {
@@ -217,9 +243,9 @@ namespace Rvelent {
                     auto idAvailable = [&](const std::string& id) {
                         if (id.empty() || id == "Core" || id == "Kernel" || id == "Scene") return true;
                         if (HasAddonId(id) || readyIds.contains(id)) return true;
-                        return std::none_of(manifests.begin(), manifests.end(), [&](const AddonManifest& cand) {
-                            return cand.id == id;
-                        });
+                        // A dependency without a pending manifest is validated after loading
+                        // (static/builtin modules register directly with the registry).
+                        return !idPending(id);
                     };
 
                     bool depsOk = idAvailable(m.targetAddon);
@@ -246,10 +272,18 @@ namespace Rvelent {
                     }
                 }
                 if (!progressed) {
+                    // Reject the unresolved remainder instead of loading cyclic manifests anyway.
+                    std::vector<AddonManifest> cyclic;
                     for (size_t i = 0; i < manifests.size(); ++i) {
                         if (!placed[i]) {
-                            ordered.push_back(std::move(manifests[i]));
+                            cyclic.push_back(std::move(manifests[i]));
                         }
+                    }
+                    for (const auto& m : cyclic) {
+                        RV_CORE_ERROR("Circular add-on dependency detected involving '{}'", m.id);
+                        UpsertAddonRecord(m, AddonStatus::MissingDependency,
+                                          "Circular add-on dependency detected",
+                                          false, m_TrustStore.IsTrusted(m.id));
                     }
                     break;
                 }
@@ -263,6 +297,12 @@ namespace Rvelent {
         for (const auto& manifest : manifests) {
             if (HasAddonId(manifest.id)) {
                 UpsertAddonRecord(manifest, AddonStatus::Active, "Active", manifest.binaryStem.empty(), true);
+                continue;
+            }
+
+            if (IsExcludedByStack(manifest)) {
+                UpsertAddonRecord(manifest, AddonStatus::Disabled, "Excluded by active stack profile",
+                                  manifest.binaryStem.empty(), m_TrustStore.IsTrusted(manifest.id));
                 continue;
             }
 
@@ -534,20 +574,26 @@ namespace Rvelent {
         }
         const auto& addonsRoot = VFS::GetEngineRoot() / "Addons";
 
-        auto discoverAndLoad = [&](const std::filesystem::path& root, AddonKind kind) {
+        // One unified batch so Frameworks, Plugins, and Extensions resolve their
+        // cross-kind dependencies deterministically in a single topological sort.
+        std::vector<AddonManifest> combined;
+        auto collect = [&](const std::filesystem::path& root, AddonKind kind) {
             auto manifests = AddonManifestIO::DiscoverInDirectory(root, kind, AddonOrigin::Engine);
-            // Repository source add-ons are engine-owned build targets; external binaries still require trust approval.
-            for (const auto& manifest : manifests) {
-                if (std::filesystem::exists(manifest.rootDir / "Source")) {
-                    m_TrustStore.SetTrusted(manifest.id, true);
-                }
-            }
-            LoadManifestList(host, std::move(manifests), nullptr, true, includeEditorExtensions);
+            combined.insert(combined.end(),
+                            std::make_move_iterator(manifests.begin()),
+                            std::make_move_iterator(manifests.end()));
         };
+        collect(addonsRoot / "Frameworks", AddonKind::Framework);
+        collect(addonsRoot / "Plugins", AddonKind::Plugin);
+        collect(addonsRoot / "Extensions", AddonKind::Extension);
 
-        discoverAndLoad(addonsRoot / "Frameworks", AddonKind::Framework);
-        discoverAndLoad(addonsRoot / "Plugins", AddonKind::Plugin);
-        discoverAndLoad(addonsRoot / "Extensions", AddonKind::Extension);
+        // Repository source add-ons are engine-owned build targets; external binaries still require trust approval.
+        for (const auto& manifest : combined) {
+            if (std::filesystem::exists(manifest.rootDir / "Source")) {
+                m_TrustStore.SetTrusted(manifest.id, true);
+            }
+        }
+        LoadManifestList(host, std::move(combined), nullptr, true, includeEditorExtensions);
     }
 
     void AddonRegistry::DiscoverAndLoadProjectAddons(
@@ -677,17 +723,105 @@ namespace Rvelent {
             m_StartupSequence.push_back(LifecycleEntry{.isShared = false, .index = m_ActiveOrder.size() - 1});
         }
 
+        // Topologically start deferred dynamic modules against active statics and each other.
+        std::unordered_set<std::string_view> activeModuleIds;
+        for (const auto& mod : m_ActiveOrder) {
+            if (mod) {
+                activeModuleIds.insert(mod->GetDescriptor().id);
+            }
+        }
+
+        std::unordered_map<std::string_view, std::string_view> pendingDynamicProviders;
+        std::vector<bool> dynamicResolved(m_SharedObjects.size(), false);
+        size_t pendingDynamic = 0;
         for (size_t i = 0; i < m_SharedObjects.size(); ++i) {
             auto& dyn = m_SharedObjects[i];
-            if (dyn.instance && !dyn.started) {
-                CrashGuard::SetActiveAddon(dyn.addonId);
-                if (auto res = dyn.instance->Startup(host); !res) {
-                    RV_CORE_ERROR("Dynamic add-on '{}' Startup failed: {}", dyn.addonId, res.error().message);
-                } else {
-                    dyn.started = true;
-                    m_StartupSequence.push_back(LifecycleEntry{.isShared = true, .index = i});
+            if (!dyn.instance) {
+                dynamicResolved[i] = true;
+                continue;
+            }
+            const auto& desc = dyn.instance->GetDescriptor();
+            if (dyn.started) {
+                activeModuleIds.insert(desc.id);
+                dynamicResolved[i] = true;
+                continue;
+            }
+            ++pendingDynamic;
+            for (auto iface : desc.provides) {
+                pendingDynamicProviders[iface] = desc.id;
+            }
+        }
+
+        while (pendingDynamic > 0) {
+            bool madeProgress = false;
+            for (size_t i = 0; i < m_SharedObjects.size(); ++i) {
+                auto& dyn = m_SharedObjects[i];
+                if (dynamicResolved[i] || !dyn.instance) {
+                    continue;
                 }
+                const auto& desc = dyn.instance->GetDescriptor();
+
+                std::string missing;
+                bool depsReady = true;
+                for (auto reqMod : desc.requiresModules) {
+                    if (activeModuleIds.contains(reqMod)) {
+                        continue;
+                    }
+                    const bool stillPending = std::any_of(
+                        m_SharedObjects.begin(), m_SharedObjects.end(),
+                        [&](const LoadedSharedObject& other) {
+                            return other.instance && !other.started &&
+                                   other.instance->GetDescriptor().id == reqMod;
+                        });
+                    if (!stillPending) {
+                        missing = "missing required module '" + std::string(reqMod) + "'";
+                    }
+                    depsReady = false;
+                    break;
+                }
+                if (depsReady) {
+                    for (auto reqIface : desc.requiresInterfaces) {
+                        if (services.HasByName(reqIface)) {
+                            continue;
+                        }
+                        const auto it = pendingDynamicProviders.find(reqIface);
+                        if (it == pendingDynamicProviders.end()) {
+                            missing = "missing required interface '" + std::string(reqIface) + "'";
+                            depsReady = false;
+                            break;
+                        }
+                        if (!activeModuleIds.contains(it->second)) {
+                            depsReady = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (!depsReady) {
+                    if (!missing.empty()) {
+                        return std::unexpected(Error{
+                            std::string("Dynamic add-on '") + dyn.addonId + "' " + missing
+                        });
+                    }
+                    continue;
+                }
+
+                CrashGuard::SetActiveAddon(dyn.addonId);
+                auto startRes = dyn.instance->Startup(host);
                 CrashGuard::SetActiveAddon("");
+                dynamicResolved[i] = true;
+                --pendingDynamic;
+                madeProgress = true;
+                if (!startRes) {
+                    RV_CORE_ERROR("Dynamic add-on '{}' Startup failed: {}", dyn.addonId, startRes.error().message);
+                    continue;
+                }
+                dyn.started = true;
+                activeModuleIds.insert(desc.id);
+                m_StartupSequence.push_back(LifecycleEntry{.isShared = true, .index = i});
+            }
+            if (!madeProgress) {
+                return std::unexpected(Error{"Circular dynamic add-on dependency detected during StartupAll()"});
             }
         }
 

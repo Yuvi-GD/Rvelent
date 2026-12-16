@@ -1,4 +1,5 @@
 #include <filesystem>
+#include <string>
 #include <string_view>
 
 #include "Kernel/Diagnostics/Log.h"
@@ -27,6 +28,7 @@ int main(int argc, char** argv) {
     bootSpec.windowProps = {.title = "Rvelent Game", .width = 1280, .height = 720};
 
     std::filesystem::path projectArg;
+    std::string stackArg;
     for (int i = 1; i + 1 < argc; ++i) {
         const std::string_view arg(argv[i]);
         if (arg == "--profile") {
@@ -37,7 +39,12 @@ int main(int argc, char** argv) {
             }
         } else if (arg == "--project") {
             projectArg = argv[i + 1];
+        } else if (arg == "--stack") {
+            stackArg = argv[i + 1];
         }
+    }
+    if (!stackArg.empty()) {
+        bootSpec.stackProfile = stackArg;
     }
 
     if (auto res = engine.Initialize(bootSpec); !res) {
