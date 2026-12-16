@@ -8,6 +8,9 @@
 #include "Scene_EnTT/DefaultSceneController.h"
 #include "Scene_EnTT/SceneSerializer.h"
 #include "Scene_EnTT/SceneSystem.h"
+#include "Physics_Jolt/PhysicsWorld.h"
+#include "Kernel/Services/ServiceRegistry.h"
+#include "Kernel/Services/UpdateScheduler.h"
 
 namespace Rvelent {
 
@@ -69,6 +72,7 @@ namespace Rvelent {
     }
 
     void EnTTWorldService::Clear() {
+        DestroyPhysicsBodies();
         m_Scene.GetRegistry().clear();
     }
 
@@ -96,6 +100,7 @@ namespace Rvelent {
         WorldPlayContext mutableCtx = ctx;
         mutableCtx.world = this;
         m_GameManager.BeginPlay(mutableCtx);
+        CreatePhysicsBodies();
     }
 
     void EnTTWorldService::TickPlay(const WorldPlayContext& ctx, float deltaTime) {
@@ -108,6 +113,7 @@ namespace Rvelent {
         WorldPlayContext mutableCtx = ctx;
         mutableCtx.world = this;
         m_GameManager.EndPlay(mutableCtx);
+        DestroyPhysicsBodies();
     }
 
     EntityId EnTTWorldService::CreateEntity(std::string_view name) {
@@ -237,6 +243,8 @@ namespace Rvelent {
             case ComponentKind::Camera:        return reg.all_of<CameraComponent>(e);
             case ComponentKind::Rotator:       return reg.all_of<RotatorComponent>(e);
             case ComponentKind::SceneSettings: return reg.all_of<SceneSettingsComponent>(e);
+            case ComponentKind::RigidBody:     return reg.all_of<RigidBodyComponent>(e);
+            case ComponentKind::Collider:      return reg.all_of<ColliderComponent>(e);
         }
         return false;
     }
@@ -254,6 +262,8 @@ namespace Rvelent {
             case ComponentKind::Camera:        reg.get_or_emplace<CameraComponent>(e); return true;
             case ComponentKind::Rotator:       reg.get_or_emplace<RotatorComponent>(e); return true;
             case ComponentKind::SceneSettings: reg.get_or_emplace<SceneSettingsComponent>(e); return true;
+            case ComponentKind::RigidBody:     reg.get_or_emplace<RigidBodyComponent>(e); return true;
+            case ComponentKind::Collider:      reg.get_or_emplace<ColliderComponent>(e); return true;
         }
         return false;
     }
@@ -270,6 +280,8 @@ namespace Rvelent {
             case ComponentKind::Camera:        return reg.remove<CameraComponent>(e) > 0;
             case ComponentKind::Rotator:       return reg.remove<RotatorComponent>(e) > 0;
             case ComponentKind::SceneSettings: return reg.remove<SceneSettingsComponent>(e) > 0;
+            case ComponentKind::RigidBody:     return reg.remove<RigidBodyComponent>(e) > 0;
+            case ComponentKind::Collider:      return reg.remove<ColliderComponent>(e) > 0;
             default: return false;
         }
     }
@@ -411,6 +423,62 @@ namespace Rvelent {
         s.description = data.description;
     }
 
+    bool EnTTWorldService::GetRigidBody(EntityId entity, RigidBodyComponentData& out) const {
+        const auto& reg = m_Scene.GetRegistry();
+        const entt::entity e = Decode(entity);
+        if (e == entt::null || !reg.valid(e)) return false;
+        const auto* rb = reg.try_get<RigidBodyComponent>(e);
+        if (!rb) return false;
+        out.motionType = rb->motionType;
+        out.mass = rb->mass;
+        out.friction = rb->friction;
+        out.restitution = rb->restitution;
+        out.linearDamping = rb->linearDamping;
+        out.angularDamping = rb->angularDamping;
+        out.centerOfMassOffset = rb->centerOfMassOffset;
+        return true;
+    }
+
+    void EnTTWorldService::SetRigidBody(EntityId entity, const RigidBodyComponentData& data) {
+        auto& reg = m_Scene.GetRegistry();
+        const entt::entity e = Decode(entity);
+        if (e == entt::null || !reg.valid(e)) return;
+        auto& rb = reg.get_or_emplace<RigidBodyComponent>(e);
+        rb.motionType = data.motionType;
+        rb.mass = data.mass;
+        rb.friction = data.friction;
+        rb.restitution = data.restitution;
+        rb.linearDamping = data.linearDamping;
+        rb.angularDamping = data.angularDamping;
+        rb.centerOfMassOffset = data.centerOfMassOffset;
+    }
+
+    bool EnTTWorldService::GetCollider(EntityId entity, ColliderComponentData& out) const {
+        const auto& reg = m_Scene.GetRegistry();
+        const entt::entity e = Decode(entity);
+        if (e == entt::null || !reg.valid(e)) return false;
+        const auto* col = reg.try_get<ColliderComponent>(e);
+        if (!col) return false;
+        out.shapeType = col->shapeType;
+        out.halfExtents = col->halfExtents;
+        out.radius = col->radius;
+        out.halfHeight = col->halfHeight;
+        out.isSensor = col->isSensor;
+        return true;
+    }
+
+    void EnTTWorldService::SetCollider(EntityId entity, const ColliderComponentData& data) {
+        auto& reg = m_Scene.GetRegistry();
+        const entt::entity e = Decode(entity);
+        if (e == entt::null || !reg.valid(e)) return;
+        auto& col = reg.get_or_emplace<ColliderComponent>(e);
+        col.shapeType = data.shapeType;
+        col.halfExtents = data.halfExtents;
+        col.radius = data.radius;
+        col.halfHeight = data.halfHeight;
+        col.isSensor = data.isSensor;
+    }
+
     EntityId EnTTWorldService::GetPrimaryCameraEntity() const {
         const auto& reg = m_Scene.GetRegistry();
         auto camView = reg.view<TransformComponent, CameraComponent>();
@@ -439,6 +507,7 @@ namespace Rvelent {
     }
 
     Result<void> EnTTWorldService::LoadFromFile(const std::filesystem::path& path) {
+        DestroyPhysicsBodies();
         return SceneSerializer::LoadFromFile(m_Scene, path);
     }
 
@@ -516,6 +585,92 @@ namespace Rvelent {
                 .roughness = mesh.roughness,
                 .worldMatrix = worldMatrix
             });
+        }
+    }
+
+    void EnTTWorldService::CreatePhysicsBodies() {
+        m_PhysicsBodies.clear();
+        if (!m_Services) return;
+        if (auto* phys = m_Services->TryGet<IPhysicsWorld>()) {
+            auto& reg = m_Scene.GetRegistry();
+            auto view = reg.view<TransformComponent, RigidBodyComponent>();
+            for (auto e : view) {
+                const auto& tr = view.get<TransformComponent>(e);
+                const auto& rb = view.get<RigidBodyComponent>(e);
+
+                PhysicsBodyDesc desc{};
+                desc.motionType = static_cast<PhysicsMotionType>(rb.motionType);
+                desc.position = tr.position;
+                desc.rotationEulerDeg = tr.rotationEuler;
+                desc.mass = rb.mass;
+                desc.friction = rb.friction;
+                desc.restitution = rb.restitution;
+                desc.linearDamping = rb.linearDamping;
+                desc.angularDamping = rb.angularDamping;
+                desc.centerOfMassOffset = rb.centerOfMassOffset;
+                desc.userEntityId = Encode(e);
+
+                // Check for collider component
+                if (const auto* col = reg.try_get<ColliderComponent>(e)) {
+                    desc.shapeType = static_cast<PhysicsShapeType>(col->shapeType);
+                    desc.halfExtents = col->halfExtents;
+                    desc.radius = col->radius;
+                    desc.halfHeight = col->halfHeight;
+                    desc.isSensor = col->isSensor;
+                } else {
+                    // Default to box scaled by transform scale
+                    desc.shapeType = PhysicsShapeType::Box;
+                    desc.halfExtents = {glm::abs(tr.scale.x) * 0.5f, glm::abs(tr.scale.y) * 0.5f, glm::abs(tr.scale.z) * 0.5f};
+                }
+
+                PhysicsBodyId bodyId = phys->CreateBody(desc);
+                if (bodyId != kInvalidPhysicsBody) {
+                    m_PhysicsBodies[e] = bodyId;
+                }
+            }
+        }
+    }
+
+    void EnTTWorldService::DestroyPhysicsBodies() {
+        if (!m_Services) return;
+        if (auto* phys = m_Services->TryGet<IPhysicsWorld>()) {
+            for (const auto& [entity, bodyId] : m_PhysicsBodies) {
+                phys->DestroyBody(bodyId);
+            }
+        }
+        m_PhysicsBodies.clear();
+    }
+
+    void EnTTWorldService::PhysicsPreStep() {
+        if (!m_Services || !m_GameManager.IsPlaying()) return;
+        if (auto* phys = m_Services->TryGet<IPhysicsWorld>()) {
+            auto& reg = m_Scene.GetRegistry();
+            for (const auto& [entity, bodyId] : m_PhysicsBodies) {
+                if (!reg.valid(entity)) continue;
+                const auto* rb = reg.try_get<RigidBodyComponent>(entity);
+                if (!rb || rb->motionType != 1) continue; // Only Kinematic
+                const auto* tr = reg.try_get<TransformComponent>(entity);
+                if (!tr) continue;
+                phys->SetBodyTransform(bodyId, tr->position, tr->rotationEuler);
+            }
+        }
+    }
+
+    void EnTTWorldService::PhysicsPostStep(float fixedDt) {
+        if (!m_Services || !m_GameManager.IsPlaying()) return;
+        if (auto* phys = m_Services->TryGet<IPhysicsWorld>()) {
+            auto& reg = m_Scene.GetRegistry();
+            for (const auto& [entity, bodyId] : m_PhysicsBodies) {
+                if (!reg.valid(entity)) continue;
+                const auto* rb = reg.try_get<RigidBodyComponent>(entity);
+                if (!rb || rb->motionType != 2) continue; // Only Dynamic
+                const auto state = phys->GetBodyState(bodyId);
+                if (!state.valid) continue;
+                auto* tr = reg.try_get<TransformComponent>(entity);
+                if (!tr) continue;
+                tr->position = state.position;
+                tr->rotationEuler = state.rotationEulerDeg;
+            }
         }
     }
 

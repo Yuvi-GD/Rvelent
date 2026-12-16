@@ -111,4 +111,22 @@ namespace Rvelent {
         bool enabled = true;
     };
 
+    struct RigidBodyComponent {
+        uint8_t motionType = 2; // 0=Static, 1=Kinematic, 2=Dynamic
+        float mass = 1.0f;
+        float friction = 0.6f;
+        float restitution = 0.0f;
+        float linearDamping = 0.0f;
+        float angularDamping = 0.0f;
+        glm::vec3 centerOfMassOffset{0.0f};
+    };
+
+    struct ColliderComponent {
+        uint8_t shapeType = 0; // 0=Box, 1=Sphere, 2=Capsule
+        glm::vec3 halfExtents{0.5f, 0.5f, 0.5f};
+        float radius = 0.5f;
+        float halfHeight = 0.5f;
+        bool isSensor = false;
+    };
+
 }

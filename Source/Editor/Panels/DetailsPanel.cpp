@@ -105,6 +105,12 @@ namespace Rvelent {
                             EditorWidgets::ContextMenuEntry::Item("Rotator", [&]() {
                                 addComp("Rotator Component", ComponentFilter::Rotator, ComponentKind::Rotator);
                             }, !world->HasComponent(entity, ComponentKind::Rotator)),
+                            EditorWidgets::ContextMenuEntry::Item("Rigid Body", [&]() {
+                                addComp("Rigid Body", ComponentFilter::RigidBody, ComponentKind::RigidBody);
+                            }, !world->HasComponent(entity, ComponentKind::RigidBody)),
+                            EditorWidgets::ContextMenuEntry::Item("Collider", [&]() {
+                                addComp("Collider", ComponentFilter::Collider, ComponentKind::Collider);
+                            }, !world->HasComponent(entity, ComponentKind::Collider)),
                         };
                         EditorWidgets::DrawGroupedMenu(compMenu);
                         ImGui::EndPopup();
@@ -131,6 +137,8 @@ namespace Rvelent {
                     if (world->HasComponent(entity, ComponentKind::Light)) ++rowCount;
                     if (world->HasComponent(entity, ComponentKind::Camera)) ++rowCount;
                     if (world->HasComponent(entity, ComponentKind::Rotator)) ++rowCount;
+                    if (world->HasComponent(entity, ComponentKind::RigidBody)) ++rowCount;
+                    if (world->HasComponent(entity, ComponentKind::Collider)) ++rowCount;
 
                     const float stackH = std::min(148.0f, rowCount * (ImGui::GetFrameHeight() + 3.0f) + 12.0f);
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, pal.subPanelBg);
@@ -181,6 +189,12 @@ namespace Rvelent {
                         }
                         if (world->HasComponent(entity, ComponentKind::Rotator)) {
                             drawCompRow("Rotator", ComponentFilter::Rotator, ComponentKind::Rotator, true);
+                        }
+                        if (world->HasComponent(entity, ComponentKind::RigidBody)) {
+                            drawCompRow("Rigid Body", ComponentFilter::RigidBody, ComponentKind::RigidBody, true);
+                        }
+                        if (world->HasComponent(entity, ComponentKind::Collider)) {
+                            drawCompRow("Collider", ComponentFilter::Collider, ComponentKind::Collider, true);
                         }
                     }
                     ImGui::EndChild();
@@ -584,6 +598,122 @@ namespace Rvelent {
                                     if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Rotator Enabled", before);
                                 }
 
+                                EditorWidgets::EndPropertyTable();
+                            }
+                        }
+                    }
+
+                    RigidBodyComponentData rigid{};
+                    if ((showAll || m_SelectedComponent == ComponentFilter::RigidBody) && world->GetRigidBody(entity, rigid)) {
+                        const RigidBodyComponentData defaults{};
+                        if (EditorWidgets::BeginSection("Rigid Body", true)) {
+                            if (EditorWidgets::BeginPropertyTable("RigidBodyTable", 104.0f)) {
+                                const char* motionNames[] = {"Static", "Kinematic", "Dynamic"};
+                                int motion = std::clamp(static_cast<int>(rigid.motionType), 0, 2);
+                                EditorWidgets::PropertyLabel("Motion Type");
+                                if (ImGui::Combo("##RigidMotion", &motion, motionNames, 3)) {
+                                    const std::string before = world->SerializeToString();
+                                    rigid.motionType = static_cast<uint8_t>(motion);
+                                    world->SetRigidBody(entity, rigid);
+                                    if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Change Rigid Body Motion", before);
+                                }
+                                if (EditorWidgets::ResetPropertyButton("RstRigidMotion", rigid.motionType != defaults.motionType)) {
+                                    const std::string before = world->SerializeToString(); rigid.motionType = defaults.motionType;
+                                    world->SetRigidBody(entity, rigid); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Rigid Body Motion", before);
+                                }
+
+                                auto dragFloat = [&](const char* label, const char* id, float& value, float def, float min, float max) {
+                                    EditorWidgets::PropertyLabel(label);
+                                    const bool mod = std::abs(value - def) > 0.001f;
+                                    if (mod) ImGui::SetNextItemWidth(-46.0f);
+                                    if (ImGui::DragFloat(id, &value, 0.01f, min, max, "%.3f")) world->SetRigidBody(entity, rigid);
+                                    captureBaselineOnActivate(); commitOnDeactivate((std::string("Edit ") + label).c_str());
+                                    if (EditorWidgets::ResetPropertyButton((std::string("Rst_") + id).c_str(), mod)) {
+                                        const std::string before = world->SerializeToString(); value = def;
+                                        world->SetRigidBody(entity, rigid); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn((std::string("Reset ") + label), before);
+                                    }
+                                };
+                                dragFloat("Mass", "##RigidMass", rigid.mass, defaults.mass, 0.001f, 1000.0f);
+                                dragFloat("Friction", "##RigidFriction", rigid.friction, defaults.friction, 0.0f, 2.0f);
+                                dragFloat("Restitution", "##RigidRestitution", rigid.restitution, defaults.restitution, 0.0f, 1.0f);
+                                dragFloat("Linear Damping", "##RigidLinearDamping", rigid.linearDamping, defaults.linearDamping, 0.0f, 10.0f);
+                                dragFloat("Angular Damping", "##RigidAngularDamping", rigid.angularDamping, defaults.angularDamping, 0.0f, 10.0f);
+
+                                bool comDone = false;
+                                const std::string comBefore = world->SerializeToString();
+                                if (EditorWidgets::PropertyVec3("Center of Mass", &rigid.centerOfMassOffset.x, 0.0f, 0.05f, &comDone)) {
+                                    if (ctx.activeSceneEditBaseline.empty()) ctx.activeSceneEditBaseline = comBefore;
+                                    world->SetRigidBody(entity, rigid);
+                                }
+                                if (comDone && !ctx.activeSceneEditBaseline.empty()) {
+                                    if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Edit Rigid Body CoM", ctx.activeSceneEditBaseline);
+                                    ctx.activeSceneEditBaseline.clear();
+                                }
+                                if (EditorWidgets::ResetPropertyButton("RstRigidCoM", !NearlyEqualVec3(rigid.centerOfMassOffset, defaults.centerOfMassOffset))) {
+                                    const std::string before = world->SerializeToString(); rigid.centerOfMassOffset = defaults.centerOfMassOffset;
+                                    world->SetRigidBody(entity, rigid); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Rigid Body CoM", before);
+                                }
+                                EditorWidgets::EndPropertyTable();
+                            }
+                        }
+                    }
+
+                    ColliderComponentData collider{};
+                    if ((showAll || m_SelectedComponent == ComponentFilter::Collider) && world->GetCollider(entity, collider)) {
+                        const ColliderComponentData defaults{};
+                        if (EditorWidgets::BeginSection("Collider", true)) {
+                            if (EditorWidgets::BeginPropertyTable("ColliderTable", 104.0f)) {
+                                const char* shapeNames[] = {"Box", "Sphere", "Capsule"};
+                                int shape = std::clamp(static_cast<int>(collider.shapeType), 0, 2);
+                                EditorWidgets::PropertyLabel("Shape Type");
+                                if (ImGui::Combo("##ColliderShape", &shape, shapeNames, 3)) {
+                                    const std::string before = world->SerializeToString(); collider.shapeType = static_cast<uint8_t>(shape);
+                                    world->SetCollider(entity, collider); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Change Collider Shape", before);
+                                }
+                                if (EditorWidgets::ResetPropertyButton("RstColliderShape", collider.shapeType != defaults.shapeType)) {
+                                    const std::string before = world->SerializeToString(); collider.shapeType = defaults.shapeType;
+                                    world->SetCollider(entity, collider); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Collider Shape", before);
+                                }
+
+                                bool extDone = false;
+                                const std::string extBefore = world->SerializeToString();
+                                if (EditorWidgets::PropertyVec3("Half Extents", &collider.halfExtents.x, 0.5f, 0.05f, &extDone)) {
+                                    if (ctx.activeSceneEditBaseline.empty()) ctx.activeSceneEditBaseline = extBefore;
+                                    world->SetCollider(entity, collider);
+                                }
+                                if (extDone && !ctx.activeSceneEditBaseline.empty()) {
+                                    if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Edit Collider Half Extents", ctx.activeSceneEditBaseline); ctx.activeSceneEditBaseline.clear();
+                                }
+                                if (EditorWidgets::ResetPropertyButton("RstColliderExtents", !NearlyEqualVec3(collider.halfExtents, defaults.halfExtents))) {
+                                    const std::string before = world->SerializeToString(); collider.halfExtents = defaults.halfExtents;
+                                    world->SetCollider(entity, collider); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Collider Half Extents", before);
+                                }
+
+                                EditorWidgets::PropertyLabel("Radius");
+                                if (ImGui::DragFloat("##ColliderRadius", &collider.radius, 0.01f, 0.001f, 100.0f)) world->SetCollider(entity, collider);
+                                captureBaselineOnActivate(); commitOnDeactivate("Edit Collider Radius");
+                                if (EditorWidgets::ResetPropertyButton("RstColliderRadius", std::abs(collider.radius-defaults.radius)>0.001f)) {
+                                    const std::string before = world->SerializeToString(); collider.radius = defaults.radius;
+                                    world->SetCollider(entity, collider); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Collider Radius", before);
+                                }
+
+                                EditorWidgets::PropertyLabel("Half Height");
+                                if (ImGui::DragFloat("##ColliderHalfHeight", &collider.halfHeight, 0.01f, 0.001f, 100.0f)) world->SetCollider(entity, collider);
+                                captureBaselineOnActivate(); commitOnDeactivate("Edit Collider Half Height");
+                                if (EditorWidgets::ResetPropertyButton("RstColliderHeight", std::abs(collider.halfHeight-defaults.halfHeight)>0.001f)) {
+                                    const std::string before = world->SerializeToString(); collider.halfHeight = defaults.halfHeight;
+                                    world->SetCollider(entity, collider); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Collider Half Height", before);
+                                }
+
+                                EditorWidgets::PropertyLabel("Is Sensor");
+                                const std::string sensorBefore = world->SerializeToString();
+                                if (ImGui::Checkbox("##ColliderSensor", &collider.isSensor)) {
+                                    world->SetCollider(entity, collider); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Toggle Collider Sensor", sensorBefore);
+                                }
+                                if (EditorWidgets::ResetPropertyButton("RstColliderSensor", collider.isSensor != defaults.isSensor)) {
+                                    const std::string before = world->SerializeToString(); collider.isSensor = defaults.isSensor;
+                                    world->SetCollider(entity, collider); if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Collider Sensor", before);
+                                }
                                 EditorWidgets::EndPropertyTable();
                             }
                         }

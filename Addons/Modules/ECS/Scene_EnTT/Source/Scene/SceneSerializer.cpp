@@ -166,6 +166,28 @@ namespace Rvelent {
                 };
             }
 
+            if (const auto* rb = reg.try_get<RigidBodyComponent>(e)) {
+                entJson["rigidBody"] = {
+                    {"motionType", rb->motionType},
+                    {"mass", rb->mass},
+                    {"friction", rb->friction},
+                    {"restitution", rb->restitution},
+                    {"linearDamping", rb->linearDamping},
+                    {"angularDamping", rb->angularDamping},
+                    {"centerOfMassOffset", Vec3ToJson(rb->centerOfMassOffset)}
+                };
+            }
+
+            if (const auto* col = reg.try_get<ColliderComponent>(e)) {
+                entJson["collider"] = {
+                    {"shapeType", col->shapeType},
+                    {"halfExtents", Vec3ToJson(col->halfExtents)},
+                    {"radius", col->radius},
+                    {"halfHeight", col->halfHeight},
+                    {"isSensor", col->isSensor}
+                };
+            }
+
             root["entities"].push_back(std::move(entJson));
         }
 
@@ -260,6 +282,28 @@ namespace Rvelent {
                 auto& rot = reg.emplace<RotatorComponent>(e);
                 rot.angularVelocityDeg = JsonToVec3(r.value("angularVelocity", nlohmann::json{}), {0.0f, 45.0f, 0.0f});
                 rot.enabled = r.value("enabled", true);
+            }
+
+            if (entJson.contains("rigidBody")) {
+                const auto& r = entJson["rigidBody"];
+                auto& rb = reg.emplace<RigidBodyComponent>(e);
+                rb.motionType = r.value("motionType", 2);
+                rb.mass = r.value("mass", 1.0f);
+                rb.friction = r.value("friction", 0.6f);
+                rb.restitution = r.value("restitution", 0.0f);
+                rb.linearDamping = r.value("linearDamping", 0.0f);
+                rb.angularDamping = r.value("angularDamping", 0.0f);
+                rb.centerOfMassOffset = JsonToVec3(r.value("centerOfMassOffset", nlohmann::json{}), {0.0f, 0.0f, 0.0f});
+            }
+
+            if (entJson.contains("collider")) {
+                const auto& c = entJson["collider"];
+                auto& col = reg.emplace<ColliderComponent>(e);
+                col.shapeType = c.value("shapeType", 0);
+                col.halfExtents = JsonToVec3(c.value("halfExtents", nlohmann::json{}), {0.5f, 0.5f, 0.5f});
+                col.radius = c.value("radius", 0.5f);
+                col.halfHeight = c.value("halfHeight", 0.5f);
+                col.isSensor = c.value("isSensor", false);
             }
         }
 
