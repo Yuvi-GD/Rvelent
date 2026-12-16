@@ -6,6 +6,7 @@
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/Services/ServiceRegistry.h"
 #include "Kernel/Services/UpdateScheduler.h"
+#include "Kernel/Services/AddonSettings.h"
 #include "Render_Diligent/RenderDiligentService.h"
 #include "Audio_SDL/AudioService.h"
 #include "Physics_Jolt/PhysicsWorld.h"
@@ -127,10 +128,28 @@ namespace Rvelent {
                 phys->DestroyBody(groundId);
             }
 
+            if (auto* settings = host.GetServices().TryGet<AddonSettingsRegistry>()) {
+                AddonSettingsSection section;
+                section.addonId = "Sample_GameFramework";
+                section.displayName = "Sample Gameplay Framework";
+                section.kind = AddonKind::Framework;
+                section.category = "Gameplay";
+                section.fields = {
+                    {.key="showDebugMarkers", .label="Show Debug Markers", .type=AddonSettingType::Bool, .defaultBool=true, .boolValue=true}
+                };
+                section.onChanged = [this](const AddonSettingsSection& s) {
+                    for (const auto& f : s.fields) {
+                        if (f.key == "showDebugMarkers") m_ShowDebugMarkers = f.boolValue;
+                    }
+                };
+                settings->RegisterSection(std::move(section));
+            }
+
             m_Scheduler = &host.GetScheduler();
             m_DebugDrawHandle = m_Scheduler->Schedule(
                 UpdateStage::Update, UpdatePriority::Low, "Sample_GameFramework.DebugMarkers",
                 [this](float /*deltaTime*/) {
+                    if (!m_ShowDebugMarkers) return;
                     auto* renderService = m_Services->TryGet<IRenderDiligentService>();
                     auto* world = m_Services->TryGet<IWorldService>();
                     if (!renderService || !world) {
@@ -173,12 +192,15 @@ namespace Rvelent {
             return {};
         }
 
-        void Shutdown(IModuleHost& /*host*/) override {
+        void Shutdown(IModuleHost& host) override {
             if (m_Scheduler && m_DebugDrawHandle.IsValid()) {
                 m_Scheduler->Unschedule(m_DebugDrawHandle);
             }
             m_DebugDrawHandle = {};
             m_Scheduler = nullptr;
+            if (auto* settings = host.GetServices().TryGet<AddonSettingsRegistry>()) {
+                settings->UnregisterSection("Sample_GameFramework");
+            }
             m_Services = nullptr;
             RV_CORE_INFO("[Sample_GameFramework] Shut down gameplay framework");
         }
@@ -188,6 +210,7 @@ namespace Rvelent {
         UpdateScheduler* m_Scheduler = nullptr;
         ScheduleHandle m_DebugDrawHandle;
         bool m_DebugMarkersLogged = false;
+        bool m_ShowDebugMarkers = true;
     };
 
     Scope<IModule> CreateSampleGameFrameworkModule() {

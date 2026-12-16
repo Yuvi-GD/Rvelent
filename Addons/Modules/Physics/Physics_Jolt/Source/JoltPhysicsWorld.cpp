@@ -280,6 +280,7 @@ namespace Rvelent {
 
     void JoltPhysicsWorld::SetGravity(const glm::vec3& gravity) { m_Gravity=gravity; m_System.SetGravity(ToJolt(gravity)); }
     glm::vec3 JoltPhysicsWorld::GetGravity() const { return m_Gravity; }
+    void JoltPhysicsWorld::SetCollisionSteps(uint32_t steps) { m_CollisionSteps = std::max(1u, steps); }
 
     void JoltPhysicsWorld::Step(float fixedDeltaTime) {
         if (!m_BroadPhaseOptimized) {
