@@ -329,7 +329,14 @@ namespace Rvelent {
                     VFS::RegisterPluginMount(manifest.id, contentDir);
                     mountedContent = true;
                 }
-                UpsertAddonRecord(manifest, AddonStatus::Active, "Active (Content / Manifest)", false, true);
+                if (manifest.kind == AddonKind::Interface) {
+                    RV_CORE_INFO("Active interface contract '{}' (category '{}', {} headers)",
+                                 manifest.id, manifest.category, manifest.exportedHeaders.size());
+                }
+                const char* statusMsg = manifest.kind == AddonKind::Interface
+                    ? "Active (Interface Contract)"
+                    : "Active (Content / Manifest)";
+                UpsertAddonRecord(manifest, AddonStatus::Active, statusMsg, false, true);
                 continue;
             }
 
@@ -425,6 +432,19 @@ namespace Rvelent {
         }
     }
 
+    void AddonRegistry::DiscoverAndLoadInterfaces(IModuleHost& host) {
+        if (host.IsShippingBuild()) {
+            return;
+        }
+        LoadActiveModuleOverrides();
+        m_TrustStore.Load();
+        auto interfaces = AddonManifestIO::DiscoverInDirectory(
+            VFS::GetEngineRoot() / "Addons" / "Interfaces",
+            AddonKind::Interface,
+            AddonOrigin::Engine);
+        LoadManifestList(host, std::move(interfaces), nullptr, true, true);
+    }
+
     void AddonRegistry::DiscoverAndPrepareEngineModules(IModuleHost& host) {
         LoadActiveModuleOverrides();
         if (host.IsShippingBuild()) {
@@ -517,6 +537,9 @@ namespace Rvelent {
         if (host.IsShippingBuild() || projectDir.empty()) {
             return;
         }
+
+        auto interfaces = AddonManifestIO::DiscoverInDirectory(projectDir / "Interfaces", AddonKind::Interface, AddonOrigin::Project);
+        LoadManifestList(host, std::move(interfaces), nullptr, true, includeEditorExtensions);
 
         auto plugins = AddonManifestIO::DiscoverInDirectory(projectDir / "Plugins", AddonKind::Plugin, AddonOrigin::Project);
         LoadManifestList(host, std::move(plugins), &enabledPlugins, true, includeEditorExtensions);

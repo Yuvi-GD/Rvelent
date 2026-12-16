@@ -1,0 +1,17 @@
+{
+  "abiVersion": 1,
+  "id": "Rvelent_Animation",
+  "name": "Rvelent Animation Interface",
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Animation",
+  "tags": ["Interface", "Contract", "Animation", "Skeletal"],
+  "requiresRestart": true,
+  "headers": ["Animation/AnimationTypes.h", "Animation/IAnimationSystem.h"],
+  "description": "Multi-file skeletal animation contract and clip/playback types shared between animation modules and scene frameworks.",
+  "scope": "EngineRuntime",
+  "provides": [],
+  "requiresAddons": [],
+  "requiresInterfaces": [],
+  "capabilities": ["InterfaceContract", "AnimationBridge"]
+}

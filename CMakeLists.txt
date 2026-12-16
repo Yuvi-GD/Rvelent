@@ -39,6 +39,50 @@ endmacro()
 rv_use_thirdparty(spdlog)
 rv_use_thirdparty(glm)
 
+# --- 3.5 INTERFACE CONTRACT PACKAGES (Addons/Interfaces/<Category>/<AddonName>/) ---
+# Multi-file .rinterface packs are header-only contract bridges: they are always
+# discoverable through RvelentRuntime's public include path, but never link binaries.
+file(GLOB_RECURSE INTERFACE_MANIFESTS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Addons/Interfaces/*.rinterface"
+)
+file(GLOB_RECURSE ADDON_INTERFACE_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Addons/Interfaces/*.h"
+)
+set(RV_INTERFACE_TARGETS "")
+foreach(manifest_path IN LISTS INTERFACE_MANIFESTS)
+    get_filename_component(iface_dir "${manifest_path}" DIRECTORY)
+    get_filename_component(iface_name "${manifest_path}" NAME_WE)
+    if(NOT TARGET ${iface_name})
+        add_library(${iface_name} INTERFACE)
+        set_target_properties(${iface_name} PROPERTIES FOLDER "Rvelent/Addons/Interfaces")
+        if(EXISTS "${iface_dir}/Include")
+            target_include_directories(${iface_name} INTERFACE "${iface_dir}/Include")
+        endif()
+        set(iface_cmake "${iface_dir}/${iface_name}.cmake")
+        if(EXISTS "${iface_cmake}")
+            include("${iface_cmake}")
+            if(COMMAND "rv_configure_interface_${iface_name}")
+                cmake_language(CALL "rv_configure_interface_${iface_name}" ${iface_name})
+            endif()
+        endif()
+        list(APPEND RV_INTERFACE_TARGETS ${iface_name})
+    endif()
+endforeach()
+
+# Locate a categorized add-on directory by manifest name (static/shipping builds).
+function(rv_find_addon_dir addon_root addon_name manifest_ext out_dir_var)
+    file(GLOB_RECURSE _rv_addon_manifests CONFIGURE_DEPENDS
+        "${addon_root}/*/${addon_name}${manifest_ext}"
+    )
+    if(_rv_addon_manifests)
+        list(GET _rv_addon_manifests 0 _rv_addon_manifest)
+        get_filename_component(_rv_addon_dir "${_rv_addon_manifest}" DIRECTORY)
+        set(${out_dir_var} "${_rv_addon_dir}" PARENT_SCOPE)
+    else()
+        set(${out_dir_var} "" PARENT_SCOPE)
+    endif()
+endfunction()
+
 # --- 4. RVELENT KERNEL & RUNTIME LIBRARIES ---
 file(GLOB_RECURSE KERNEL_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Source/Kernel/*.cpp"
@@ -68,12 +112,22 @@ set(STATIC_FRAMEWORK_NAMES "Scene_EnTT")
 set(STATIC_ADDON_SOURCES "")
 if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
     foreach(addon_name IN LISTS STATIC_MODULE_NAMES)
-        file(GLOB_RECURSE addon_srcs CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Addons/Modules/${addon_name}/Source/*.cpp")
-        list(APPEND STATIC_ADDON_SOURCES ${addon_srcs})
+        rv_find_addon_dir("${CMAKE_SOURCE_DIR}/Addons/Modules" "${addon_name}" ".rmodule" addon_dir)
+        if(addon_dir)
+            file(GLOB_RECURSE addon_srcs CONFIGURE_DEPENDS "${addon_dir}/Source/*.cpp")
+            list(APPEND STATIC_ADDON_SOURCES ${addon_srcs})
+        else()
+            message(WARNING "Static module '${addon_name}' not found under Addons/Modules")
+        endif()
     endforeach()
     foreach(fw_name IN LISTS STATIC_FRAMEWORK_NAMES)
-        file(GLOB_RECURSE fw_srcs CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Addons/Frameworks/${fw_name}/Source/*.cpp")
-        list(APPEND STATIC_ADDON_SOURCES ${fw_srcs})
+        rv_find_addon_dir("${CMAKE_SOURCE_DIR}/Addons/Frameworks" "${fw_name}" ".rframework" fw_dir)
+        if(fw_dir)
+            file(GLOB_RECURSE fw_srcs CONFIGURE_DEPENDS "${fw_dir}/Source/*.cpp")
+            list(APPEND STATIC_ADDON_SOURCES ${fw_srcs})
+        else()
+            message(WARNING "Static framework '${fw_name}' not found under Addons/Frameworks")
+        endif()
     endforeach()
     list(APPEND RUNTIME_SOURCES ${STATIC_ADDON_SOURCES})
 else()
@@ -138,6 +192,16 @@ target_link_libraries(RvelentRuntime
         RvelentKernel
 )
 
+# .rinterface contract packs are header-only bridges: propagate their Include/ dirs
+# to every runtime consumer (static add-ons, dynamic add-ons, Editor, Program).
+if(RV_INTERFACE_TARGETS)
+    target_link_libraries(RvelentRuntime PUBLIC ${RV_INTERFACE_TARGETS})
+endif()
+if(ADDON_INTERFACE_HEADERS)
+    target_sources(RvelentRuntime PRIVATE ${ADDON_INTERFACE_HEADERS})
+    source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${ADDON_INTERFACE_HEADERS})
+endif()
+
 # Standalone SDK target for external .rmodule / .rframework / .rplugin / .rextension binaries
 add_library(RvelentSDK INTERFACE)
 target_link_libraries(RvelentSDK INTERFACE RvelentRuntime RvelentKernel)
@@ -155,37 +219,45 @@ endfunction()
 
 if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
     foreach(addon_name IN LISTS STATIC_MODULE_NAMES)
-        rv_configure_addon_from_dir("${CMAKE_SOURCE_DIR}/Addons/Modules/${addon_name}" "${addon_name}" RvelentRuntime)
+        rv_find_addon_dir("${CMAKE_SOURCE_DIR}/Addons/Modules" "${addon_name}" ".rmodule" addon_dir)
+        if(addon_dir)
+            rv_configure_addon_from_dir("${addon_dir}" "${addon_name}" RvelentRuntime)
+        endif()
     endforeach()
     foreach(fw_name IN LISTS STATIC_FRAMEWORK_NAMES)
-        rv_configure_addon_from_dir("${CMAKE_SOURCE_DIR}/Addons/Frameworks/${fw_name}" "${fw_name}" RvelentRuntime)
+        rv_find_addon_dir("${CMAKE_SOURCE_DIR}/Addons/Frameworks" "${fw_name}" ".rframework" fw_dir)
+        if(fw_dir)
+            rv_configure_addon_from_dir("${fw_dir}" "${fw_name}" RvelentRuntime)
+        endif()
     endforeach()
 else()
-    function(rv_add_source_addons addon_root addon_folder)
-        file(GLOB addon_dirs CONFIGURE_DEPENDS "${addon_root}/*")
-        foreach(addon_dir IN LISTS addon_dirs)
-            if(IS_DIRECTORY "${addon_dir}")
-                file(GLOB addon_sources CONFIGURE_DEPENDS "${addon_dir}/Source/*.cpp")
-                if(addon_sources)
-                    get_filename_component(addon_name "${addon_dir}" NAME)
-                    add_library(${addon_name} SHARED ${addon_sources})
-                    set_target_properties(${addon_name} PROPERTIES
-                        FOLDER "Rvelent/Addons/${addon_folder}"
-                        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
-                        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
-                    )
-                    target_link_libraries(${addon_name} PRIVATE RvelentSDK)
-                    rv_configure_addon_from_dir("${addon_dir}" "${addon_name}" ${addon_name})
-                    source_group(TREE "${addon_root}" FILES ${addon_sources})
-                endif()
+    function(rv_add_source_addons_by_ext addon_root manifest_ext addon_folder)
+        file(GLOB_RECURSE manifest_files CONFIGURE_DEPENDS "${addon_root}/*${manifest_ext}")
+        foreach(manifest_path IN LISTS manifest_files)
+            get_filename_component(addon_dir "${manifest_path}" DIRECTORY)
+            get_filename_component(addon_name "${manifest_path}" NAME_WE)
+            if(TARGET ${addon_name})
+                continue()
+            endif()
+            file(GLOB addon_sources CONFIGURE_DEPENDS "${addon_dir}/Source/*.cpp")
+            if(addon_sources)
+                add_library(${addon_name} SHARED ${addon_sources})
+                set_target_properties(${addon_name} PROPERTIES
+                    FOLDER "Rvelent/Addons/${addon_folder}"
+                    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
+                    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
+                )
+                target_link_libraries(${addon_name} PRIVATE RvelentSDK)
+                rv_configure_addon_from_dir("${addon_dir}" "${addon_name}" ${addon_name})
+                source_group(TREE "${addon_root}" FILES ${addon_sources})
             endif()
         endforeach()
     endfunction()
 
-    rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Modules" "Modules")
-    rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Frameworks" "Frameworks")
-    rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Plugins" "Plugins")
-    rv_add_source_addons("${CMAKE_SOURCE_DIR}/Addons/Extensions" "Extensions")
+    rv_add_source_addons_by_ext("${CMAKE_SOURCE_DIR}/Addons/Modules"    ".rmodule"    "Modules")
+    rv_add_source_addons_by_ext("${CMAKE_SOURCE_DIR}/Addons/Frameworks" ".rframework" "Frameworks")
+    rv_add_source_addons_by_ext("${CMAKE_SOURCE_DIR}/Addons/Plugins"    ".rplugin"    "Plugins")
+    rv_add_source_addons_by_ext("${CMAKE_SOURCE_DIR}/Addons/Extensions" ".rextension" "Extensions")
 endif()
 
 # --- 6. APPLICATIONS: RVELENT EDITOR ---

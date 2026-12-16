@@ -13,10 +13,11 @@
 namespace Rvelent {
 
     enum class AddonKind : uint8_t {
-        Module = 0, // .rmodule (Engine backend / library driver)
-        Framework,  // .rframework (Engine subsystem built on top of Modules)
-        Plugin,     // .rplugin (Game/Project runtime feature or integration)
-        Extension   // .rextension (Editor-only tool/UI/bridge targeting Kernel/Module/Framework)
+        Interface = 0, // .rinterface (Multi-file abstract contract / bridge specification)
+        Module,        // .rmodule (Engine backend / library driver)
+        Framework,     // .rframework (Engine subsystem built on Modules & Interfaces)
+        Plugin,        // .rplugin (Game/Project runtime feature or integration)
+        Extension      // .rextension (Editor-only or runtime tool/bridge)
     };
 
     enum class AddonOrigin : uint8_t {
@@ -53,6 +54,7 @@ namespace Rvelent {
         std::vector<std::string> requiresAddons;
         std::vector<std::string> requiresInterfaces;
         std::vector<std::string> capabilities;
+        std::vector<std::string> exportedHeaders; // .rinterface contract headers (relative to Include/)
         std::filesystem::path manifestPath;
         std::filesystem::path rootDir;
     };

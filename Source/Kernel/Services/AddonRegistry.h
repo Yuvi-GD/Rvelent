@@ -40,6 +40,7 @@ namespace Rvelent {
         RV_API void SetExecutableDir(std::filesystem::path exeDir);
         RV_API void SetQuarantinedAddon(std::string addonId);
 
+        RV_API void DiscoverAndLoadInterfaces(IModuleHost& host);
         RV_API void DiscoverAndPrepareEngineModules(IModuleHost& host);
         RV_API void DiscoverAndLoadEngineAddons(IModuleHost& host, bool includeEditorExtensions);
         RV_API void DiscoverAndLoadProjectAddons(

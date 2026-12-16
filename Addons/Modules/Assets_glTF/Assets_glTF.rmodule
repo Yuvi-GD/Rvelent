@@ -1,9 +1,0 @@
-{
-  "abiVersion": 1,
-  "id": "Assets_glTF",
-  "name": "glTF 2.0 & OBJ Mesh Importer",
-  "version": "0.1.0",
-  "description": "Imports .gltf, .glb, and .obj 3D scenes into Z-Up MeshData.",
-  "scope": "EngineRuntime",
-  "provides": ["IAssetImporter"]
-}

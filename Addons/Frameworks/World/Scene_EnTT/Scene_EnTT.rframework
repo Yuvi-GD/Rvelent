@@ -1,0 +1,17 @@
+{
+  "abiVersion": 1,
+  "id": "Scene_EnTT",
+  "name": "Scene & Hierarchy Framework",
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "World",
+  "tags": ["Scene", "Hierarchy", "Serialization"],
+  "binary": "Scene_EnTT",
+  "requiresRestart": true,
+  "description": "Z-Up Scene graph, HierarchyComponent, GameManager, and SceneSerializer framework built on ECS_EnTT.",
+  "scope": "GameRuntime",
+  "provides": ["IWorldService"],
+  "requiresAddons": ["ECS_EnTT"],
+  "requiresInterfaces": [],
+  "capabilities": ["SceneGraph", "Serialization"]
+}
