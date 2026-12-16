@@ -1,7 +1,13 @@
 cmake_minimum_required(VERSION 3.30)
+if(POLICY CMP0091)
+    cmake_policy(SET CMP0091 NEW)
+endif()
 project(Rvelent VERSION 0.1.0 LANGUAGES CXX C)
 
 # --- 1. GLOBAL SETTINGS ---
+# Shared dynamic CRT (/MD, /MDd) across every target, including ThirdParty subprojects,
+# so allocations freed across DLL boundaries share one heap.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -40,15 +46,14 @@ rv_use_thirdparty(spdlog)
 rv_use_thirdparty(glm)
 
 # --- 3.5 INTERFACE CONTRACT PACKAGES (Addons/Interfaces/<Category>/<AddonName>/) ---
-# Multi-file .rinterface packs are header-only contract bridges: they are always
-# discoverable through RvelentRuntime's public include path, but never link binaries.
+# Multi-file .rinterface packs are header-only contract targets discovered before add-ons;
+# only targets that explicitly link a contract receive its Include/ path.
 file(GLOB_RECURSE INTERFACE_MANIFESTS CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Addons/Interfaces/*.rinterface"
 )
 file(GLOB_RECURSE ADDON_INTERFACE_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Addons/Interfaces/*.h"
 )
-set(RV_INTERFACE_TARGETS "")
 foreach(manifest_path IN LISTS INTERFACE_MANIFESTS)
     get_filename_component(iface_dir "${manifest_path}" DIRECTORY)
     get_filename_component(iface_name "${manifest_path}" NAME_WE)
@@ -65,7 +70,6 @@ foreach(manifest_path IN LISTS INTERFACE_MANIFESTS)
                 cmake_language(CALL "rv_configure_interface_${iface_name}" ${iface_name})
             endif()
         endif()
-        list(APPEND RV_INTERFACE_TARGETS ${iface_name})
     endif()
 endforeach()
 
@@ -100,22 +104,30 @@ file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS
 # Launch/ holds the standalone game entry point (linked only into RvelentGame).
 list(FILTER RUNTIME_SOURCES EXCLUDE REGEX ".*/Runtime/Launch/.*")
 
-set(STATIC_MODULE_NAMES "Threading_Default" "ECS_EnTT" "Platform_SDL" "Assets_glTF")
+set(STATIC_MODULE_NAMES "Threading_Default" "Scene_EnTT" "Platform_SDL" "Assets_glTF")
 if(RVELENT_RENDERER STREQUAL "Diligent")
     list(APPEND STATIC_MODULE_NAMES "Render_Diligent")
 endif()
 if(RVELENT_ENABLE_TETHER)
     list(APPEND STATIC_MODULE_NAMES "UI_Tether")
 endif()
-set(STATIC_FRAMEWORK_NAMES "Scene_EnTT")
+set(STATIC_FRAMEWORK_NAMES "Sample_GameFramework")
 
 set(STATIC_ADDON_SOURCES "")
+set(STATIC_ADDON_PUBLIC_INCLUDES "")
 if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
     foreach(addon_name IN LISTS STATIC_MODULE_NAMES)
         rv_find_addon_dir("${CMAKE_SOURCE_DIR}/Addons/Modules" "${addon_name}" ".rmodule" addon_dir)
         if(addon_dir)
-            file(GLOB_RECURSE addon_srcs CONFIGURE_DEPENDS "${addon_dir}/Source/*.cpp")
+            file(GLOB_RECURSE addon_srcs CONFIGURE_DEPENDS
+                "${addon_dir}/Source/*.cpp"
+                "${addon_dir}/Source/*.h"
+                "${addon_dir}/Public/*.h"
+            )
             list(APPEND STATIC_ADDON_SOURCES ${addon_srcs})
+            if(EXISTS "${addon_dir}/Public")
+                list(APPEND STATIC_ADDON_PUBLIC_INCLUDES "${addon_dir}/Public")
+            endif()
         else()
             message(WARNING "Static module '${addon_name}' not found under Addons/Modules")
         endif()
@@ -123,8 +135,15 @@ if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
     foreach(fw_name IN LISTS STATIC_FRAMEWORK_NAMES)
         rv_find_addon_dir("${CMAKE_SOURCE_DIR}/Addons/Frameworks" "${fw_name}" ".rframework" fw_dir)
         if(fw_dir)
-            file(GLOB_RECURSE fw_srcs CONFIGURE_DEPENDS "${fw_dir}/Source/*.cpp")
+            file(GLOB_RECURSE fw_srcs CONFIGURE_DEPENDS
+                "${fw_dir}/Source/*.cpp"
+                "${fw_dir}/Source/*.h"
+                "${fw_dir}/Public/*.h"
+            )
             list(APPEND STATIC_ADDON_SOURCES ${fw_srcs})
+            if(EXISTS "${fw_dir}/Public")
+                list(APPEND STATIC_ADDON_PUBLIC_INCLUDES "${fw_dir}/Public")
+            endif()
         else()
             message(WARNING "Static framework '${fw_name}' not found under Addons/Frameworks")
         endif()
@@ -192,11 +211,12 @@ target_link_libraries(RvelentRuntime
         RvelentKernel
 )
 
-# .rinterface contract packs are header-only bridges: propagate their Include/ dirs
-# to every runtime consumer (static add-ons, dynamic add-ons, Editor, Program).
-if(RV_INTERFACE_TARGETS)
-    target_link_libraries(RvelentRuntime PUBLIC ${RV_INTERFACE_TARGETS})
+if(STATIC_ADDON_PUBLIC_INCLUDES)
+    target_include_directories(RvelentRuntime PUBLIC ${STATIC_ADDON_PUBLIC_INCLUDES})
 endif()
+
+# .rinterface contract packs stay opt-in: only add-ons that link a contract target
+# receive its Include/ path. Attach their headers as IDE browsing metadata only.
 if(ADDON_INTERFACE_HEADERS)
     target_sources(RvelentRuntime PRIVATE ${ADDON_INTERFACE_HEADERS})
     source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${ADDON_INTERFACE_HEADERS})
@@ -239,7 +259,11 @@ else()
             if(TARGET ${addon_name})
                 continue()
             endif()
-            file(GLOB addon_sources CONFIGURE_DEPENDS "${addon_dir}/Source/*.cpp")
+            file(GLOB_RECURSE addon_sources CONFIGURE_DEPENDS
+                "${addon_dir}/Source/*.cpp"
+                "${addon_dir}/Source/*.h"
+                "${addon_dir}/Public/*.h"
+            )
             if(addon_sources)
                 add_library(${addon_name} SHARED ${addon_sources})
                 set_target_properties(${addon_name} PROPERTIES
@@ -247,9 +271,15 @@ else()
                     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
                     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
                 )
+                if(WIN32)
+                    set_target_properties(${addon_name} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+                endif()
+                if(EXISTS "${addon_dir}/Public")
+                    target_include_directories(${addon_name} PUBLIC "${addon_dir}/Public")
+                endif()
                 target_link_libraries(${addon_name} PRIVATE RvelentSDK)
                 rv_configure_addon_from_dir("${addon_dir}" "${addon_name}" ${addon_name})
-                source_group(TREE "${addon_root}" FILES ${addon_sources})
+                source_group(TREE "${addon_dir}" FILES ${addon_sources})
             endif()
         endforeach()
     endfunction()

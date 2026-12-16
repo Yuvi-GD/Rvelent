@@ -52,8 +52,6 @@ namespace Rvelent {
                 if (p == "IAssetImporter" || p == "IMeshOptimizer") return "Assets";
                 if (p == "IUISystem") return "UI";
                 if (p == "IProfiler") return "Profiling";
-                if (p == "IPhysicsSystem") return "Physics";
-                if (p == "IAudioSystem") return "Audio";
             }
             return "Core";
         }

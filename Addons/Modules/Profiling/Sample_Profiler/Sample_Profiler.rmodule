@@ -1,5 +1,5 @@
 {
-  "abiVersion": 1,
+  "abiVersion": 2,
   "id": "Sample_Profiler",
   "name": "Sample Telemetry Profiler",
   "version": "0.1.0",

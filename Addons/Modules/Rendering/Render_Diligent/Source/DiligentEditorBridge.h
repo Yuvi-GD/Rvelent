@@ -4,9 +4,11 @@
 
 #include "Interfaces/Render/IEditorRenderBridge.h"
 
+#ifdef RVELENT_HAS_EDITOR_BRIDGE
 namespace Diligent {
     class ImGuiImplDiligent;
 }
+#endif
 
 namespace Rvelent {
 
@@ -22,7 +24,9 @@ namespace Rvelent {
         void Shutdown() override;
 
     private:
+#ifdef RVELENT_HAS_EDITOR_BRIDGE
         std::unique_ptr<Diligent::ImGuiImplDiligent> m_ImGuiDiligent;
+#endif
         bool m_Initialized = false;
     };
 

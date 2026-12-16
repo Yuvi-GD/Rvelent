@@ -61,6 +61,9 @@ namespace Rvelent {
         const std::vector<AddonRecord>& GetAddonRecords() const { return m_Addons; }
         AddonTrustStore& GetTrustStore() { return m_TrustStore; }
 
+        /** @brief Marks a loaded add-on record as ABI-compatible failure (e.g. SDK/toolchain mismatch during Editor binding). */
+        RV_API void MarkAddonIncompatibleABI(std::string_view addonId, std::string_view reason);
+
     private:
         struct FactoryEntry {
             std::string id;
@@ -74,6 +77,11 @@ namespace Rvelent {
             IModule* instance = nullptr;
             void (*destroyFn)(IModule*) = nullptr;
             bool started = false;
+        };
+
+        struct LifecycleEntry {
+            bool isShared = false;
+            size_t index = 0;
         };
 
         void LoadActiveModuleOverrides();
@@ -96,6 +104,7 @@ namespace Rvelent {
         std::unordered_set<std::string> m_DisabledAddons;
         std::vector<Scope<IModule>> m_ActiveOrder;
         std::vector<LoadedSharedObject> m_SharedObjects;
+        std::vector<LifecycleEntry> m_StartupSequence;
         std::vector<AddonRecord> m_Addons;
         AddonTrustStore m_TrustStore;
     };

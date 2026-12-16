@@ -1,5 +1,7 @@
-#include "Kernel/Diagnostics/Log.h"
+#include "Diagnostics/ITelemetrySink.h"
 #include "Interfaces/Core/IModule.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/Services/ServiceRegistry.h"
 
 namespace Rvelent {
 
@@ -14,13 +16,22 @@ namespace Rvelent {
                 .scope = ModuleScope::GameRuntime,
                 .provides = {},
                 .requiresModules = {},
-                .requiresInterfaces = {"IWindow"}
+                .requiresInterfaces = {}
             };
             return kDesc;
         }
 
-        Result<void> Startup(IModuleHost& /*host*/) override {
-            RV_INFO("[Sample_Telemetry] External dynamic plugin started (C ABI v{})", kModuleAbiVersion);
+        Result<void> Startup(IModuleHost& host) override {
+            ITelemetrySink* sink = host.GetServices().TryGet<ITelemetrySink>();
+            if (sink) {
+                sink->RecordMetric(TelemetryMetricEvent{
+                    .name = "sample.telemetry.startup",
+                    .value = 1.0
+                });
+                RV_INFO("[Sample_Telemetry] Forwarded startup metric to ITelemetrySink provider");
+            } else {
+                RV_INFO("[Sample_Telemetry] No ITelemetrySink provider; logging metric locally (fallback)");
+            }
             return {};
         }
 
@@ -31,4 +42,6 @@ namespace Rvelent {
 
 }
 
+#if defined(RVELENT_BUILD_SHARED) && RVELENT_BUILD_SHARED
 RV_EXPORT_DYNAMIC_MODULE(Rvelent::SampleTelemetryPlugin, "Sample_Telemetry")
+#endif

@@ -1,0 +1,5 @@
+function(rv_configure_addon_Sample_GameFramework target_name)
+    if(TARGET Scene_EnTT)
+        target_link_libraries(${target_name} PRIVATE Scene_EnTT)
+    endif()
+endfunction()

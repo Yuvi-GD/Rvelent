@@ -14,13 +14,42 @@ namespace Rvelent {
     class ServiceRegistry;
     class UpdateScheduler;
 
-    inline constexpr uint32_t kModuleAbiVersion = 1;
+    inline constexpr uint32_t kModuleAbiVersion = 2;
     inline constexpr uint32_t kModuleMagic = 0x52564D44u; // 'RVMD'
+    inline constexpr uint32_t kEngineSdkVersion = 0x000100u; // 0.1.0
 #if defined(NDEBUG)
     inline constexpr bool kModuleIsDebugBuild = false;
 #else
     inline constexpr bool kModuleIsDebugBuild = true;
 #endif
+
+    consteval uint64_t ComputeToolchainFingerprint() {
+        uint64_t h = 14695981039346656037ull;
+        auto mix = [&](uint64_t v) {
+            h ^= v;
+            h *= 1099511628211ull;
+        };
+#if defined(_MSC_VER)
+        mix(1);
+        mix(_MSC_VER / 100);
+#elif defined(__clang__)
+        mix(2);
+        mix(__clang_major__);
+#elif defined(__GNUC__)
+        mix(3);
+        mix(__GNUC__);
+#endif
+        mix(sizeof(void*));
+#if defined(_DLL)
+        mix(1);
+#else
+        mix(0);
+#endif
+        mix(kModuleIsDebugBuild ? 1u : 0u);
+        return h;
+    }
+
+    inline constexpr uint64_t kToolchainFingerprint = ComputeToolchainFingerprint();
 
     enum class BootStage : uint8_t {
         Uninitialized = 0,
@@ -85,6 +114,8 @@ namespace Rvelent {
     struct ModuleBinaryExport {
         uint32_t magic = kModuleMagic;
         uint32_t abiVersion = kModuleAbiVersion;
+        uint32_t sdkVersion = kEngineSdkVersion;
+        uint64_t toolchainFingerprint = kToolchainFingerprint;
         bool isDebugBuild = kModuleIsDebugBuild;
         const char* moduleId = nullptr;
         IModule* (*createModuleFn)() = nullptr;
@@ -98,6 +129,8 @@ namespace Rvelent {
         static const ::Rvelent::ModuleBinaryExport kExport{                                 \
             .magic = ::Rvelent::kModuleMagic,                                               \
             .abiVersion = ::Rvelent::kModuleAbiVersion,                                     \
+            .sdkVersion = ::Rvelent::kEngineSdkVersion,                                     \
+            .toolchainFingerprint = ::Rvelent::kToolchainFingerprint,                       \
             .isDebugBuild = ::Rvelent::kModuleIsDebugBuild,                                 \
             .moduleId = ModuleIdStr,                                                        \
             .createModuleFn = []() -> ::Rvelent::IModule* { return new ModuleClass(); },    \

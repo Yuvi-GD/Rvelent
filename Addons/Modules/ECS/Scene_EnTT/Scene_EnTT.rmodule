@@ -1,0 +1,17 @@
+{
+  "abiVersion": 2,
+  "id": "Scene_EnTT",
+  "name": "EnTT ECS & Scene Module",
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "ECS",
+  "tags": ["EnTT", "ECS", "Scene", "Hierarchy", "Serialization"],
+  "binary": "Scene_EnTT",
+  "requiresRestart": true,
+  "description": "EnTT entity component registry, Z-Up scene graph, GameManager, and SceneSerializer module providing IWorldService.",
+  "scope": "EngineRuntime",
+  "provides": ["IWorldService"],
+  "requiresAddons": [],
+  "requiresInterfaces": [],
+  "capabilities": ["ECS", "SceneGraph", "Serialization"]
+}

@@ -84,8 +84,15 @@ namespace Rvelent {
             }
             const EditorExtensionBinaryExport* exp = fn();
             if (!exp || exp->magic != kModuleMagic || exp->abiVersion != kModuleAbiVersion ||
-                exp->isDebugBuild != kModuleIsDebugBuild || !exp->createExtensionFn || !exp->destroyExtensionFn) {
-                RV_ERROR("Editor extension '{}' ABI/build mismatch during IEditorExtension binding", info.addonId);
+                !exp->createExtensionFn || !exp->destroyExtensionFn) {
+                RV_ERROR("Editor extension '{}' ABI mismatch during IEditorExtension binding", info.addonId);
+                m_Context.engine->GetAddons().MarkAddonIncompatibleABI(info.addonId, "ABI mismatch - rebuild add-on");
+                continue;
+            }
+            if (exp->sdkVersion != kEngineSdkVersion || exp->toolchainFingerprint != kToolchainFingerprint ||
+                exp->isDebugBuild != kModuleIsDebugBuild) {
+                RV_ERROR("Editor extension '{}' SDK/Toolchain mismatch - rebuild add-on", info.addonId);
+                m_Context.engine->GetAddons().MarkAddonIncompatibleABI(info.addonId, "SDK/Toolchain mismatch - rebuild add-on");
                 continue;
             }
 

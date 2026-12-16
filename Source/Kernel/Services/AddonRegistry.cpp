@@ -143,6 +143,16 @@ namespace Rvelent {
         m_Factories.clear();
     }
 
+    void AddonRegistry::MarkAddonIncompatibleABI(std::string_view addonId, std::string_view reason) {
+        for (auto& record : m_Addons) {
+            if (record.manifest.id == addonId) {
+                record.status = AddonStatus::IncompatibleABI;
+                record.statusMessage = std::string(reason);
+                return;
+            }
+        }
+    }
+
     void AddonRegistry::UpsertAddonRecord(
         const AddonManifest& manifest,
         AddonStatus status,
@@ -383,10 +393,17 @@ namespace Rvelent {
 
             const ModuleBinaryExport* exp = exportFn();
             if (!exp || exp->magic != kModuleMagic || exp->abiVersion != kModuleAbiVersion ||
-                exp->isDebugBuild != kModuleIsDebugBuild || !exp->createModuleFn || !exp->destroyModuleFn) {
-                RV_CORE_ERROR("ABI or build configuration mismatch in add-on '{}'", manifest.id);
+                !exp->createModuleFn || !exp->destroyModuleFn) {
+                RV_CORE_ERROR("ABI version mismatch in add-on '{}' - rebuild add-on", manifest.id);
                 lib.Unload();
-                UpsertAddonRecord(manifest, AddonStatus::IncompatibleABI, "ABI or Debug/Release build mismatch", false, true);
+                UpsertAddonRecord(manifest, AddonStatus::IncompatibleABI, "ABI version mismatch - rebuild add-on", false, true);
+                continue;
+            }
+            if (exp->sdkVersion != kEngineSdkVersion || exp->toolchainFingerprint != kToolchainFingerprint ||
+                exp->isDebugBuild != kModuleIsDebugBuild) {
+                RV_CORE_ERROR("SDK/toolchain mismatch in add-on '{}' - rebuild add-on", manifest.id);
+                lib.Unload();
+                UpsertAddonRecord(manifest, AddonStatus::IncompatibleABI, "SDK/Toolchain mismatch - rebuild add-on", false, true);
                 continue;
             }
 
@@ -416,6 +433,7 @@ namespace Rvelent {
                 RV_CORE_INFO("Loaded & started dynamic add-on '{}' ({})", manifest.id, binPath.filename().string());
             }
 
+            const size_t sharedIndex = m_SharedObjects.size();
             m_SharedObjects.push_back(LoadedSharedObject{
                 .library = lib,
                 .addonId = manifest.id,
@@ -424,6 +442,9 @@ namespace Rvelent {
                 .destroyFn = exp->destroyModuleFn,
                 .started = startedFlag
             });
+            if (startedFlag) {
+                m_StartupSequence.push_back(LifecycleEntry{.isShared = true, .index = sharedIndex});
+            }
             UpsertAddonRecord(manifest, AddonStatus::Active, "Loaded dynamic add-on", false, true);
         }
 
@@ -513,19 +534,20 @@ namespace Rvelent {
         }
         const auto& addonsRoot = VFS::GetEngineRoot() / "Addons";
 
-        auto frameworks = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Frameworks", AddonKind::Framework, AddonOrigin::Engine);
-        for (const auto& manifest : frameworks) {
-            if (std::filesystem::exists(manifest.rootDir / "Source")) {
-                m_TrustStore.SetTrusted(manifest.id, true);
+        auto discoverAndLoad = [&](const std::filesystem::path& root, AddonKind kind) {
+            auto manifests = AddonManifestIO::DiscoverInDirectory(root, kind, AddonOrigin::Engine);
+            // Repository source add-ons are engine-owned build targets; external binaries still require trust approval.
+            for (const auto& manifest : manifests) {
+                if (std::filesystem::exists(manifest.rootDir / "Source")) {
+                    m_TrustStore.SetTrusted(manifest.id, true);
+                }
             }
-        }
-        LoadManifestList(host, std::move(frameworks), nullptr, true, includeEditorExtensions);
+            LoadManifestList(host, std::move(manifests), nullptr, true, includeEditorExtensions);
+        };
 
-        auto plugins = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Plugins", AddonKind::Plugin, AddonOrigin::Engine);
-        LoadManifestList(host, std::move(plugins), nullptr, true, includeEditorExtensions);
-
-        auto extensions = AddonManifestIO::DiscoverInDirectory(addonsRoot / "Extensions", AddonKind::Extension, AddonOrigin::Engine);
-        LoadManifestList(host, std::move(extensions), nullptr, true, includeEditorExtensions);
+        discoverAndLoad(addonsRoot / "Frameworks", AddonKind::Framework);
+        discoverAndLoad(addonsRoot / "Plugins", AddonKind::Plugin);
+        discoverAndLoad(addonsRoot / "Extensions", AddonKind::Extension);
     }
 
     void AddonRegistry::DiscoverAndLoadProjectAddons(
@@ -652,15 +674,18 @@ namespace Rvelent {
             }
             RV_CORE_INFO("Started module '{}' ({})", desc.id, desc.version);
             m_ActiveOrder.push_back(std::move(mod));
+            m_StartupSequence.push_back(LifecycleEntry{.isShared = false, .index = m_ActiveOrder.size() - 1});
         }
 
-        for (auto& dyn : m_SharedObjects) {
+        for (size_t i = 0; i < m_SharedObjects.size(); ++i) {
+            auto& dyn = m_SharedObjects[i];
             if (dyn.instance && !dyn.started) {
                 CrashGuard::SetActiveAddon(dyn.addonId);
                 if (auto res = dyn.instance->Startup(host); !res) {
                     RV_CORE_ERROR("Dynamic add-on '{}' Startup failed: {}", dyn.addonId, res.error().message);
                 } else {
                     dyn.started = true;
+                    m_StartupSequence.push_back(LifecycleEntry{.isShared = true, .index = i});
                 }
                 CrashGuard::SetActiveAddon("");
             }
@@ -670,29 +695,54 @@ namespace Rvelent {
     }
 
     void AddonRegistry::ShutdownAll(IModuleHost& host) {
-        while (!m_SharedObjects.empty()) {
-            auto dyn = m_SharedObjects.back();
-            m_SharedObjects.pop_back();
-            if (dyn.instance) {
+        // One chronological stack: dependents always shut down and unload before dependencies.
+        for (auto it = m_StartupSequence.rbegin(); it != m_StartupSequence.rend(); ++it) {
+            if (it->isShared) {
+                if (it->index >= m_SharedObjects.size()) {
+                    continue;
+                }
+                auto& dyn = m_SharedObjects[it->index];
+                if (!dyn.instance) {
+                    continue;
+                }
                 if (dyn.started) {
                     dyn.instance->Shutdown(host);
                 }
                 if (dyn.destroyFn) {
                     dyn.destroyFn(dyn.instance);
                 }
+                dyn.instance = nullptr;
+                dyn.started = false;
+                dyn.library.Unload();
+                RV_CORE_INFO("Unloaded dynamic add-on '{}'", dyn.addonId);
+                continue;
             }
+
+            if (it->index >= m_ActiveOrder.size() || !m_ActiveOrder[it->index]) {
+                continue;
+            }
+            auto& slot = m_ActiveOrder[it->index];
+            const std::string id(slot->GetDescriptor().id);
+            slot->Shutdown(host);
+            slot.reset();
+            RV_CORE_INFO("Shutdown module '{}'", id);
+        }
+        m_StartupSequence.clear();
+
+        for (auto& dyn : m_SharedObjects) {
+            if (!dyn.instance) {
+                continue;
+            }
+            if (dyn.destroyFn) {
+                dyn.destroyFn(dyn.instance);
+            }
+            dyn.instance = nullptr;
             dyn.library.Unload();
-            RV_CORE_INFO("Unloaded dynamic add-on '{}'", dyn.addonId);
+            RV_CORE_INFO("Unloaded inactive dynamic add-on '{}'", dyn.addonId);
         }
 
-        while (!m_ActiveOrder.empty()) {
-            auto mod = std::move(m_ActiveOrder.back());
-            m_ActiveOrder.pop_back();
-            const auto& desc = mod->GetDescriptor();
-            mod->Shutdown(host);
-            RV_CORE_INFO("Shutdown module '{}'", desc.id);
-        }
-
+        m_SharedObjects.clear();
+        m_ActiveOrder.clear();
         m_Pending.clear();
         m_Factories.clear();
         m_Addons.clear();
@@ -702,7 +752,9 @@ namespace Rvelent {
         std::vector<const ModuleDescriptor*> out;
         out.reserve(m_ActiveOrder.size() + m_SharedObjects.size());
         for (const auto& mod : m_ActiveOrder) {
-            out.push_back(&mod->GetDescriptor());
+            if (mod) {
+                out.push_back(&mod->GetDescriptor());
+            }
         }
         for (const auto& dyn : m_SharedObjects) {
             if (dyn.instance && dyn.started) {
