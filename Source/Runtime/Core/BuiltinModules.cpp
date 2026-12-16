@@ -6,7 +6,6 @@
 namespace Rvelent {
 
     Scope<IModule> CreateThreadingModule();
-    Scope<IModule> CreateECSEnttModule();
     Scope<IModule> CreateSDLPlatformModule();
     Scope<IModule> CreateGltfImporterModule();
 #ifdef RVELENT_RENDERER_DILIGENT
@@ -16,13 +15,11 @@ namespace Rvelent {
     Scope<IModule> CreateTetherUIModule();
 #endif
     Scope<IModule> CreateSceneEnTTModule();
+    Scope<IModule> CreateSampleGameFrameworkModule();
 
     void RegisterBuiltinModules(AddonRegistry& registry) {
         if (!registry.HasProvider("IJobSystem")) {
             registry.RegisterFactory("Threading_Default", CreateThreadingModule);
-        }
-        if (!registry.HasAddonId("ECS_EnTT")) {
-            registry.RegisterFactory("ECS_EnTT", CreateECSEnttModule);
         }
         if (!registry.HasProvider("IWindow") && !registry.HasProvider("IInputSystem")) {
             registry.RegisterFactory("Platform_SDL", CreateSDLPlatformModule);
@@ -43,6 +40,7 @@ namespace Rvelent {
         if (!registry.HasProvider("IWorldService")) {
             registry.RegisterFactory("Scene_EnTT", CreateSceneEnTTModule);
         }
+        registry.RegisterFactory("Sample_GameFramework", CreateSampleGameFrameworkModule);
     }
 
 }

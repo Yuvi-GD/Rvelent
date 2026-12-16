@@ -47,6 +47,8 @@ namespace Rvelent {
     struct EditorExtensionBinaryExport {
         uint32_t magic = kModuleMagic;
         uint32_t abiVersion = kModuleAbiVersion;
+        uint32_t sdkVersion = kEngineSdkVersion;
+        uint64_t toolchainFingerprint = kToolchainFingerprint;
         bool isDebugBuild = kModuleIsDebugBuild;
         IEditorExtension* (*createExtensionFn)() = nullptr;
         void (*destroyExtensionFn)(IEditorExtension*) = nullptr;
@@ -59,6 +61,8 @@ namespace Rvelent {
         static const ::Rvelent::EditorExtensionBinaryExport kExport{                                   \
             .magic = ::Rvelent::kModuleMagic,                                                          \
             .abiVersion = ::Rvelent::kModuleAbiVersion,                                                \
+            .sdkVersion = ::Rvelent::kEngineSdkVersion,                                                \
+            .toolchainFingerprint = ::Rvelent::kToolchainFingerprint,                                  \
             .isDebugBuild = ::Rvelent::kModuleIsDebugBuild,                                            \
             .createExtensionFn = []() -> ::Rvelent::IEditorExtension* { return new ExtClass(); },      \
             .destroyExtensionFn = [](::Rvelent::IEditorExtension* ext) { delete ext; }                 \

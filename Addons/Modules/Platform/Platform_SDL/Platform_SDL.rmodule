@@ -1,5 +1,5 @@
 {
-  "abiVersion": 1,
+  "abiVersion": 2,
   "id": "Platform_SDL",
   "name": "SDL3 Platform & Input",
   "version": "0.1.0",
