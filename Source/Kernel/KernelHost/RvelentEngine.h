@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <vector>
@@ -30,8 +31,9 @@ namespace Rvelent {
     class RvelentEngine final : public IModuleHost {
     public:
         using BuiltinAddonRegistrar = std::function<void(AddonRegistry&)>;
-        using RenderViewBuilder = std::function<void(RenderSceneView&)>;
+        using RenderViewBuilder = std::function<void(RenderSceneView&, float alpha)>;
         using SimulationActiveFn = std::function<bool()>;
+        using PreFixedStepFn = std::function<void()>;
 
         RV_KERNEL_API RvelentEngine();
         RV_KERNEL_API ~RvelentEngine() override;
@@ -42,6 +44,12 @@ namespace Rvelent {
         RV_KERNEL_API void SetBuiltinAddonRegistrar(BuiltinAddonRegistrar fn);
         RV_KERNEL_API void SetRenderViewBuilder(RenderViewBuilder fn);
         RV_KERNEL_API void SetSimulationActivePredicate(SimulationActiveFn fn);
+        RV_KERNEL_API void SetPreFixedStepCallback(PreFixedStepFn fn);
+        RV_KERNEL_API void SetFixedTickRate(float hz);
+
+        float GetFixedDeltaTime() const { return 1.0f / m_FixedTickRateHz; }
+        float GetFixedTickRate() const { return m_FixedTickRateHz; }
+        float GetSimulationAlpha() const { return m_SimulationAlpha; }
 
         RV_KERNEL_API Result<void> Initialize(const BootSpec& spec);
         RV_KERNEL_API Result<void> Initialize(const WindowProps& windowProps = {}, bool editorMode = false);
@@ -87,6 +95,12 @@ namespace Rvelent {
         BuiltinAddonRegistrar m_BuiltinRegistrar;
         RenderViewBuilder m_RenderViewBuilder;
         SimulationActiveFn m_IsSimulationActive;
+        PreFixedStepFn m_PreFixedStepFn;
+
+        float m_FixedTickRateHz = 60.0f;
+        float m_FixedAccumulator = 0.0f;
+        float m_SimulationAlpha = 1.0f;
+        uint32_t m_MaxFixedStepsPerFrame = 8;
 
         EventBus m_EventBus;
         std::vector<Scope<Layer>> m_Layers;

@@ -5,6 +5,7 @@
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "Interfaces/Assets/MeshData.h"
 
@@ -34,6 +35,12 @@ namespace Rvelent {
 
         glm::mat4 worldMatrix{1.0f};
 
+        // Runtime-only render interpolation state (never serialized to .rlevel).
+        glm::vec3 previousPosition{0.0f, 0.0f, 0.0f};
+        glm::vec3 previousRotationEuler{0.0f, 0.0f, 0.0f};
+        glm::vec3 previousScale{1.0f, 1.0f, 1.0f};
+        bool hasPreviousTransform = false;
+
         glm::mat4 GetLocalMatrix() const {
             glm::mat4 m = glm::translate(glm::mat4(1.0f), position);
             m = glm::rotate(m, glm::radians(rotationEuler.z), glm::vec3(0.0f, 0.0f, 1.0f));
@@ -41,6 +48,28 @@ namespace Rvelent {
             m = glm::rotate(m, glm::radians(rotationEuler.y), glm::vec3(0.0f, 1.0f, 0.0f));
             m = glm::scale(m, scale);
             return m;
+        }
+
+        static glm::quat ZUpEulerToQuat(const glm::vec3& eulerDeg) {
+            const glm::vec3 r = glm::radians(eulerDeg);
+            const glm::quat qz = glm::angleAxis(r.z, glm::vec3(0.0f, 0.0f, 1.0f));
+            const glm::quat qx = glm::angleAxis(r.x, glm::vec3(1.0f, 0.0f, 0.0f));
+            const glm::quat qy = glm::angleAxis(r.y, glm::vec3(0.0f, 1.0f, 0.0f));
+            return qz * qx * qy;
+        }
+
+        glm::mat4 GetInterpolatedLocalMatrix(float alpha) const {
+            if (!hasPreviousTransform) {
+                return GetLocalMatrix();
+            }
+            const glm::vec3 pos = glm::mix(previousPosition, position, alpha);
+            const glm::vec3 scl = glm::mix(previousScale, scale, alpha);
+            const glm::quat qPrev = ZUpEulerToQuat(previousRotationEuler);
+            const glm::quat qCurr = ZUpEulerToQuat(rotationEuler);
+            const glm::quat q = glm::slerp(qPrev, qCurr, alpha);
+            glm::mat4 m = glm::translate(glm::mat4(1.0f), pos);
+            m *= glm::mat4_cast(q);
+            return glm::scale(m, scl);
         }
 
         const glm::mat4& GetWorldMatrix() const { return worldMatrix; }

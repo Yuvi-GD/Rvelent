@@ -123,6 +123,7 @@ namespace Rvelent {
         virtual void Clear() = 0;
         virtual void Update(float deltaTime, bool isPlaying) = 0;
         virtual void UpdateWorldTransforms() = 0;
+        virtual void SnapshotPreviousTransforms() = 0;
 
         virtual void BeginPlay(const WorldPlayContext& ctx) = 0;
         virtual void TickPlay(const WorldPlayContext& ctx, float deltaTime) = 0;
@@ -171,7 +172,7 @@ namespace Rvelent {
         virtual Result<void> SaveToFile(const std::filesystem::path& path) const = 0;
         virtual Result<void> LoadFromFile(const std::filesystem::path& path) = 0;
 
-        virtual void BuildRenderView(RenderSceneView& outView) const = 0;
+        virtual void BuildRenderView(RenderSceneView& outView, float interpolationAlpha = 1.0f) const = 0;
     };
 
 }
