@@ -18,13 +18,17 @@ namespace Rvelent {
     struct RenderLightData {
         uint8_t type = 0; // 0 = Directional, 1 = Point, 2 = Spot
         glm::vec3 rotationEuler{32.0f, 0.0f, 40.0f};
+        glm::vec3 position{0.0f, 0.0f, 4.0f};
         glm::vec3 color{1.0f, 0.96f, 0.90f};
         float intensity = 1.2f;
+        float range = 15.0f;
     };
 
     struct RenderMeshItem {
         std::string assetPath;
         glm::vec4 color{0.20f, 0.62f, 0.96f, 1.0f};
+        float metallic = 0.05f;
+        float roughness = 0.55f;
         glm::mat4 worldMatrix{1.0f};
     };
 

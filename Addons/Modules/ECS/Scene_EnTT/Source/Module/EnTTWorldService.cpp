@@ -246,6 +246,8 @@ namespace Rvelent {
         out.assetPath = m->assetPath;
         out.type = m->type;
         out.color = m->color;
+        out.metallic = m->metallic;
+        out.roughness = m->roughness;
         out.visible = m->visible;
         return true;
     }
@@ -258,6 +260,8 @@ namespace Rvelent {
         m.assetPath = data.assetPath;
         m.type = data.type;
         m.color = data.color;
+        m.metallic = data.metallic;
+        m.roughness = data.roughness;
         m.visible = data.visible;
     }
 
@@ -269,6 +273,7 @@ namespace Rvelent {
         out.type = static_cast<LightComponentData::Type>(l->type);
         out.color = l->color;
         out.intensity = l->intensity;
+        out.range = l->range;
         return true;
     }
 
@@ -280,6 +285,7 @@ namespace Rvelent {
         l.type = static_cast<LightComponent::Type>(data.type);
         l.color = data.color;
         l.intensity = data.intensity;
+        l.range = data.range;
     }
 
     bool EnTTWorldService::GetCamera(EntityId entity, CameraComponentData& out) const {
@@ -411,8 +417,10 @@ namespace Rvelent {
             outView.lights.push_back(RenderLightData{
                 .type = static_cast<uint8_t>(lt.type),
                 .rotationEuler = tr.rotationEuler,
+                .position = tr.position,
                 .color = lt.color,
-                .intensity = lt.intensity
+                .intensity = lt.intensity,
+                .range = lt.range
             });
         }
 
@@ -425,6 +433,8 @@ namespace Rvelent {
             outView.meshes.push_back(RenderMeshItem{
                 .assetPath = mesh.assetPath,
                 .color = mesh.color,
+                .metallic = mesh.metallic,
+                .roughness = mesh.roughness,
                 .worldMatrix = meshView.get<TransformComponent>(e).GetWorldMatrix()
             });
         }
