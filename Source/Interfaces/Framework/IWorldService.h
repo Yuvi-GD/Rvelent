@@ -58,6 +58,8 @@ namespace Rvelent {
         std::string assetPath = "engine://Meshes/Cube.rmesh";
         MeshType type = MeshType::Static;
         glm::vec4 color{0.20f, 0.62f, 0.96f, 1.0f};
+        float metallic = 0.05f;
+        float roughness = 0.55f;
         bool visible = true;
     };
 
@@ -66,6 +68,7 @@ namespace Rvelent {
         Type type = Type::Directional;
         glm::vec3 color{1.0f, 0.96f, 0.90f};
         float intensity = 1.2f;
+        float range = 15.0f;
     };
 
     struct CameraComponentData {

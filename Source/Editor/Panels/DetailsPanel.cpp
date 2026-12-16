@@ -400,6 +400,36 @@ namespace Rvelent {
                                     if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Base Color", before);
                                 }
 
+                                EditorWidgets::PropertyLabel("Metallic");
+                                const bool metallicMod = std::abs(mesh.metallic - defaults.metallic) > 0.001f;
+                                if (metallicMod) ImGui::SetNextItemWidth(-46.0f);
+                                if (ImGui::SliderFloat("##MeshMetallic", &mesh.metallic, 0.0f, 1.0f, "%.2f")) {
+                                    world->SetMesh(entity, mesh);
+                                }
+                                captureBaselineOnActivate();
+                                commitOnDeactivate("Edit Mesh Metallic");
+                                if (EditorWidgets::ResetPropertyButton("ResetMeshMetal", metallicMod)) {
+                                    const std::string before = world->SerializeToString();
+                                    mesh.metallic = defaults.metallic;
+                                    world->SetMesh(entity, mesh);
+                                    if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Metallic", before);
+                                }
+
+                                EditorWidgets::PropertyLabel("Roughness");
+                                const bool roughnessMod = std::abs(mesh.roughness - defaults.roughness) > 0.001f;
+                                if (roughnessMod) ImGui::SetNextItemWidth(-46.0f);
+                                if (ImGui::SliderFloat("##MeshRoughness", &mesh.roughness, 0.04f, 1.0f, "%.2f")) {
+                                    world->SetMesh(entity, mesh);
+                                }
+                                captureBaselineOnActivate();
+                                commitOnDeactivate("Edit Mesh Roughness");
+                                if (EditorWidgets::ResetPropertyButton("ResetMeshRough", roughnessMod)) {
+                                    const std::string before = world->SerializeToString();
+                                    mesh.roughness = defaults.roughness;
+                                    world->SetMesh(entity, mesh);
+                                    if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Roughness", before);
+                                }
+
                                 EditorWidgets::PropertyLabel("Visible");
                                 const bool visMod = (mesh.visible != defaults.visible);
                                 const std::string visSnap = world->SerializeToString();
@@ -452,6 +482,24 @@ namespace Rvelent {
                                     light.intensity = defaults.intensity;
                                     world->SetLight(entity, light);
                                     if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Light Intensity", before);
+                                }
+
+                                if (light.type == LightComponentData::Type::Point ||
+                                    light.type == LightComponentData::Type::Spot) {
+                                    EditorWidgets::PropertyLabel("Range");
+                                    const bool rangeMod = std::abs(light.range - defaults.range) > 0.001f;
+                                    if (rangeMod) ImGui::SetNextItemWidth(-46.0f);
+                                    if (ImGui::DragFloat("##LightRange", &light.range, 0.1f, 0.5f, 200.0f, "%.2f")) {
+                                        world->SetLight(entity, light);
+                                    }
+                                    captureBaselineOnActivate();
+                                    commitOnDeactivate("Edit Light Range");
+                                    if (EditorWidgets::ResetPropertyButton("ResetLtRange", rangeMod)) {
+                                        const std::string before = world->SerializeToString();
+                                        light.range = defaults.range;
+                                        world->SetLight(entity, light);
+                                        if (ctx.commitSceneUndoFn) ctx.commitSceneUndoFn("Reset Light Range", before);
+                                    }
                                 }
 
                                 EditorWidgets::EndPropertyTable();

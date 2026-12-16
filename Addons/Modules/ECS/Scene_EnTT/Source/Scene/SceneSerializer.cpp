@@ -143,7 +143,8 @@ namespace Rvelent {
                 entJson["light"] = {
                     {"type", static_cast<int>(lt->type)},
                     {"color", Vec3ToJson(lt->color)},
-                    {"intensity", lt->intensity}
+                    {"intensity", lt->intensity},
+                    {"range", lt->range}
                 };
             }
 
@@ -151,6 +152,8 @@ namespace Rvelent {
                 entJson["mesh"] = {
                     {"type", static_cast<int>(mesh->type)},
                     {"color", Vec4ToJson(mesh->color)},
+                    {"metallic", mesh->metallic},
+                    {"roughness", mesh->roughness},
                     {"assetPath", mesh->assetPath},
                     {"visible", mesh->visible}
                 };
@@ -225,6 +228,7 @@ namespace Rvelent {
                 lt.type = static_cast<LightComponent::Type>(l.value("type", 0));
                 lt.color = JsonToVec3(l.value("color", nlohmann::json{}), {1.0f, 0.96f, 0.90f});
                 lt.intensity = l.value("intensity", 1.2f);
+                lt.range = l.value("range", 15.0f);
             }
 
             if (entJson.contains("mesh")) {
@@ -232,6 +236,8 @@ namespace Rvelent {
                 auto& mesh = reg.emplace<MeshComponent>(e);
                 mesh.type = static_cast<MeshType>(m.value("type", 0));
                 mesh.color = JsonToVec4(m.value("color", nlohmann::json{}), {0.20f, 0.62f, 0.96f, 1.0f});
+                mesh.metallic = m.value("metallic", 0.05f);
+                mesh.roughness = m.value("roughness", 0.55f);
                 mesh.assetPath = m.value("assetPath", "");
                 if (mesh.assetPath.empty() && m.contains("preset")) {
                     constexpr const char* kLegacyPresetPaths[] = {
