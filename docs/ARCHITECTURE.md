@@ -13,11 +13,11 @@ flowchart TD
     Editor["RvelentEditor App (Detached ImGui Shell)"] --> Runtime
     SDK["RvelentSDK Interface"] --> Runtime
 
-    ExtModules[".rmodule Backends (ECS_EnTT, Platform_SDL, Render_Diligent, ...)"] -.DynamicLibrary.-> SDK
-    Frameworks[".rframework Subsystems (Scene_EnTT -> IWorldService)"] -.DynamicLibrary.-> SDK
-    RuntimePlugins[".rplugin Game Features"] -.DynamicLibrary.-> SDK
-    Extensions[".rextension Editor & Runtime Tools"] -.DynamicLibrary.-> SDK
-    AddonInterfaces["Addons/Interfaces (.rinterface Multi-File Bridges: Rvelent_Physics, Rvelent_Audio, Rvelent_Animation, Rvelent_Navigation)"]
+    ExtModules[".rmodule Backends (Scene_EnTT, Platform_SDL, Render_Diligent, ...)"] -.DynamicLibrary.-> SDK
+    Frameworks[".rframework Subsystems (Sample_GameFramework -> links Scene_EnTT)"] -.DynamicLibrary.-> SDK
+    RuntimePlugins[".rplugin Game Features (Sample_Telemetry -> optional ITelemetrySink)"] -.DynamicLibrary.-> SDK
+    Extensions[".rextension Editor & Runtime Tools (Sample_SceneStats)"] -.DynamicLibrary.-> SDK
+    AddonInterfaces["Addons/Interfaces (.rinterface Multi-File Bridge: Sample_TelemetryBridge / ITelemetrySink)"]
     ExtModules -. optional TryGet bridge .-> AddonInterfaces
     Frameworks -. optional TryGet bridge .-> AddonInterfaces
 
@@ -50,10 +50,10 @@ flowchart TD
 
 1. **Service Locator (`ServiceRegistry`)**: Interfaces declare `RV_INTERFACE_NAME(Type)` and register implementations via `Register`, `Replace`, or DLL-safe `RegisterExternal`.
 2. **Stage Scheduler (`UpdateScheduler`)**: Modules attach priority-ordered callbacks across deterministic stages (`FrameStart`, `Input`, `FixedSimulation`, `Update`, `PreRender`, `Render`, `PostRender`, `UI`, `FrameEnd`, `Paused`).
-3. **Add-on Lifecycle (`AddonRegistry`)**: Discovers and validates add-on manifests and dependency graphs (`requiresAddons`, `requiresInterfaces`, and optional targets), starts built-in and dynamic modules through `IModule::Startup(IModuleHost&)`, and shuts them down in reverse order.
-4. **Detached Simulation & ECS Framework (`SimulationSession` + `Scene_EnTT`)**:
+3. **Add-on Lifecycle (`AddonRegistry`)**: Discovers and validates add-on manifests and dependency graphs (`requiresAddons`, `requiresInterfaces`, and optional targets), starts built-in and dynamic modules through `IModule::Startup(IModuleHost&)`, and records every started add-on in one chronological stack so shutdown and unloading always run in strict reverse startup order (dependents before dependencies, across static and dynamic kinds).
+4. **Detached Simulation & ECS Module (`SimulationSession` + `Scene_EnTT`)**:
    - `SimulationSession` (`ISimulationSession`) manages project open, level load/save, Play/Simulate/Step ticks, and `RenderSceneView` extraction independently of any UI layer.
-   - `Scene_EnTT` (`.rframework` requiring `ECS_EnTT` `.rmodule`) owns the EnTT registry, Z-Up components (`TagComponent`, `HierarchyComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, `RotatorComponent`, `SceneSettingsComponent`), `GameManager`, `SceneControllerBase`, and `SceneSerializer`, exposing them through `IWorldService`.
+   - `Scene_EnTT` (`.rmodule` providing `IWorldService`) owns the EnTT registry, Z-Up components (`TagComponent`, `HierarchyComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, `RotatorComponent`, `SceneSettingsComponent`), `GameManager`, `SceneControllerBase`, and `SceneSerializer`, exposing them through `IWorldService`. Its `Public/Scene_EnTT/` headers and `ENTT_API_EXPORT`/`ENTT_API_IMPORT` + `ENTT_USE_ATOMIC` settings keep EnTT registries safe across DLL boundaries; `Sample_GameFramework` links it directly and verifies type-hash and storage parity at startup.
 
 ---
 
@@ -72,17 +72,17 @@ Rvelent separates extendability into five manifest-driven add-on kinds under `Ad
 ### Interface Homes & Optional Bridges
 
 - **Native contracts** live under per-category folders in `Source/Interfaces/` (`Core`, `Platform`, `Threading`, `Assets`, `Render`, `UI`, `Profiling`, `Framework`, `Editor`) and are compiled into the kernel/runtime build.
-- **Installable domain contracts** live as multi-file `.rinterface` packs under `Addons/Interfaces/<Category>/<AddonName>/` (`<AddonName>.rinterface`, `<AddonName>.cmake`, and `Include/<Category>/*.h`), shipping `Rvelent_Physics`, `Rvelent_Audio`, `Rvelent_Animation`, and `Rvelent_Navigation`.
+- **Installable domain contracts** live as multi-file `.rinterface` packs under `Addons/Interfaces/<Category>/<AddonName>/` (`<AddonName>.rinterface`, `<AddonName>.cmake`, and `Include/<Category>/*.h`). `Sample_TelemetryBridge` (`ITelemetrySink` + `TelemetryMetricEvent`) is the working reference pack. Contract include paths are opt-in per add-on target; they are never blanket-propagated through `RvelentRuntime`.
 - `.rinterface` packs are **standard bridges, never forced**: an implementing `.rmodule` registers the contract in `ServiceRegistry` (`RegisterExternal<T>` + `Unregister<T>`), while frameworks, plugins, and extensions resolve it with `TryGet<T>()` and fall back to local behavior when no implementation is loaded. `SimulationSession` only steps `IWorldService`; optional domain modules schedule their own ticks through `UpdateScheduler`.
 - `AddonRegistry::DiscoverAndLoadInterfaces` discovers `Addons/Interfaces/` (and project-level `Interfaces/` on project load) and marks contract packs `AddonStatus::Active` before modules, frameworks, plugins, and extensions validate `requiresAddons`.
 
 ### Security Boundaries
 
-- **C ABI & Configuration Handshake (`RV_EXPORT_DYNAMIC_MODULE`)**: External binaries export `RvelentExportModule()` returning `ModuleBinaryExport`, verified against `kModuleMagic`, `kModuleAbiVersion`, and `kModuleIsDebugBuild`. Editor extensions also export `RV_EXPORT_EDITOR_EXTENSION` for guarded `IEditorHost` binding.
+- **C ABI & Configuration Handshake (`RV_EXPORT_DYNAMIC_MODULE`)**: External binaries export `RvelentExportModule()` returning `ModuleBinaryExport`, verified against `kModuleMagic`, `kModuleAbiVersion`, `sdkVersion`, `toolchainFingerprint`, and `kModuleIsDebugBuild`. Editor extensions export `RV_EXPORT_EDITOR_EXTENSION` with the same SDK/toolchain handshake for guarded `IEditorHost` binding. All MSVC targets use the shared DLL CRT (`/MD`, `/MDd`) so allocations can cross dynamic add-on boundaries safely.
 - **Explicit Trust Gate (`AddonTrustStore`)**: Unrecognized native binaries discovered in development/Editor builds are blocked as `AddonStatus::Untrusted` until approved in the Editor's **Add-ons** panel (persisted to `Config/TrustedAddons.json`).
 - **VFS Escape Guard**: `VFS::Resolve` validates paths under `engine://`, `project://`, and package content mounts, rejecting `..` traversal or escapes outside mount roots.
 - **Shipping Lockout (`RVELENT_SHIPPING=ON`)**: Disables all external directory discovery and dynamic `SDL_LoadObject` loading at compile time, and strips `EditorOnly` and `DeveloperOnly` modules.
 
 ### Repository Source Package Builds
 
-The repository CMake project recursively discovers categorized source packages under `Addons/Modules/`, `Addons/Frameworks/`, `Addons/Plugins/`, and `Addons/Extensions/` by manifest extension (`.rmodule`, `.rframework`, `.rplugin`, `.rextension`), and registers each `Addons/Interfaces/<Category>/<AddonName>/` pack as a header-only `INTERFACE` library whose `Include/` directory propagates through `RvelentRuntime`. Each package declares its own third-party dependencies via `<AddonName>.cmake` referencing the root `ThirdParty/` directory, without owning a standalone `CMakeLists.txt`. Shared development builds (`RVELENT_SHARED_RUNTIME=ON`) compile source add-ons as ordinary shared libraries; static and shipping builds (`RVELENT_SHIPPING=ON`) locate selected modules/frameworks by manifest name and compile them statically as built-in `IModule` implementations with external directory discovery disabled.
+The repository CMake project recursively discovers categorized source packages under `Addons/Modules/`, `Addons/Frameworks/`, `Addons/Plugins/`, and `Addons/Extensions/` by manifest extension (`.rmodule`, `.rframework`, `.rplugin`, `.rextension`), and registers each `Addons/Interfaces/<Category>/<AddonName>/` pack as a header-only `INTERFACE` library. Contract include paths are linked only by the add-ons that opt in (for example `Sample_Telemetry` links `Sample_TelemetryBridge`). Each package declares its own third-party dependencies via `<AddonName>.cmake` referencing the root `ThirdParty/` directory, without owning a standalone `CMakeLists.txt`. Shared development builds (`RVELENT_SHARED_RUNTIME=ON`) compile source add-ons as ordinary shared libraries from recursive `Source/` and `Public/` folders with Windows symbol export enabled; static and shipping builds (`RVELENT_SHIPPING=ON`) locate selected modules/frameworks by manifest name and compile them statically as built-in `IModule` implementations with external directory discovery disabled.

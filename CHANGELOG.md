@@ -12,6 +12,29 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-16 — `Scene_EnTT` Module Promotion, 5-Kind Samples & Cross-DLL Foundation (`feat/modular-kernel`)
+- **Changed:**
+  - Promoted `Scene_EnTT` from `Addons/Frameworks/World/` to `Addons/Modules/ECS/Scene_EnTT/` as a `Scene_EnTT.rmodule` providing `IWorldService`, organized into `Public/Scene_EnTT/` and `Source/{Scene,Gameplay,Module}/`; removed the empty `ECS_EnTT` module and its factory/descriptor wiring.
+  - Retired the speculative `Rvelent_Physics`, `Rvelent_Audio`, `Rvelent_Animation`, and `Rvelent_Navigation` `.rinterface` stubs, plus the `IPhysicsSystem`/`IAudioSystem` default-category mapping and blanket `RV_INTERFACE_TARGETS` linkage into `RvelentRuntime`.
+  - Kept one working add-on per kind: `Sample_TelemetryBridge` (`.rinterface`, `ITelemetrySink` with `TryGet<T>()` + local fallback), `Scene_EnTT` (`.rmodule`), `Sample_GameFramework` (`.rframework` linking `Scene_EnTT` directly), `Sample_Telemetry` (`.rplugin`), and `Sample_SceneStats` (`.rextension`).
+  - Added `Public/Scene_EnTT/SceneEnTTParity.h` + `SceneEnTTParity.cpp` to export EnTT type-hash values from `Scene_EnTT.dll`; `Sample_GameFramework` now verifies EnTT type hashes, transient `Scene` storage parity, and `IWorldService` entity round-trips at startup.
+  - Added the SDK/toolchain binary handshake: `kModuleAbiVersion` bumped to `2`, new `kEngineSdkVersion` + constexpr `kToolchainFingerprint`, matching `ModuleBinaryExport`/`EditorExtensionBinaryExport` fields, and rejection with `AddonStatus::IncompatibleABI` in both `AddonRegistry::LoadManifestList` and `EditorLayer::BindLoadedEditorExtensions`.
+  - Unified add-on shutdown into one chronological startup stack reversed at shutdown, so plugins/frameworks/extensions always shut down and unload before the modules they depend on; repo-source plugins and extensions are auto-trusted alongside modules/frameworks.
+  - Locked the shared MSVC DLL CRT globally (`MultiThreaded$<$<CONFIG:Debug>:Debug>DLL`), added recursive `Source/` + `Public/` add-on globs, `WINDOWS_EXPORT_ALL_SYMBOLS` on Windows dev add-ons, `source_group(TREE ...)`, and `Public/` include exposure for static builds; `Scene_EnTT` exports `ENTT_API_EXPORT`/`ENTT_API_IMPORT` + `ENTT_USE_ATOMIC`.
+  - Fixed the `DiligentEditorBridge` fallback build by conditionalizing its `ImGuiImplDiligent` member on `RVELENT_HAS_EDITOR_BRIDGE`, which unblocked the editor-disabled shipping build.
+  - Updated `CHANGELOG.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, and `docs/ROADMAP.md`.
+- **Verified:**
+  - Stale-reference audit across `Source/`, `Addons/`, `Config/`, and `Templates/` returned 0 matches for `ECS_EnTT`, the four retired interface stubs, and `Addons/Frameworks/World/Scene_EnTT`.
+  - `cmake --preset windows-x64` configured cleanly; sequentially built `RvelentProgram`, `RvelentGame`, `RvelentEditor`, `Scene_EnTT`, `Sample_GameFramework`, `Threading_Default`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent`, `UI_Tether`, `Sample_Profiler`, `Sample_Telemetry`, and `Sample_SceneStats` in `Debug` (`exit code 0`).
+  - `.\Bin\Debug\RvelentProgram.exe --project "Templates/ShowcaseProject/ShowcaseProject.rproj" --simulate-steps 5` logged `Sample_TelemetryBridge` active, `Scene_EnTT` registering `IWorldService`, `[Sample_GameFramework] Cross-DLL EnTT type parity verified`, the telemetry fallback, `entities=6`, and reverse unload order (`Sample_Telemetry` -> `Sample_GameFramework` -> `Sample_Profiler` -> `Threading_Default` -> `Scene_EnTT` -> `Assets_glTF`) with exit `0` and empty stderr.
+  - `dumpbin /DEPENDENTS` confirmed `RvelentKernel.dll`, `RvelentRuntime.dll`, `RvelentGame.exe`, and `RvelentEditor.exe` import no `EnTT`, `SDL3.dll`, `Diligent`, or `Tether` DLLs; `Sample_GameFramework.dll` imports `Scene_EnTT.dll`, and `Scene_EnTT.dll` exports `RvelentExportModule` plus all three `SceneEnTT*ComponentTypeHash` symbols.
+  - Smoke-tested `RvelentEditor.exe` and `RvelentGame.exe` for 3s each: both `RUNNING_CLEAN` with empty stderr.
+  - Static shipping verification (`-DRVELENT_SHIPPING=ON -DRVELENT_SHARED_RUNTIME=OFF -DRVELENT_BUILD_EDITOR=OFF` in `build/shipping-verify`): built `RvelentProgram` + `RvelentGame` in `Release`, booted headless with 7 statically linked modules (including `Scene_EnTT` + `Sample_GameFramework`), logged the parity check and reverse shutdown, reported `entities=6`, exited `0`; the temporary build directory was removed afterwards.
+- **Open / Next:**
+  - All external dynamic add-ons built before this change must be rebuilt: `abiVersion: 2` plus the SDK/toolchain handshake will reject stale binaries as `AddonStatus::IncompatibleABI` by design.
+  - Static shipping currently includes `Sample_GameFramework` for parity verification; future shipping configurations may want to swap it for a production gameplay framework.
+
+
 ## 2026-12-16 — Categorized Add-ons, `AddonKind::Interface` (`.rinterface`) & Contract Bridges (`feat/modular-kernel`)
 - **Changed:**
   - Added `AddonKind::Interface` (`.rinterface`) and `AddonManifest::exportedHeaders` (`headers`/`exportedHeaders` manifest array plus `DiscoverInDirectory` extension handling that never derives a binary stem for contract packs).

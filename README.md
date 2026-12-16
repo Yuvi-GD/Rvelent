@@ -34,10 +34,10 @@ Rvelent is an open-source, modular 3D engine designed around clean separation be
 
 ### 1. Thin Kernel & Swappable Interfaces
 - **`RvelentEngine` (`IModuleHost`)** coordinates `ServiceRegistry`, `UpdateScheduler`, `EventBus`, and `AddonRegistry` without coupling gameplay or editor layers to backend implementations.
-- **Abstract Interfaces:** native contracts (`IWindow`, `IInputSystem`, `IJobSystem`, `IAssetImporter`, `IRenderer`, `IUISystem`, `IProfiler`, `IWorldService`, `ISimulationSession`) under categorized `Source/Interfaces/`, plus optional multi-file `.rinterface` domain contract packs (`IPhysicsSystem`, `IAudioSystem`, `IAnimationSystem`, `INavigationSystem`) under `Addons/Interfaces/` resolved through `TryGet<T>()` with local fallback.
-- **Built-in Engine Modules:** `Threading_Default`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent` (D3D12 on Windows with procedural mesh presets & glTF import), and `UI_Tether`.
+- **Abstract Interfaces:** native contracts (`IWindow`, `IInputSystem`, `IJobSystem`, `IAssetImporter`, `IRenderer`, `IUISystem`, `IProfiler`, `IWorldService`, `ISimulationSession`) under categorized `Source/Interfaces/`, plus an optional `.rinterface` bridge example (`ITelemetrySink` in `Sample_TelemetryBridge`) resolved through `TryGet<T>()` with local fallback.
+- **Built-in Engine Modules:** `Threading_Default`, `Scene_EnTT`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent` (D3D12 on Windows with procedural mesh presets & glTF import), and `UI_Tether`.
 
-### 2. Data-Oriented ECS (`EnTT`) & Framework
+### 2. Data-Oriented ECS (`EnTT`) & Scene Module
 - Entities compose `TagComponent`, `HierarchyComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, `RotatorComponent`, and `SceneSettingsComponent`.
 - **Projects & Scenes:** `.rproj` descriptors, level templates (`Blank`, `BasicLit`, `Showcase`), `GameManager` for persistent state, and pluggable `SceneControllerBase` implementations.
 
@@ -49,11 +49,11 @@ Rvelent is an open-source, modular 3D engine designed around clean separation be
 
 ## Modular Packages & SDK
 
-External C++ binaries link against the `RvelentSDK` interface (`RVELENT_SHARED_RUNTIME=ON`) and resolve cross-platform via `SDL_LoadObject`. CMake belongs to repository builds only; compiled packages do not require CMake or source-package CMake files to load.
+External C++ binaries link against the `RvelentSDK` interface (`RVELENT_SHARED_RUNTIME=ON`) and resolve cross-platform via `SDL_LoadObject`. Every dynamic add-on passes a magic/ABI-version/SDK-version/toolchain-fingerprint handshake before startup. CMake belongs to repository builds only; compiled packages do not require CMake or source-package CMake files to load.
 
-- **Interface Contracts (`.rinterface`):** Header-only multi-file contract packs (`Include/<Category>/*.h`, e.g. `Rvelent_Physics`, `Rvelent_Audio`, `Rvelent_Animation`, `Rvelent_Navigation`) discovered before all other add-ons; implementation modules opt in through `ServiceRegistry` while consumers stay decoupled.
-- **Engine Modules (`.rmodule`):** Swap or extend core subsystems via `Config/EngineConfig.json` (`activeModules`) — includes `Sample_Profiler` (`IProfiler`).
-- **Frameworks (`.rframework`):** Subsystems built on modules — includes `Scene_EnTT` (`IWorldService`, requiring `ECS_EnTT`).
+- **Interface Contracts (`.rinterface`):** Header-only multi-file contract packs (`Include/<Category>/*.h`) discovered before all other add-ons, with a working `Sample_TelemetryBridge` (`ITelemetrySink`) example; implementation modules opt in through `ServiceRegistry` while consumers stay decoupled.
+- **Engine Modules (`.rmodule`):** Swap or extend core subsystems via `Config/EngineConfig.json` (`activeModules`) — includes `Scene_EnTT` (`IWorldService`, Z-Up scene graph, `GameManager`, and `SceneSerializer`) and `Sample_Profiler` (`IProfiler`).
+- **Frameworks (`.rframework`):** Subsystems built on modules — includes `Sample_GameFramework` (`requiresAddons: Scene_EnTT`, verify cross-DLL EnTT storage parity).
 - **Runtime Plugins (`.rplugin`):** Project-enabled gameplay/diagnostic features via `.rproj` (`enabledPlugins`) — includes `Sample_Telemetry`.
 - **Editor Extensions (`.rextension`):** Editor-only menu actions, spawn items, and panels via `IEditorExtension` (`IEditorHost`) — includes `Sample_SceneStats`.
 - **Security & Shipping Lock:** Untrusted external binaries require explicit approval in the **Add-ons** trust review (`Config/TrustedAddons.json`). Configuring with `-DRVELENT_SHIPPING=ON` builds a locked static runtime that disables external discovery and strips Editor/Developer modules.
@@ -74,7 +74,7 @@ git clone --recursive https://github.com/Yuvi-GD/Rvelent.git
 cd Rvelent
 cmake --preset windows-x64
 cmake --build --preset windows-x64-debug --target RvelentEditor -j
-cmake --build --preset windows-x64-debug --target RvelentGame Sample_Profiler Sample_Telemetry Sample_SceneStats -j
+cmake --build --preset windows-x64-debug --target RvelentGame Scene_EnTT Sample_GameFramework Sample_Profiler Sample_Telemetry Sample_SceneStats -j
 ./Bin/Debug/RvelentEditor.exe
 ```
 
