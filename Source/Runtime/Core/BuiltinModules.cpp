@@ -15,6 +15,7 @@ namespace Rvelent {
     Scope<IModule> CreateTetherUIModule();
 #endif
     Scope<IModule> CreateSceneEnTTModule();
+    Scope<IModule> CreateSDLAudioModule();
     Scope<IModule> CreateSampleGameFrameworkModule();
 
     void RegisterBuiltinModules(AddonRegistry& registry) {
@@ -39,6 +40,9 @@ namespace Rvelent {
 #endif
         if (!registry.HasProvider("IWorldService")) {
             registry.RegisterFactory("Scene_EnTT", CreateSceneEnTTModule);
+        }
+        if (!registry.HasProvider("IAudioService")) {
+            registry.RegisterFactory("Audio_SDL", CreateSDLAudioModule);
         }
         registry.RegisterFactory("Sample_GameFramework", CreateSampleGameFrameworkModule);
     }

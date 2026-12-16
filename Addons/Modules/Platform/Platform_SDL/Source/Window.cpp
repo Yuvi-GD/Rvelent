@@ -112,8 +112,8 @@ namespace Rvelent {
 
     SDLWindow::SDLWindow(const WindowProps& props)
         : m_Width(props.width), m_Height(props.height), m_VSync(props.vsync) {
-        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
-            RV_CORE_ERROR("SDL_Init failed: {}", SDL_GetError());
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
+            RV_CORE_ERROR("SDL_InitSubSystem failed: {}", SDL_GetError());
             return;
         }
 
@@ -135,7 +135,10 @@ namespace Rvelent {
             SDL_DestroyWindow(m_Window);
             m_Window = nullptr;
         }
-        SDL_Quit();
+        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD);
+        if (SDL_WasInit(0) == 0) {
+            SDL_Quit();
+        }
     }
 
     void SDLWindow::PollEvents(const RawEventHook& hook) {

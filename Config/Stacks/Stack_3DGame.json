@@ -5,6 +5,7 @@
     "Threading_Default",
     "Platform_SDL",
     "Render_Diligent",
+    "Audio_SDL",
     "UI_Tether",
     "Assets_glTF",
     "Scene_EnTT",
@@ -14,6 +15,7 @@
     "Threading_Default",
     "Platform_SDL",
     "Render_Diligent",
+    "Audio_SDL",
     "Scene_EnTT"
   ]
 }

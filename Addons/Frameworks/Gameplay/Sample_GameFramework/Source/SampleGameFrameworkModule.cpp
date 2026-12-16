@@ -7,6 +7,7 @@
 #include "Kernel/Services/ServiceRegistry.h"
 #include "Kernel/Services/UpdateScheduler.h"
 #include "Render_Diligent/RenderDiligentService.h"
+#include "Audio_SDL/AudioService.h"
 #include "Scene_EnTT/Components.h"
 #include "Scene_EnTT/Scene.h"
 #include "Scene_EnTT/SceneEnTTParity.h"
@@ -93,6 +94,9 @@ namespace Rvelent {
             }
 
             m_Services = &host.GetServices();
+            if (auto* audio = m_Services->TryGet<IAudioService>()) {
+                RV_CORE_INFO("[Sample_GameFramework] IAudioService resolved (deviceReady={})", audio->IsDeviceReady());
+            }
             m_Scheduler = &host.GetScheduler();
             m_DebugDrawHandle = m_Scheduler->Schedule(
                 UpdateStage::Update, UpdatePriority::Low, "Sample_GameFramework.DebugMarkers",
