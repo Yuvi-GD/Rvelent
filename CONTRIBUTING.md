@@ -16,7 +16,7 @@ Configure and build using the included CMake presets (`RVELENT_SHARED_RUNTIME=ON
 cmake --preset windows-x64
 cmake --build --preset windows-x64-debug --target RvelentEditor -j
 cmake --build --preset windows-x64-debug --target RvelentGame -j
-cmake --build --preset windows-x64-debug --target Scene_EnTT Sample_GameFramework Sample_Profiler Sample_Telemetry Sample_SceneStats -j
+cmake --build --preset windows-x64-debug --target Render_Diligent Scene_EnTT Sample_GameFramework Sample_Profiler Sample_Telemetry Sample_SceneStats -j
 ```
 
 > **Tip:** If you modify `CMakeLists.txt`, run `cmake --preset windows-x64` first and build `RvelentEditor` and `RvelentGame` sequentially to avoid parallel `ZERO_CHECK` races. Never create build directories inside `ThirdParty/`.
@@ -45,7 +45,7 @@ cmake -S Samples/ExternalPlugin -B Samples/ExternalPlugin/build -G "Visual Studi
 cmake --build Samples/ExternalPlugin/build --config Debug
 ```
 
-  External projects call `find_package(Rvelent CONFIG REQUIRED)` and `rv_add_external_addon(NAME <target> SOURCES <files...> [REQUIRES <targets...>])` (targets: `Rvelent::SDK`, `Rvelent::Kernel`, `Rvelent::Runtime`, `Rvelent::Scene_EnTT`, `Rvelent::Sample_TelemetryBridge`). Place the `.rplugin` manifest and built DLL in a project's `Plugins/<Name>/` directory, list the plugin in the `.rproj` `enabledPlugins`, and approve it in `Config/TrustedAddons.json` (or the Editor **Add-ons** panel). The standard trust gate and ABI/SDK/toolchain handshake still apply.
+  External projects call `find_package(Rvelent CONFIG REQUIRED)` and `rv_add_external_addon(NAME <target> SOURCES <files...> [REQUIRES <targets...>])` (targets: `Rvelent::SDK`, `Rvelent::Kernel`, `Rvelent::Runtime`, `Rvelent::Scene_EnTT`, `Rvelent::Render_Diligent`, `Rvelent::Sample_TelemetryBridge`). `Rvelent::Render_Diligent` exposes the backend-safe debug/custom-pass service and optional native Diligent handle wrapper. Place the `.rplugin` manifest and built DLL in a project's `Plugins/<Name>/` directory, list the plugin in the `.rproj` `enabledPlugins`, and approve it in `Config/TrustedAddons.json` (or the Editor **Add-ons** panel). The standard trust gate and ABI/SDK/toolchain handshake still apply.
 
 ---
 

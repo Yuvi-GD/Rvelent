@@ -365,6 +365,9 @@ if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
     if(TARGET Scene_EnTT)
         list(APPEND RVELENT_SDK_TARGETS Scene_EnTT)
     endif()
+    if(TARGET Render_Diligent)
+        list(APPEND RVELENT_SDK_TARGETS Render_Diligent)
+    endif()
     install(TARGETS ${RVELENT_SDK_TARGETS}
         RUNTIME DESTINATION "bin/$<CONFIG>" COMPONENT RvelentSDK
         LIBRARY DESTINATION "lib/$<CONFIG>" COMPONENT RvelentSDK
@@ -385,6 +388,10 @@ if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
 
     install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/ECS/Scene_EnTT/Public/"
         DESTINATION "include/Addons/Scene_EnTT"
+        COMPONENT RvelentSDK
+        FILES_MATCHING PATTERN "*.h")
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/Rendering/Render_Diligent/Public/"
+        DESTINATION "include/Addons/Render_Diligent"
         COMPONENT RvelentSDK
         FILES_MATCHING PATTERN "*.h")
     install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Interfaces/Diagnostics/Sample_TelemetryBridge/Include/"
