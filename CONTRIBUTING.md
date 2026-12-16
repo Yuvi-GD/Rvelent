@@ -37,6 +37,16 @@ Add-ons live in categorized folders under `Addons/<KindPlural>/<Category>/<Addon
 
 To test external native packages in **Rvelent Editor**, open **Window -> Add-ons**, click **Review & Trust...**, approve the binary, then choose **Save & Restart** in the global restart prompt.
 
+- **Stack Profiles:** Select a curated vertical stack with `--stack <name>` (or an explicit `.json` path) in `RvelentProgram` or `RvelentGame`. Definitions live under `Config/Stacks/` and declare `allowedAddons`, `requiredAddons`, and optional `allowExternalAddons`. Manifest-discovered engine add-ons outside the allowlist are recorded as `Disabled` (`Excluded by active stack profile`); `.rinterface` contracts and project-local plugins are never stack-filtered. Dependency cycles across all add-on kinds are rejected with `AddonStatus::MissingDependency` rather than loaded.
+- **Out-of-Tree SDK Add-ons:** Install the versioned SDK with `cmake --install build --config Debug --prefix Bin/SDK` and build additional plugins with an independent CMake project:
+
+```powershell
+cmake -S Samples/ExternalPlugin -B Samples/ExternalPlugin/build -G "Visual Studio 18 2026" -A x64 -DCMAKE_PREFIX_PATH="<repo>/Bin/SDK"
+cmake --build Samples/ExternalPlugin/build --config Debug
+```
+
+  External projects call `find_package(Rvelent CONFIG REQUIRED)` and `rv_add_external_addon(NAME <target> SOURCES <files...> [REQUIRES <targets...>])` (targets: `Rvelent::SDK`, `Rvelent::Kernel`, `Rvelent::Runtime`, `Rvelent::Scene_EnTT`, `Rvelent::Sample_TelemetryBridge`). Place the `.rplugin` manifest and built DLL in a project's `Plugins/<Name>/` directory, list the plugin in the `.rproj` `enabledPlugins`, and approve it in `Config/TrustedAddons.json` (or the Editor **Add-ons** panel). The standard trust gate and ABI/SDK/toolchain handshake still apply.
+
 ---
 
 ## Commit, Documentation & Handoff Hygiene

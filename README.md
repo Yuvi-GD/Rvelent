@@ -57,6 +57,7 @@ External C++ binaries link against the `RvelentSDK` interface (`RVELENT_SHARED_R
 - **Runtime Plugins (`.rplugin`):** Project-enabled gameplay/diagnostic features via `.rproj` (`enabledPlugins`) — includes `Sample_Telemetry`.
 - **Editor Extensions (`.rextension`):** Editor-only menu actions, spawn items, and panels via `IEditorExtension` (`IEditorHost`) — includes `Sample_SceneStats`.
 - **Security & Shipping Lock:** Untrusted external binaries require explicit approval in the **Add-ons** trust review (`Config/TrustedAddons.json`). Configuring with `-DRVELENT_SHIPPING=ON` builds a locked static runtime that disables external discovery and strips Editor/Developer modules.
+- **Stack Profiles & Versioned SDK:** Select curated stacks (`Stack_HeadlessSim`, `Stack_3DGame` under `Config/Stacks/`) with `--stack <name>`; cycles across add-on kinds are rejected as missing dependencies. `cmake --install build --config <Config> --prefix <prefix>` exports `RvelentConfig.cmake` (`find_package(Rvelent CONFIG REQUIRED)`) and `rv_add_external_addon(...)`, demonstrated by the standalone `Samples/ExternalPlugin` project.
 
 ---
 

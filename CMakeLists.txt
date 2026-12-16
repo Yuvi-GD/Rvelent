@@ -354,3 +354,65 @@ if(RVELENT_BUILD_PROGRAM)
     )
     target_link_libraries(RvelentProgram PRIVATE RvelentRuntime)
 endif()
+
+# --- 9. VERSIONED ENGINE SDK INSTALL (COMPONENT RvelentSDK) ---
+# Normal preset builds still emit to Bin/ and Bin/Lib/; this only populates the
+# configured prefix when `cmake --install` is invoked explicitly.
+if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
+    include(CMakePackageConfigHelpers)
+
+    set(RVELENT_SDK_TARGETS RvelentKernel RvelentRuntime)
+    if(TARGET Scene_EnTT)
+        list(APPEND RVELENT_SDK_TARGETS Scene_EnTT)
+    endif()
+    install(TARGETS ${RVELENT_SDK_TARGETS}
+        RUNTIME DESTINATION "bin/$<CONFIG>" COMPONENT RvelentSDK
+        LIBRARY DESTINATION "lib/$<CONFIG>" COMPONENT RvelentSDK
+        ARCHIVE DESTINATION "lib/$<CONFIG>" COMPONENT RvelentSDK
+    )
+
+    install(FILES $<TARGET_FILE:spdlog>
+        DESTINATION "lib/$<CONFIG>" RENAME spdlog.lib COMPONENT RvelentSDK)
+    install(FILES $<TARGET_FILE:glm>
+        DESTINATION "lib/$<CONFIG>" RENAME glm.lib COMPONENT RvelentSDK)
+
+    foreach(rv_sdk_dir Kernel Interfaces Runtime)
+        install(DIRECTORY "${CMAKE_SOURCE_DIR}/Source/${rv_sdk_dir}"
+            DESTINATION "include/Source"
+            COMPONENT RvelentSDK
+            FILES_MATCHING PATTERN "*.h")
+    endforeach()
+
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/ECS/Scene_EnTT/Public/"
+        DESTINATION "include/Addons/Scene_EnTT"
+        COMPONENT RvelentSDK
+        FILES_MATCHING PATTERN "*.h")
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Interfaces/Diagnostics/Sample_TelemetryBridge/Include/"
+        DESTINATION "include/Addons/Interfaces/Sample_TelemetryBridge"
+        COMPONENT RvelentSDK
+        FILES_MATCHING PATTERN "*.h")
+
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/ThirdParty/spdlog/include/"
+        DESTINATION "include/ThirdParty/spdlog" COMPONENT RvelentSDK)
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/ThirdParty/glm/glm/"
+        DESTINATION "include/ThirdParty/glm/glm" COMPONENT RvelentSDK)
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/ThirdParty/EnTT/src/"
+        DESTINATION "include/ThirdParty/EnTT" COMPONENT RvelentSDK)
+
+    configure_package_config_file(
+        "${CMAKE_SOURCE_DIR}/cmake/RvelentConfig.cmake.in"
+        "${CMAKE_BINARY_DIR}/RvelentConfig.cmake"
+        INSTALL_DESTINATION "lib/cmake/Rvelent"
+    )
+    write_basic_package_version_file(
+        "${CMAKE_BINARY_DIR}/RvelentConfigVersion.cmake"
+        VERSION "${PROJECT_VERSION}"
+        COMPATIBILITY SameMinorVersion
+    )
+    install(FILES
+        "${CMAKE_BINARY_DIR}/RvelentConfig.cmake"
+        "${CMAKE_BINARY_DIR}/RvelentConfigVersion.cmake"
+        "${CMAKE_SOURCE_DIR}/cmake/RvelentAddons.cmake"
+        DESTINATION "lib/cmake/Rvelent"
+        COMPONENT RvelentSDK)
+endif()
