@@ -30,6 +30,9 @@ namespace Rvelent {
         std::string stackProfile;                  // Optional stack name (Config/Stacks/<name>.json) or explicit path
         std::vector<std::string> allowedAddons;    // Non-empty allowlist restricting discovered engine add-ons
         std::vector<std::string> requiredAddons;
+        float fixedTickRateHz = 60.0f;             // Configurable N Hz fixed simulation tick rate
+        float maxFrameDeltaSeconds = 0.10f;        // Clamp hitches to prevent spiral of death
+        uint32_t maxFixedStepsPerFrame = 8;        // Upper bound of fixed ticks per rendered frame
     };
 
     class BootProfileIO {

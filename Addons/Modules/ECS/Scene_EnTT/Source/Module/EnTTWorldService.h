@@ -17,6 +17,7 @@ namespace Rvelent {
         void Clear() override;
         void Update(float deltaTime, bool isPlaying) override;
         void UpdateWorldTransforms() override;
+        void SnapshotPreviousTransforms() override;
 
         void BeginPlay(const WorldPlayContext& ctx) override;
         void TickPlay(const WorldPlayContext& ctx, float deltaTime) override;
@@ -65,7 +66,7 @@ namespace Rvelent {
         Result<void> SaveToFile(const std::filesystem::path& path) const override;
         Result<void> LoadFromFile(const std::filesystem::path& path) override;
 
-        void BuildRenderView(RenderSceneView& outView) const override;
+        void BuildRenderView(RenderSceneView& outView, float interpolationAlpha = 1.0f) const override;
 
     private:
         static EntityId Encode(entt::entity e);

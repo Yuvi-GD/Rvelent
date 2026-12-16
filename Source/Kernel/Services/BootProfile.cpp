@@ -42,6 +42,9 @@ namespace Rvelent {
         spec.windowProps.height = root.value("height", spec.windowProps.height);
         spec.windowProps.vsync = root.value("vsync", spec.windowProps.vsync);
         spec.stackProfile = root.value("stackProfile", std::string{});
+        spec.fixedTickRateHz = root.value("fixedTickRateHz", spec.fixedTickRateHz);
+        spec.maxFrameDeltaSeconds = root.value("maxFrameDeltaSeconds", spec.maxFrameDeltaSeconds);
+        spec.maxFixedStepsPerFrame = root.value("maxFixedStepsPerFrame", spec.maxFixedStepsPerFrame);
 
         if (root.contains("allowedAddons") && root["allowedAddons"].is_array()) {
             for (const auto& item : root["allowedAddons"]) {
@@ -99,6 +102,15 @@ namespace Rvelent {
         }
         if (root.contains("allowExternalAddons") && root["allowExternalAddons"].is_boolean()) {
             spec.allowExternalAddons = root["allowExternalAddons"].get<bool>();
+        }
+        if (root.contains("fixedTickRateHz") && root["fixedTickRateHz"].is_number()) {
+            spec.fixedTickRateHz = root["fixedTickRateHz"].get<float>();
+        }
+        if (root.contains("maxFrameDeltaSeconds") && root["maxFrameDeltaSeconds"].is_number()) {
+            spec.maxFrameDeltaSeconds = root["maxFrameDeltaSeconds"].get<float>();
+        }
+        if (root.contains("maxFixedStepsPerFrame") && root["maxFixedStepsPerFrame"].is_number_unsigned()) {
+            spec.maxFixedStepsPerFrame = root["maxFixedStepsPerFrame"].get<uint32_t>();
         }
 
         // Required add-ons must never be filtered out by the same stack's allowlist.

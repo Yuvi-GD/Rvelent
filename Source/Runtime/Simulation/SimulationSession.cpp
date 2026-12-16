@@ -25,10 +25,15 @@ namespace Rvelent {
         #endif
 
         kernel.SetSimulationActivePredicate([this]() { return m_Simulating; });
-        kernel.SetRenderViewBuilder([this](RenderSceneView& outView) {
+        kernel.SetPreFixedStepCallback([this]() {
+            if (auto* world = GetWorld()) {
+                world->SnapshotPreviousTransforms();
+            }
+        });
+        kernel.SetRenderViewBuilder([this](RenderSceneView& outView, float alpha) {
             if (auto* world = GetWorld()) {
                 world->UpdateWorldTransforms();
-                world->BuildRenderView(outView);
+                world->BuildRenderView(outView, alpha);
             }
         });
     }
@@ -113,6 +118,7 @@ namespace Rvelent {
         if (!res) {
             return std::unexpected(res.error());
         }
+        world->SnapshotPreviousTransforms();
         m_CurrentLevelPath = levelPath;
         return {};
     }
@@ -200,6 +206,7 @@ namespace Rvelent {
             if (restoreSnapshot && !m_SnapshotJson.empty()) {
                 world->DeserializeFromString(m_SnapshotJson);
             }
+            world->SnapshotPreviousTransforms();
         }
         m_SnapshotJson.clear();
         m_Simulating = false;

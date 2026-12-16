@@ -1,11 +1,57 @@
 #include "EnTTWorldService.h"
 
+#include <algorithm>
+#include <functional>
+#include <unordered_map>
+
 #include "Scene_EnTT/Components.h"
 #include "Scene_EnTT/DefaultSceneController.h"
 #include "Scene_EnTT/SceneSerializer.h"
 #include "Scene_EnTT/SceneSystem.h"
 
 namespace Rvelent {
+
+    namespace {
+        bool ShouldInterpolateTransform(const TransformComponent& tr, float alpha) {
+            return alpha < 0.999f && tr.hasPreviousTransform;
+        }
+
+        void PropagateInterpolatedTransforms(const entt::registry& reg, float alpha,
+                                             std::unordered_map<entt::entity, glm::mat4>& outWorldMatrices) {
+            std::function<void(entt::entity, const glm::mat4&)> propagate =
+                [&](entt::entity entity, const glm::mat4& parentWorld) {
+                    if (!reg.valid(entity)) {
+                        return;
+                    }
+                    glm::mat4 currentWorld = parentWorld;
+                    if (const auto* tr = reg.try_get<TransformComponent>(entity)) {
+                        const bool interpolate = ShouldInterpolateTransform(*tr, alpha);
+                        const glm::mat4 local = interpolate
+                            ? tr->GetInterpolatedLocalMatrix(alpha)
+                            : tr->GetLocalMatrix();
+                        currentWorld = parentWorld * local;
+                        outWorldMatrices[entity] = currentWorld;
+                    }
+                    if (const auto* hier = reg.try_get<HierarchyComponent>(entity)) {
+                        entt::entity child = hier->firstChild;
+                        while (child != entt::null && reg.valid(child)) {
+                            const auto* childHier = reg.try_get<HierarchyComponent>(child);
+                            const entt::entity next = childHier ? childHier->nextSibling : entt::null;
+                            propagate(child, currentWorld);
+                            child = next;
+                        }
+                    }
+                };
+
+            auto view = reg.view<TransformComponent>();
+            for (auto entity : view) {
+                const auto* hier = reg.try_get<HierarchyComponent>(entity);
+                if (!hier || hier->parent == entt::null) {
+                    propagate(entity, glm::mat4(1.0f));
+                }
+            }
+        }
+    }
 
     // Offset by +1 so valid EnTT entity handle 0 never aliases kNullEntity (0).
     EntityId EnTTWorldService::Encode(entt::entity e) {
@@ -32,6 +78,18 @@ namespace Rvelent {
 
     void EnTTWorldService::UpdateWorldTransforms() {
         SceneSystem::UpdateWorldTransforms(m_Scene);
+    }
+
+    void EnTTWorldService::SnapshotPreviousTransforms() {
+        auto& reg = m_Scene.GetRegistry();
+        auto view = reg.view<TransformComponent>();
+        for (auto e : view) {
+            auto& tr = view.get<TransformComponent>(e);
+            tr.previousPosition = tr.position;
+            tr.previousRotationEuler = tr.rotationEuler;
+            tr.previousScale = tr.scale;
+            tr.hasPreviousTransform = true;
+        }
     }
 
     void EnTTWorldService::BeginPlay(const WorldPlayContext& ctx) {
@@ -384,9 +442,13 @@ namespace Rvelent {
         return SceneSerializer::LoadFromFile(m_Scene, path);
     }
 
-    void EnTTWorldService::BuildRenderView(RenderSceneView& outView) const {
+    void EnTTWorldService::BuildRenderView(RenderSceneView& outView, float interpolationAlpha) const {
         outView = RenderSceneView{};
         const auto& reg = m_Scene.GetRegistry();
+        const float alpha = std::clamp(interpolationAlpha, 0.0f, 1.0f);
+
+        std::unordered_map<entt::entity, glm::mat4> interpolatedWorldMatrices;
+        PropagateInterpolatedTransforms(reg, alpha, interpolatedWorldMatrices);
 
         auto settingsView = reg.view<SceneSettingsComponent>();
         if (settingsView.begin() != settingsView.end()) {
@@ -398,10 +460,16 @@ namespace Rvelent {
             const auto& cam = camView.get<CameraComponent>(e);
             if (cam.primary) {
                 const auto& tr = camView.get<TransformComponent>(e);
+                glm::vec3 camPos = tr.position;
+                glm::vec3 camRot = tr.rotationEuler;
+                if (ShouldInterpolateTransform(tr, alpha)) {
+                    camPos = glm::mix(tr.previousPosition, tr.position, alpha);
+                    camRot = glm::mix(tr.previousRotationEuler, tr.rotationEuler, alpha);
+                }
                 outView.hasCamera = true;
                 outView.camera = RenderCameraData{
-                    .position = tr.position,
-                    .rotationEuler = tr.rotationEuler,
+                    .position = camPos,
+                    .rotationEuler = camRot,
                     .fovDegrees = cam.fovDegrees,
                     .nearClip = cam.nearClip,
                     .farClip = cam.farClip
@@ -414,10 +482,16 @@ namespace Rvelent {
         for (auto e : lightView) {
             const auto& lt = lightView.get<LightComponent>(e);
             const auto& tr = lightView.get<TransformComponent>(e);
+            glm::vec3 lightPos = tr.position;
+            glm::vec3 lightRot = tr.rotationEuler;
+            if (ShouldInterpolateTransform(tr, alpha)) {
+                lightPos = glm::mix(tr.previousPosition, tr.position, alpha);
+                lightRot = glm::mix(tr.previousRotationEuler, tr.rotationEuler, alpha);
+            }
             outView.lights.push_back(RenderLightData{
                 .type = static_cast<uint8_t>(lt.type),
-                .rotationEuler = tr.rotationEuler,
-                .position = tr.position,
+                .rotationEuler = lightRot,
+                .position = lightPos,
                 .color = lt.color,
                 .intensity = lt.intensity,
                 .range = lt.range
@@ -430,12 +504,17 @@ namespace Rvelent {
             if (!mesh.visible) {
                 continue;
             }
+            const auto* tr = &meshView.get<TransformComponent>(e);
+            glm::mat4 worldMatrix = tr->GetWorldMatrix();
+            if (const auto it = interpolatedWorldMatrices.find(e); it != interpolatedWorldMatrices.end()) {
+                worldMatrix = it->second;
+            }
             outView.meshes.push_back(RenderMeshItem{
                 .assetPath = mesh.assetPath,
                 .color = mesh.color,
                 .metallic = mesh.metallic,
                 .roughness = mesh.roughness,
-                .worldMatrix = meshView.get<TransformComponent>(e).GetWorldMatrix()
+                .worldMatrix = worldMatrix
             });
         }
     }
