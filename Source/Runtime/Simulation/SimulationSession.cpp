@@ -1,7 +1,5 @@
 #include "Runtime/Simulation/SimulationSession.h"
 
-#include "Interfaces/Audio/IAudioSystem.h"
-#include "Interfaces/Physics/IPhysicsSystem.h"
 #include "Interfaces/Platform/IInputSystem.h"
 #include "Interfaces/UI/IUISystem.h"
 #include "Kernel/Diagnostics/Log.h"
@@ -216,13 +214,7 @@ namespace Rvelent {
             world->Update(deltaTime, m_Simulating);
             if (m_Simulating) {
                 world->TickPlay(MakePlayContext(), deltaTime);
-                if (auto* physics = m_Kernel->GetServices().TryGet<IPhysicsSystem>()) {
-                    physics->Step(*world, deltaTime);
-                }
             }
-        }
-        if (auto* audio = m_Kernel->GetServices().TryGet<IAudioSystem>()) {
-            audio->Update();
         }
     }
 

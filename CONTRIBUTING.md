@@ -27,9 +27,13 @@ cmake --build --preset windows-x64-debug --target Sample_Profiler Sample_Telemet
 
 Prefer building new subsystems, backends, or tools as standalone modular packages linked against `RvelentSDK` rather than hardcoding dependencies into `RvelentRuntime` or `EditorLayer`:
 
-- **Engine Modules (`.rmodule`):** Implement a core interface (`IAudioSystem`, `IPhysicsSystem`, `IRenderer`, `IProfiler`, `IJobSystem`, etc.) and register it in `ServiceRegistry` (`RegisterExternal` + `Unregister` for dynamic DLLs). Switch active providers in `Config/EngineConfig.json`.
+- **Interface Contracts (`.rinterface`):** Multi-file header-only contract packs (`Include/<Category>/*.h`) for optional domains (`IPhysicsSystem`, `IAudioSystem`, `IAnimationSystem`, `INavigationSystem`). They are optional bridges: implementation modules register the contract in `ServiceRegistry`, and consumers call `TryGet<T>()` with local fallback when no provider is loaded.
+- **Engine Modules (`.rmodule`):** Implement a native or `.rinterface` contract (`IRenderer`, `IProfiler`, `IJobSystem`, `IPhysicsSystem`, `IAudioSystem`, etc.) and register it in `ServiceRegistry` (`RegisterExternal` + `Unregister` for dynamic DLLs). Switch active providers in `Config/EngineConfig.json`.
+- **Frameworks (`.rframework`):** Build higher-level subsystems on top of modules (`requiresAddons`) and expose services such as `IWorldService`.
 - **Runtime Plugins (`.rplugin`):** Implement gameplay/runtime features enabled per project via `.rproj` (`enabledPlugins`).
 - **Editor Extensions (`.rextension`):** Export `RV_EXPORT_EDITOR_EXTENSION` implementing `IEditorExtension` (`OnRegister(IEditorHost&)`) to add menus, spawn presets, or panels cleanly without polluting `RvelentRuntime`.
+
+Add-ons live in categorized folders under `Addons/<KindPlural>/<Category>/<AddonName>/` (for example `Addons/Modules/Rendering/Render_Diligent/` or `Addons/Interfaces/Physics/Rvelent_Physics/`).
 
 To test external native packages in **Rvelent Editor**, open **Window -> Add-ons**, click **Review & Trust...**, approve the binary, then choose **Save & Restart** in the global restart prompt.
 

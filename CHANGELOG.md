@@ -12,6 +12,27 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-16 — Categorized Add-ons, `AddonKind::Interface` (`.rinterface`) & Contract Bridges (`feat/modular-kernel`)
+- **Changed:**
+  - Added `AddonKind::Interface` (`.rinterface`) and `AddonManifest::exportedHeaders` (`headers`/`exportedHeaders` manifest array plus `DiscoverInDirectory` extension handling that never derives a binary stem for contract packs).
+  - Added `AddonRegistry::DiscoverAndLoadInterfaces` (engine `Addons/Interfaces/` and project `Interfaces/`), invoked before `DiscoverAndPrepareEngineModules` in `RvelentEngine::Initialize` so `.rinterface` contracts become `AddonStatus::Active` before modules, frameworks, plugins, and extensions validate `requiresAddons`.
+  - Moved optional domain interfaces out of `Source/Interfaces/` into multi-file `.rinterface` packages: `Addons/Interfaces/Physics/Rvelent_Physics/`, `Addons/Interfaces/Audio/Rvelent_Audio/`, `Addons/Interfaces/Animation/Rvelent_Animation/`, and `Addons/Interfaces/Navigation/Rvelent_Navigation/`, each holding `<AddonName>.rinterface`, `<AddonName>.cmake`, and split `Include/<Category>/{<Domain>Types.h, I<Domain>System.h}`.
+  - Removed optional `IPhysicsSystem` / `IAudioSystem` calls and includes from `SimulationSession::StepSimulation`; `SimulationSession` now only drives `IWorldService` (`Update` / `TickPlay`), leaving domain modules to schedule their own ticks through `UpdateScheduler`.
+  - Re-homed all existing add-ons into `Addons/<KindPlural>/<Category>/<AddonName>/` (Rendering, Platform, Threading, ECS, Assets, UI, Profiling, World, Diagnostics, Scene) and updated internal `Addons/...` include paths and manifest categories.
+  - Updated `CMakeLists.txt` to register `Addons/Interfaces/*.rinterface` packs as header-only `INTERFACE` targets propagated through `RvelentRuntime`, recursively discover add-ons by manifest extension (`.rmodule`, `.rframework`, `.rplugin`, `.rextension`), and locate static/shipping add-ons by manifest name (`rv_find_addon_dir`).
+  - Added the **Interfaces** tab (now 5 tabs: Interfaces / Modules / Frameworks / Extensions / Plugins) in `AddonsPanel`, including `KindLabel`/`KindColor`, config-based enable toggling via `disabledAddons`, `"Interface Contract (Header Pack)"` binary row, and exported header listing.
+  - Updated `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `AGENTS.md`, `README.md`, and `CONTRIBUTING.md` for the five add-on kinds, categorized layout, and native vs. `.rinterface` interface homes.
+- **Verified:**
+  - `cmake --preset windows-x64` configured cleanly; sequentially built `RvelentProgram`, `RvelentGame`, `RvelentEditor`, `ECS_EnTT`, `Scene_EnTT`, `Threading_Default`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent`, `UI_Tether`, `Sample_Profiler`, `Sample_Telemetry`, and `Sample_SceneStats` in `Debug` (`exit code 0`).
+  - Verified CMake recursive discovery resolves all categorized add-ons and `.rinterface` packs; syntax-checked the four `.rinterface` header sets with MSVC `/Zs`.
+  - Stale-path audit (`Addons/(Modules|Frameworks|Plugins|Extensions)/<Name>/` includes and `Source/Runtime` domain interface includes) returned 0 matches.
+  - `.\Bin\Debug\RvelentProgram.exe --project "Templates/ShowcaseProject/ShowcaseProject.rproj" --simulate-steps 5` logged all four `.rinterface` contracts as active, dynamically loaded `ECS_EnTT.dll` and `Scene_EnTT.dll`, reported `entities=6`, and exited `0` with empty stderr.
+  - `RvelentEditor.exe` and `RvelentGame.exe` (`--project "Templates/ShowcaseProject/ShowcaseProject.rproj"`) stayed running at 3s (`RUNNING_CLEAN`) with empty stderr.
+  - `dumpbin /DEPENDENTS` confirmed `RvelentKernel.dll`, `RvelentRuntime.dll`, `RvelentProgram.exe`, `RvelentGame.exe`, and `RvelentEditor.exe` link no `EnTT`, `SDL3.dll`, `Diligent`, or `Tether` DLLs (`RvelentEditor.exe` links only `RvelentRuntime.dll`, `RvelentKernel.dll`, `imgui.dll`, and CRT/Win32).
+- **Open / Next:**
+  - Shipping/static builds (`RVELENT_SHIPPING=ON` / `RVELENT_SHARED_RUNTIME=OFF`) were not recompiled in this pass; re-run the static/shipping smoke check when touching CMake again.
+  - Manual Editor check of the new **Interfaces** tab card layout remains for the user.
+
 ## 2026-12-15 — 4-Layer `Source/` Architecture, `Scene_EnTT` Framework Extraction & Detached Simulation (`feat/modular-kernel`)
 - **Changed:**
   - Reorganized `Source/` into 4 architectural layers + headless runner (`Source/Kernel/`, `Source/Interfaces/`, `Source/Runtime/`, `Source/Editor/`, `Source/Program/`), eliminating the `Source/Runtime/Core/` vs `Source/Runtime/Engine/Core/` duplication and removing `Source/Game/`.

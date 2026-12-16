@@ -17,9 +17,13 @@ flowchart TD
     Frameworks[".rframework Subsystems (Scene_EnTT -> IWorldService)"] -.DynamicLibrary.-> SDK
     RuntimePlugins[".rplugin Game Features"] -.DynamicLibrary.-> SDK
     Extensions[".rextension Editor & Runtime Tools"] -.DynamicLibrary.-> SDK
+    AddonInterfaces["Addons/Interfaces (.rinterface Multi-File Bridges: Rvelent_Physics, Rvelent_Audio, Rvelent_Animation, Rvelent_Navigation)"]
+    ExtModules -. optional TryGet bridge .-> AddonInterfaces
+    Frameworks -. optional TryGet bridge .-> AddonInterfaces
 
     Runtime --> Kernel["RvelentKernel (ServiceRegistry, UpdateScheduler, AddonRegistry, EventBus, BootSpec, CrashGuard, VFS)"]
-    Kernel --> Interfaces["Source/Interfaces (IWindow, IInputSystem, IJobSystem, IAssetImporter, IRenderer, IEditorRenderBridge, IWorldService, ISimulationSession, IUISystem, IAudioSystem, IPhysicsSystem, IProfiler)"]
+    Kernel --> Interfaces["Source/Interfaces (Native Contracts per Category: IWindow, IInputSystem, IJobSystem, IAssetImporter, IRenderer, IEditorRenderBridge, IWorldService, ISimulationSession, IUISystem, IProfiler)"]
+    Runtime --> AddonInterfaces
 ```
 
 **Core Boundary Rule:** `RvelentKernel` links only `spdlog` + OS dynamic loading (zero `EnTT`, `SDL3`, `DiligentCore`, `Tether`, or `Dear ImGui`). `RvelentRuntime` adds only `Project`, `AssetManager`, and detached `SimulationSession`. `RvelentEditor` links only `RvelentRuntime` + `RvelentKernel` + shared `imgui.dll`, driving rendering through `IEditorRenderBridge` and world inspection through `IWorldService` + `ISimulationSession`.
@@ -55,14 +59,22 @@ flowchart TD
 
 ## 4. Unified Add-on System & Security
 
-Rvelent separates extendability into four manifest-driven add-on kinds under `Addons/` with per-addon `<AddonName>.cmake` dependency declarations referencing global `ThirdParty/`, resolved cross-platform from a single binary stem (`.dll` / `.dylib` / `.so`) via `DynamicLibrary`:
+Rvelent separates extendability into five manifest-driven add-on kinds under `Addons/`, each stored in a category folder (`Addons/<KindPlural>/<Category>/<AddonName>/`) with per-addon `<AddonName>.cmake` dependency declarations referencing global `ThirdParty/`, resolved cross-platform from a single binary stem (`.dll` / `.dylib` / `.so`) via `DynamicLibrary`:
 
 | Add-on Kind | Manifest | Scope | Activation Control |
 | :--- | :--- | :--- | :--- |
+| **Interface Contract** | `.rinterface` | `EngineRuntime` (header-only, no binary) | Always discovered before Modules/Frameworks/Plugins/Extensions; `Config/EngineConfig.json` (`disabledAddons`) |
 | **Engine Module** | `.rmodule` | `EngineRuntime` | `Config/EngineConfig.json` (`activeModules`, `disabledAddons`) |
 | **Framework** | `.rframework` | `GameRuntime` / `EngineRuntime` | `Config/EngineConfig.json` (`activeModules`, `disabledAddons`) |
 | **Runtime Plugin** | `.rplugin` | `GameRuntime` | Project `.rproj` (`enabledPlugins`) |
 | **Extension** | `.rextension` | `EditorOnly` or `EngineRuntime` | `IEditorExtension` in Editor; non-Editor tools load in Headless/Game too |
+
+### Interface Homes & Optional Bridges
+
+- **Native contracts** live under per-category folders in `Source/Interfaces/` (`Core`, `Platform`, `Threading`, `Assets`, `Render`, `UI`, `Profiling`, `Framework`, `Editor`) and are compiled into the kernel/runtime build.
+- **Installable domain contracts** live as multi-file `.rinterface` packs under `Addons/Interfaces/<Category>/<AddonName>/` (`<AddonName>.rinterface`, `<AddonName>.cmake`, and `Include/<Category>/*.h`), shipping `Rvelent_Physics`, `Rvelent_Audio`, `Rvelent_Animation`, and `Rvelent_Navigation`.
+- `.rinterface` packs are **standard bridges, never forced**: an implementing `.rmodule` registers the contract in `ServiceRegistry` (`RegisterExternal<T>` + `Unregister<T>`), while frameworks, plugins, and extensions resolve it with `TryGet<T>()` and fall back to local behavior when no implementation is loaded. `SimulationSession` only steps `IWorldService`; optional domain modules schedule their own ticks through `UpdateScheduler`.
+- `AddonRegistry::DiscoverAndLoadInterfaces` discovers `Addons/Interfaces/` (and project-level `Interfaces/` on project load) and marks contract packs `AddonStatus::Active` before modules, frameworks, plugins, and extensions validate `requiresAddons`.
 
 ### Security Boundaries
 
@@ -73,4 +85,4 @@ Rvelent separates extendability into four manifest-driven add-on kinds under `Ad
 
 ### Repository Source Package Builds
 
-The repository CMake project centrally discovers source packages under `Addons/Modules/*`, `Addons/Frameworks/*`, `Addons/Plugins/*`, and `Addons/Extensions/*`. Each package declares its own third-party dependencies via `<AddonName>.cmake` referencing the root `ThirdParty/` directory, without owning a standalone `CMakeLists.txt`. Shared development builds (`RVELENT_SHARED_RUNTIME=ON`) compile source add-ons as ordinary shared libraries; static and shipping builds (`RVELENT_SHIPPING=ON`) compile selected modules/frameworks statically as built-in `IModule` implementations with external directory discovery disabled.
+The repository CMake project recursively discovers categorized source packages under `Addons/Modules/`, `Addons/Frameworks/`, `Addons/Plugins/`, and `Addons/Extensions/` by manifest extension (`.rmodule`, `.rframework`, `.rplugin`, `.rextension`), and registers each `Addons/Interfaces/<Category>/<AddonName>/` pack as a header-only `INTERFACE` library whose `Include/` directory propagates through `RvelentRuntime`. Each package declares its own third-party dependencies via `<AddonName>.cmake` referencing the root `ThirdParty/` directory, without owning a standalone `CMakeLists.txt`. Shared development builds (`RVELENT_SHARED_RUNTIME=ON`) compile source add-ons as ordinary shared libraries; static and shipping builds (`RVELENT_SHIPPING=ON`) locate selected modules/frameworks by manifest name and compile them statically as built-in `IModule` implementations with external directory discovery disabled.
