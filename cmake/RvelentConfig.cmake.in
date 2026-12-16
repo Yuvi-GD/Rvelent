@@ -124,6 +124,25 @@ set_target_properties(Rvelent::Scene_EnTT PROPERTIES
     INTERFACE_COMPILE_DEFINITIONS "ENTT_API_IMPORT=1;ENTT_USE_ATOMIC=1"
     INTERFACE_LINK_LIBRARIES "Rvelent::SDK;Rvelent::EnTT;Rvelent::glm")
 
+set(_Rvelent_render_diligent_found FALSE)
+foreach(_cfg IN LISTS _Rvelent_configs)
+    if(WIN32)
+        set(_render_diligent_lib "${_Rvelent_lib}/${_cfg}/Render_Diligent.lib")
+    else()
+        set(_render_diligent_lib "${_Rvelent_lib}/${_cfg}/${CMAKE_SHARED_LIBRARY_PREFIX}Render_Diligent${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    endif()
+    if(EXISTS "${_render_diligent_lib}")
+        set(_Rvelent_render_diligent_found TRUE)
+    endif()
+endforeach()
+if(_Rvelent_render_diligent_found)
+    _rvelent_import_shared(Rvelent::Render_Diligent Render_Diligent)
+    set_target_properties(Rvelent::Render_Diligent PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/Addons/Render_Diligent"
+        INTERFACE_COMPILE_DEFINITIONS "RVELENT_RENDERER_DILIGENT=1"
+        INTERFACE_LINK_LIBRARIES "Rvelent::SDK;Rvelent::glm")
+endif()
+
 add_library(Rvelent::Sample_TelemetryBridge INTERFACE IMPORTED)
 set_target_properties(Rvelent::Sample_TelemetryBridge PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/Addons/Interfaces/Sample_TelemetryBridge"

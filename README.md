@@ -35,7 +35,7 @@ Rvelent is an open-source, modular 3D engine designed around clean separation be
 ### 1. Thin Kernel & Swappable Interfaces
 - **`RvelentEngine` (`IModuleHost`)** coordinates `ServiceRegistry`, `UpdateScheduler`, `EventBus`, and `AddonRegistry` without coupling gameplay or editor layers to backend implementations.
 - **Abstract Interfaces:** native contracts (`IWindow`, `IInputSystem`, `IJobSystem`, `IAssetImporter`, `IRenderer`, `IUISystem`, `IProfiler`, `IWorldService`, `ISimulationSession`) under categorized `Source/Interfaces/`, plus an optional `.rinterface` bridge example (`ITelemetrySink` in `Sample_TelemetryBridge`) resolved through `TryGet<T>()` with local fallback.
-- **Built-in Engine Modules:** `Threading_Default`, `Scene_EnTT`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent` (D3D12 on Windows with procedural mesh presets & glTF import), and `UI_Tether`.
+- **Built-in Engine Modules:** `Threading_Default`, `Scene_EnTT`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent` (D3D12 PBR/procedural mesh & glTF renderer with batched 3D debug lines and optional custom viewport passes), and `UI_Tether`. Public SDK access is available through `Rvelent::Render_Diligent`.
 
 ### 2. Data-Oriented ECS (`EnTT`) & Scene Module
 - Entities compose `TagComponent`, `HierarchyComponent`, `TransformComponent`, `MeshComponent`, `LightComponent`, `CameraComponent`, `RotatorComponent`, and `SceneSettingsComponent`.

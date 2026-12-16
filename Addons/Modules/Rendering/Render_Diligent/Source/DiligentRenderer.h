@@ -4,9 +4,11 @@
 #include <filesystem>
 #include <string>
 #include <unordered_map>
+#include <vector>
 #include "Addons/Modules/Rendering/Render_Diligent/Source/MeshGenerator.h"
 #include "Interfaces/Assets/IAssetImporter.h"
 #include "Interfaces/Render/IRenderer.h"
+#include "Render_Diligent/RenderDiligentService.h"
 
 #include <Common/interface/RefCntAutoPtr.hpp>
 #include <Graphics/GraphicsEngine/interface/Buffer.h>
@@ -19,7 +21,7 @@
 
 namespace Rvelent {
 
-    class DiligentRenderer final : public IRenderer {
+    class DiligentRenderer final : public IRenderer, public IRenderDiligentService {
     public:
         DiligentRenderer() = default;
         ~DiligentRenderer() override;
@@ -48,6 +50,16 @@ namespace Rvelent {
         void* GetNativeSwapChain() const override { return m_SwapChain.RawPtr(); }
         void* GetViewportTexture() const override { return m_ViewportSRV.RawPtr(); }
 
+        // IRenderDiligentService
+        void DrawLine(const glm::vec3& start, const glm::vec3& end, const glm::vec4& color) override;
+        void DrawBox(const glm::vec3& center, const glm::vec3& halfExtents, const glm::vec4& color,
+                     const glm::mat4& worldTransform = glm::mat4(1.0f)) override;
+        void DrawWireSphere(const glm::vec3& center, float radius, const glm::vec4& color,
+                            int segments = 16) override;
+        void RegisterCustomPass(std::string_view passId, CustomPassCallback callback) override;
+        void UnregisterCustomPass(std::string_view passId) override;
+        RenderFrameStats GetLastFrameStats() const override { return m_LastFrameStats; }
+
     private:
         struct GPUMesh {
             Diligent::RefCntAutoPtr<Diligent::IBuffer> vertexBuffer;
@@ -57,11 +69,23 @@ namespace Rvelent {
             std::filesystem::file_time_type lastWriteTime{};
         };
 
+        struct DebugLineVertex {
+            glm::vec3 position{0.0f};
+            glm::vec4 color{1.0f};
+        };
+
+        struct CustomPass {
+            std::string id;
+            CustomPassCallback callback;
+        };
+
         void CreateMeshPipeline();
         void CreateSkyPipeline();
         void CreateGridPipeline();
+        void CreateDebugLinePipeline();
         void CreateSceneBuffers();
         void CreateViewportTargets(uint32_t width, uint32_t height);
+        void EnsureDebugLineBuffer(size_t vertexCount);
         GPUMesh UploadMeshData(const MeshData& data);
         const GPUMesh* ResolveImportedMesh(const std::string& virtualPath);
 
@@ -90,6 +114,16 @@ namespace Rvelent {
         Diligent::RefCntAutoPtr<Diligent::IBuffer> m_GridVB;
         Diligent::RefCntAutoPtr<Diligent::IBuffer> m_GridIB;
         Diligent::RefCntAutoPtr<Diligent::IBuffer> m_GridCB;
+
+        // Batched 3D Debug Lines
+        Diligent::RefCntAutoPtr<Diligent::IPipelineState> m_DebugLinePSO;
+        Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> m_DebugLineSRB;
+        Diligent::RefCntAutoPtr<Diligent::IBuffer> m_DebugLineCB;
+        Diligent::RefCntAutoPtr<Diligent::IBuffer> m_DebugLineVB;
+        std::vector<DebugLineVertex> m_DebugLineVertices;
+        size_t m_DebugLineCapacity = 0;
+        std::vector<CustomPass> m_CustomPasses;
+        RenderFrameStats m_LastFrameStats;
 
         // Offscreen Viewport Targets
         Diligent::RefCntAutoPtr<Diligent::ITexture> m_ViewportColorTex;

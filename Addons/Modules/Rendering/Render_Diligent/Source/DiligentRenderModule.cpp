@@ -1,5 +1,6 @@
 #include "Addons/Modules/Rendering/Render_Diligent/Source/DiligentEditorBridge.h"
 #include "Addons/Modules/Rendering/Render_Diligent/Source/DiligentRenderer.h"
+#include "Kernel/Diagnostics/Log.h"
 #include "Kernel/Services/ServiceRegistry.h"
 #include "Interfaces/Assets/IAssetImporter.h"
 #include "Interfaces/Core/IModule.h"
@@ -30,6 +31,7 @@ namespace Rvelent {
             }
 
             auto renderer = CreateScope<DiligentRenderer>();
+            DiligentRenderer* rendererRaw = renderer.get();
             const RenderInitParams params{
                 .nativeWindowHandle = window->GetNativeHandle(),
                 .width = window->GetWidth(),
@@ -42,6 +44,8 @@ namespace Rvelent {
             }
 
             host.GetServices().Register<IRenderer>(std::move(renderer));
+            host.GetServices().RegisterExternal<IRenderDiligentService>(rendererRaw);
+            RV_CORE_INFO("[Render_Diligent] IRenderDiligentService registered (debug lines, custom viewport passes)");
 #ifdef RVELENT_HAS_EDITOR_BRIDGE
             if (!host.IsShippingBuild()) {
                 host.GetServices().RegisterExternal<IEditorRenderBridge>(&m_EditorBridge);
@@ -51,6 +55,7 @@ namespace Rvelent {
         }
 
         void Shutdown(IModuleHost& host) override {
+            host.GetServices().Unregister<IRenderDiligentService>();
 #ifdef RVELENT_HAS_EDITOR_BRIDGE
             m_EditorBridge.Shutdown();
             host.GetServices().Unregister<IEditorRenderBridge>();
