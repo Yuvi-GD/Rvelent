@@ -1,25 +1,22 @@
 #pragma once
 
-#include <memory>
+#include <functional>
 #include <string>
 #include <vector>
-#include <entt/entt.hpp>
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/ImGuiEditorUI.h"
-#include "Editor/Interfaces/IEditorExtension.h"
 #include "Editor/Modals/ProjectModals.h"
-#include "Editor/Panels/IEditorPanel.h"
-#include "Runtime/Engine/Core/Layer.h"
-
-namespace Diligent {
-    class ImGuiImplDiligent;
-}
+#include "Interfaces/Editor/IEditorExtension.h"
+#include "Interfaces/Editor/IEditorPanel.h"
+#include "Kernel/KernelHost/Layer.h"
 
 namespace Rvelent {
 
     struct KeyPressedEvent;
     struct EntitySelectedEvent;
+    class AddonsPanel;
+    class IEditorRenderBridge;
     class SettingsPanel;
     class UndoHistoryPanel;
 
@@ -36,6 +33,7 @@ namespace Rvelent {
 
         // IEditorHost (Guarded plugin / extension interface)
         IEditorUI& GetUI() override { return m_EditorUI; }
+        IWorldService* GetActiveWorld() override;
         void RegisterPanel(Scope<IEditorPanel> panel) override;
         void RegisterSpawnItem(EditorSpawnItem item) override;
         void RegisterMenuAction(std::string_view menuName, std::string_view itemLabel, std::function<void()> callback) override;
@@ -47,9 +45,19 @@ namespace Rvelent {
             std::function<void()> callback;
         };
 
+        struct BoundEditorExtension {
+            std::string moduleId;
+            IEditorExtension* instance = nullptr;
+            void (*destroyFn)(IEditorExtension*) = nullptr;
+        };
+
+        void BindLoadedEditorExtensions();
+        void UnbindLoadedEditorExtensions();
+
         void BuildDefaultDockLayout(unsigned int dockspaceId);
         void DrawMainMenuBar();
         void DrawBottomStatusBar();
+        void DrawRestartPrompt();
 
         void OpenProjectAndLoadStartup(const std::filesystem::path& rprojPath);
         void CreateNewFolder(const std::string& folderName);
@@ -63,15 +71,20 @@ namespace Rvelent {
 
         EditorContext m_Context;
         ImGuiEditorUI m_EditorUI;
-        std::unique_ptr<Diligent::ImGuiImplDiligent> m_ImGuiDiligent;
+        IEditorRenderBridge* m_RenderBridge = nullptr;
         std::vector<Scope<IEditorPanel>> m_Panels;
         std::vector<CustomMenuAction> m_ExtensionMenus;
+        std::vector<BoundEditorExtension> m_BoundExtensions;
+        AddonsPanel* m_AddonsPanel = nullptr;
         SettingsPanel* m_SettingsPanel = nullptr;
         UndoHistoryPanel* m_UndoHistoryPanel = nullptr;
         ProjectModals m_Modals;
 
-        std::string m_SceneBackupJson;
+        EngineLaunchConfig m_EngineConfigBeforeRestart;
+        std::vector<std::string> m_ProjectPluginsBeforeRestart;
+        std::vector<std::string> m_TrustedAddonsBeforeRestart;
         bool m_FocusContentTabOnce = false;
+        bool m_FocusAddonsOnce = false;
         bool m_FocusSettingsTabOnce = false;
         bool m_FocusUndoHistoryOnce = false;
     };

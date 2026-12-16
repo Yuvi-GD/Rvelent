@@ -1,7 +1,17 @@
 {
-  "rendererBackend": "Diligent",
-  "defaultWindowWidth": 1600,
-  "defaultWindowHeight": 900,
+  "activeModules": {
+    "IAssetImporter": "Assets_glTF",
+    "IAudioService": "Audio_SDL",
+    "IInputSystem": "Platform_SDL",
+    "IJobSystem": "Threading_Default",
+    "IProfiler": "Sample_Profiler",
+    "IRenderer": "Render_Diligent",
+    "IUISystem": "UI_Tether",
+    "IWindow": "Platform_SDL"
+  },
   "defaultVSync": true,
+  "defaultWindowHeight": 900,
+  "defaultWindowWidth": 1600,
+  "rendererBackend": "Diligent",
   "workerThreadCount": 0
 }

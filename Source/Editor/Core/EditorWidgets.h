@@ -262,4 +262,66 @@ namespace Rvelent::EditorWidgets {
         }
     }
 
+    inline bool SegmentedTabs(const char* const* names, int count, int& activeIndex) {
+        bool changed = false;
+        for (int i = 0; i < count; ++i) {
+            if (i > 0) {
+                ImGui::SameLine(0.0f, 6.0f);
+            }
+            if (AccentButton(names[i], activeIndex == i, ImVec2(0.0f, 28.0f)) && activeIndex != i) {
+                activeIndex = i;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    inline bool SidebarItem(const char* label, bool selected, int count = -1, float height = 24.0f) {
+        const ImVec2 cursorStart = ImGui::GetCursorPos();
+        const bool clicked = ImGui::Selectable(label, selected, ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, height));
+        if (count >= 0) {
+            char countBuf[16]{};
+            std::snprintf(countBuf, sizeof(countBuf), "%d", count);
+            const float countW = ImGui::CalcTextSize(countBuf).x;
+            const float rightEdge = ImGui::GetWindowContentRegionMax().x;
+            ImGui::SameLine();
+            ImGui::SetCursorPos(ImVec2(std::max(cursorStart.x + 24.0f, rightEdge - countW - 6.0f), cursorStart.y));
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", countBuf);
+        }
+        return clicked;
+    }
+
+    inline void TagPill(const char* text, const ImVec4& tint) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(tint.x, tint.y, tint.z, 0.16f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(tint.x, tint.y, tint.z, 0.16f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(tint.x, tint.y, tint.z, 0.16f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(
+            std::min(1.0f, tint.x + 0.25f),
+            std::min(1.0f, tint.y + 0.25f),
+            std::min(1.0f, tint.z + 0.25f),
+            1.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
+        ImGui::SmallButton(text);
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(4);
+    }
+
+    inline void MonogramIcon(float size, const char* text, const ImVec4& tint) {
+        const ImVec2 iconPos = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(size, size));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 iconMax(iconPos.x + size, iconPos.y + size);
+        dl->AddRectFilled(iconPos, iconMax,
+            EditorTheme::ToCol32(ImVec4(tint.x, tint.y, tint.z, 0.18f)), 6.0f);
+        dl->AddRect(iconPos, iconMax,
+            EditorTheme::ToCol32(ImVec4(tint.x, tint.y, tint.z, 0.55f)), 6.0f, 0, 1.2f);
+        const ImVec2 textSz = ImGui::CalcTextSize(text);
+        dl->AddText(
+            ImVec2(iconPos.x + (size - textSz.x) * 0.5f, iconPos.y + (size - textSz.y) * 0.5f),
+            EditorTheme::ToCol32(ImVec4(0.95f, 0.96f, 0.98f, 1.0f)),
+            text);
+    }
+
 }

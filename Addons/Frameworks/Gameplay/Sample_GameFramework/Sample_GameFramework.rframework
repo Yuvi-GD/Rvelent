@@ -1,0 +1,17 @@
+{
+  "abiVersion": 2,
+  "id": "Sample_GameFramework",
+  "name": "Sample Gameplay Framework",
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Gameplay",
+  "tags": ["Framework", "Gameplay", "Showcase"],
+  "binary": "Sample_GameFramework",
+  "requiresRestart": true,
+  "description": "Sample gameplay framework linking Scene_EnTT directly to verify cross-DLL ECS storage parity and IWorldService availability.",
+  "scope": "GameRuntime",
+  "provides": [],
+  "requiresAddons": ["Scene_EnTT"],
+  "requiresInterfaces": ["IWorldService"],
+  "capabilities": ["GameplayFramework"]
+}

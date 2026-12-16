@@ -1,0 +1,17 @@
+{
+  "abiVersion": 2,
+  "id": "Sample_TelemetryBridge",
+  "name": "Sample Telemetry Bridge",
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Diagnostics",
+  "tags": ["Interface", "Contract", "Diagnostics", "Telemetry"],
+  "requiresRestart": true,
+  "headers": ["Diagnostics/TelemetryTypes.h", "Diagnostics/ITelemetrySink.h"],
+  "description": "Optional diagnostics contract that lets a telemetry consumer forward metrics to any registered sink with a local fallback.",
+  "scope": "EngineRuntime",
+  "provides": [],
+  "requiresAddons": [],
+  "requiresInterfaces": [],
+  "capabilities": ["InterfaceContract", "TelemetryBridge"]
+}
