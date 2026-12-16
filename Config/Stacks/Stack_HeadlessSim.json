@@ -1,0 +1,14 @@
+{
+  "name": "Stack_HeadlessSim",
+  "description": "Headless simulation stack (zero windowing, GPU, or Editor add-ons).",
+  "allowedAddons": [
+    "Threading_Default",
+    "Assets_glTF",
+    "Scene_EnTT",
+    "Sample_GameFramework"
+  ],
+  "requiredAddons": [
+    "Threading_Default",
+    "Scene_EnTT"
+  ]
+}

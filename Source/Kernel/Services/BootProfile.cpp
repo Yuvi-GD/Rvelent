@@ -1,5 +1,6 @@
 #include "Kernel/Services/BootProfile.h"
 
+#include <algorithm>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -40,6 +41,15 @@ namespace Rvelent {
         spec.windowProps.width = root.value("width", spec.windowProps.width);
         spec.windowProps.height = root.value("height", spec.windowProps.height);
         spec.windowProps.vsync = root.value("vsync", spec.windowProps.vsync);
+        spec.stackProfile = root.value("stackProfile", std::string{});
+
+        if (root.contains("allowedAddons") && root["allowedAddons"].is_array()) {
+            for (const auto& item : root["allowedAddons"]) {
+                if (item.is_string()) {
+                    spec.allowedAddons.push_back(item.get<std::string>());
+                }
+            }
+        }
 
         if (root.contains("requiredAddons") && root["requiredAddons"].is_array()) {
             for (const auto& item : root["requiredAddons"]) {
@@ -49,6 +59,59 @@ namespace Rvelent {
             }
         }
         return spec;
+    }
+
+    Result<void> BootProfileIO::ApplyStackProfile(BootSpec& spec, const std::filesystem::path& stackPath) {
+        std::ifstream in(stackPath, std::ios::binary);
+        if (!in) {
+            return std::unexpected(Error{"Cannot open stack profile: " + stackPath.string()});
+        }
+        std::ostringstream ss;
+        ss << in.rdbuf();
+
+        nlohmann::json root;
+        try {
+            root = nlohmann::json::parse(ss.str());
+        } catch (const std::exception& ex) {
+            return std::unexpected(Error{"Invalid stack profile JSON: " + std::string(ex.what())});
+        }
+
+        auto appendUnique = [](std::vector<std::string>& list, const std::string& value) {
+            if (std::find(list.begin(), list.end(), value) == list.end()) {
+                list.push_back(value);
+            }
+        };
+
+        if (root.contains("allowedAddons") && root["allowedAddons"].is_array()) {
+            spec.allowedAddons.clear();
+            for (const auto& item : root["allowedAddons"]) {
+                if (item.is_string()) {
+                    appendUnique(spec.allowedAddons, item.get<std::string>());
+                }
+            }
+        }
+        if (root.contains("requiredAddons") && root["requiredAddons"].is_array()) {
+            for (const auto& item : root["requiredAddons"]) {
+                if (item.is_string()) {
+                    appendUnique(spec.requiredAddons, item.get<std::string>());
+                }
+            }
+        }
+        if (root.contains("allowExternalAddons") && root["allowExternalAddons"].is_boolean()) {
+            spec.allowExternalAddons = root["allowExternalAddons"].get<bool>();
+        }
+
+        // Required add-ons must never be filtered out by the same stack's allowlist.
+        if (!spec.allowedAddons.empty()) {
+            for (const auto& required : spec.requiredAddons) {
+                appendUnique(spec.allowedAddons, required);
+            }
+        }
+
+        if (spec.stackProfile.empty()) {
+            spec.stackProfile = stackPath.stem().string();
+        }
+        return {};
     }
 
 }

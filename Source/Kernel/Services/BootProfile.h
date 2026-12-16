@@ -27,12 +27,17 @@ namespace Rvelent {
         bool requireWindow = true;
         bool requireRenderer = true;
         bool allowExternalAddons = true;
+        std::string stackProfile;                  // Optional stack name (Config/Stacks/<name>.json) or explicit path
+        std::vector<std::string> allowedAddons;    // Non-empty allowlist restricting discovered engine add-ons
         std::vector<std::string> requiredAddons;
     };
 
     class BootProfileIO {
     public:
         static RV_API Result<BootSpec> LoadFromFile(const std::filesystem::path& profilePath);
+
+        /** @brief Applies stack allow/required add-on lists and external-addon policy onto an existing spec. */
+        static RV_API Result<void> ApplyStackProfile(BootSpec& spec, const std::filesystem::path& stackPath);
     };
 
 }
