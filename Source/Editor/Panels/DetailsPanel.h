@@ -17,7 +17,9 @@ namespace Rvelent {
             Mesh,
             Light,
             Camera,
-            Rotator
+            Rotator,
+            RigidBody,
+            Collider
         };
 
         EntityId m_LastEntity = kNullEntity;

@@ -1,10 +1,15 @@
 #pragma once
 
+#include <unordered_map>
+
 #include "Scene_EnTT/GameManager.h"
 #include "Scene_EnTT/Scene.h"
 #include "Interfaces/Framework/IWorldService.h"
+#include "Physics_Jolt/PhysicsWorld.h"
 
 namespace Rvelent {
+
+    class ServiceRegistry;
 
     /**
      * @brief IWorldService implementation backed by EnTT Scene + GameManager.
@@ -58,6 +63,11 @@ namespace Rvelent {
         bool GetSceneSettings(EntityId entity, SceneSettingsData& out) const override;
         void SetSceneSettings(EntityId entity, const SceneSettingsData& data) override;
 
+        bool GetRigidBody(EntityId entity, RigidBodyComponentData& out) const override;
+        void SetRigidBody(EntityId entity, const RigidBodyComponentData& data) override;
+        bool GetCollider(EntityId entity, ColliderComponentData& out) const override;
+        void SetCollider(EntityId entity, const ColliderComponentData& data) override;
+
         EntityId GetPrimaryCameraEntity() const override;
 
         void BuildFromTemplate(LevelTemplateKind kind, std::string_view rootName = "Scene Root") override;
@@ -68,12 +78,21 @@ namespace Rvelent {
 
         void BuildRenderView(RenderSceneView& outView, float interpolationAlpha = 1.0f) const override;
 
+        void SetServices(ServiceRegistry* services) { m_Services = services; }
+        void PhysicsPreStep();
+        void PhysicsPostStep(float fixedDt);
+
     private:
         static EntityId Encode(entt::entity e);
         static entt::entity Decode(EntityId id);
 
         Scene m_Scene;
         GameManager m_GameManager;
+        ServiceRegistry* m_Services = nullptr;
+        std::unordered_map<entt::entity, PhysicsBodyId> m_PhysicsBodies;
+
+        void CreatePhysicsBodies();
+        void DestroyPhysicsBodies();
     };
 
 }

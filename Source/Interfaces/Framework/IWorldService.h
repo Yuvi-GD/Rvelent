@@ -35,7 +35,9 @@ namespace Rvelent {
         Light,
         Camera,
         Rotator,
-        SceneSettings
+        SceneSettings,
+        RigidBody,
+        Collider
     };
 
     struct TransformData {
@@ -88,6 +90,24 @@ namespace Rvelent {
         glm::vec3 skyClearColor{0.085f, 0.095f, 0.125f};
         glm::vec3 gravity{0.0f, 0.0f, -9.81f};
         std::string description;
+    };
+
+    struct RigidBodyComponentData {
+        uint8_t motionType = 2; // 0=Static, 1=Kinematic, 2=Dynamic
+        float mass = 1.0f;
+        float friction = 0.6f;
+        float restitution = 0.0f;
+        float linearDamping = 0.0f;
+        float angularDamping = 0.0f;
+        glm::vec3 centerOfMassOffset{0.0f};
+    };
+
+    struct ColliderComponentData {
+        uint8_t shapeType = 0; // 0=Box, 1=Sphere, 2=Capsule
+        glm::vec3 halfExtents{0.5f, 0.5f, 0.5f};
+        float radius = 0.5f;
+        float halfHeight = 0.5f;
+        bool isSensor = false;
     };
 
     struct HierarchyData {
@@ -163,6 +183,11 @@ namespace Rvelent {
         virtual void SetRotator(EntityId entity, const RotatorComponentData& data) = 0;
         virtual bool GetSceneSettings(EntityId entity, SceneSettingsData& out) const = 0;
         virtual void SetSceneSettings(EntityId entity, const SceneSettingsData& data) = 0;
+
+        virtual bool GetRigidBody(EntityId entity, RigidBodyComponentData& out) const = 0;
+        virtual void SetRigidBody(EntityId entity, const RigidBodyComponentData& data) = 0;
+        virtual bool GetCollider(EntityId entity, ColliderComponentData& out) const = 0;
+        virtual void SetCollider(EntityId entity, const ColliderComponentData& data) = 0;
 
         virtual EntityId GetPrimaryCameraEntity() const = 0;
 
