@@ -8,6 +8,7 @@
 #include "Kernel/Services/UpdateScheduler.h"
 #include "Render_Diligent/RenderDiligentService.h"
 #include "Audio_SDL/AudioService.h"
+#include "Physics_Jolt/PhysicsWorld.h"
 #include "Scene_EnTT/Components.h"
 #include "Scene_EnTT/Scene.h"
 #include "Scene_EnTT/SceneEnTTParity.h"
@@ -97,6 +98,35 @@ namespace Rvelent {
             if (auto* audio = m_Services->TryGet<IAudioService>()) {
                 RV_CORE_INFO("[Sample_GameFramework] IAudioService resolved (deviceReady={})", audio->IsDeviceReady());
             }
+
+            if (auto* phys = m_Services->TryGet<IPhysicsWorld>()) {
+                PhysicsBodyDesc ground;
+                ground.motionType = PhysicsMotionType::Static;
+                ground.position = glm::vec3(0.0f, 0.0f, -0.5f);
+                ground.halfExtents = glm::vec3(10.0f, 10.0f, 0.5f);
+                const PhysicsBodyId groundId = phys->CreateBody(ground);
+
+                PhysicsBodyDesc dynamic;
+                dynamic.motionType = PhysicsMotionType::Dynamic;
+                dynamic.position = glm::vec3(0.0f, 0.0f, 2.0f);
+                dynamic.halfExtents = glm::vec3(0.5f, 0.5f, 0.5f);
+                const PhysicsBodyId dynId = phys->CreateBody(dynamic);
+
+                for (int i = 0; i < 12; ++i) {
+                    phys->Step(1.0f / 60.0f);
+                }
+                const PhysicsBodyState state = phys->GetBodyState(dynId);
+                const PhysicsRaycastHit ray = phys->Raycast(glm::vec3(0.0f, 0.0f, 5.0f), glm::vec3(0.0f, 0.0f, -1.0f), 20.0f, dynId);
+                if (groundId != kInvalidPhysicsBody && dynId != kInvalidPhysicsBody && state.valid && state.position.z < 2.0f && ray.hit && ray.bodyId == groundId) {
+                    RV_CORE_INFO("[Sample_GameFramework] IPhysicsWorld resolved & stepped (Z-drop verified, raycast hit)");
+                } else {
+                    RV_CORE_ERROR("[Sample_GameFramework] IPhysicsWorld transient probe failed (groundId={}, dynId={}, z={}, rayHit={}, rayBody={}, rayDistance={})",
+                                  groundId, dynId, state.position.z, ray.hit, ray.bodyId, ray.distance);
+                }
+                phys->DestroyBody(dynId);
+                phys->DestroyBody(groundId);
+            }
+
             m_Scheduler = &host.GetScheduler();
             m_DebugDrawHandle = m_Scheduler->Schedule(
                 UpdateStage::Update, UpdatePriority::Low, "Sample_GameFramework.DebugMarkers",

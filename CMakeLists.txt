@@ -104,7 +104,7 @@ file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS
 # Launch/ holds the standalone game entry point (linked only into RvelentGame).
 list(FILTER RUNTIME_SOURCES EXCLUDE REGEX ".*/Runtime/Launch/.*")
 
-set(STATIC_MODULE_NAMES "Threading_Default" "Scene_EnTT" "Platform_SDL" "Assets_glTF" "Audio_SDL")
+set(STATIC_MODULE_NAMES "Threading_Default" "Scene_EnTT" "Platform_SDL" "Assets_glTF" "Audio_SDL" "Physics_Jolt")
 if(RVELENT_RENDERER STREQUAL "Diligent")
     list(APPEND STATIC_MODULE_NAMES "Render_Diligent")
 endif()
@@ -371,6 +371,9 @@ if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
     if(TARGET Audio_SDL)
         list(APPEND RVELENT_SDK_TARGETS Audio_SDL)
     endif()
+    if(TARGET Physics_Jolt)
+        list(APPEND RVELENT_SDK_TARGETS Physics_Jolt)
+    endif()
     install(TARGETS ${RVELENT_SDK_TARGETS}
         RUNTIME DESTINATION "bin/$<CONFIG>" COMPONENT RvelentSDK
         LIBRARY DESTINATION "lib/$<CONFIG>" COMPONENT RvelentSDK
@@ -399,6 +402,10 @@ if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
         FILES_MATCHING PATTERN "*.h")
     install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/Audio/Audio_SDL/Public/"
         DESTINATION "include/Addons/Audio_SDL"
+        COMPONENT RvelentSDK
+        FILES_MATCHING PATTERN "*.h")
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/Physics/Physics_Jolt/Public/"
+        DESTINATION "include/Addons/Physics_Jolt"
         COMPONENT RvelentSDK
         FILES_MATCHING PATTERN "*.h")
     install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Interfaces/Diagnostics/Sample_TelemetryBridge/Include/"

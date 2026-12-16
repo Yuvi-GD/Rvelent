@@ -12,6 +12,11 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-16 — Fixed-Step Simulation & Jolt Physics Module (`feat/gameplay-stack`)
+- **Changed:** Added configurable `BootSpec` fixed tick rate/clamped accumulator/capped fixed steps/render alpha and `Scene_EnTT` runtime previous-transform interpolation. Added Jolt v5.2.0 `Physics_Jolt` module with header-free `IPhysicsWorld`, Z-Up gravity, fixed-step stepping, rigid body/sensor/raycast APIs, contact event draining, and optional Diligent debug wireframes. Wired 3D/headless stacks, built-ins, SDK target, and transient `Sample_GameFramework` Z-drop/raycast probe.
+- **Verified:** Reconfigured once with `cmake --preset windows-x64`; built Debug `RvelentKernel`, `RvelentRuntime`, `Physics_Jolt`, `Scene_EnTT`, `Sample_GameFramework`, `RvelentProgram`, `RvelentGame`, and `RvelentEditor`. `RvelentProgram --stack Stack_HeadlessSim --simulate-steps 5` exited `0` with empty stderr and logged the successful Z-drop/raycast probe. 3-second `RvelentGame --stack Stack_3DGame` and `RvelentEditor` smoke runs logged clean `Physics_Jolt` initialization and empty stderr. `cmake --install build --config Debug --prefix Bin/SDK` completed.
+- **Open / Next:** ECS rigidbody/collider authoring, generic add-on settings UI, `<UserDocuments>/Rvelent/` project workflow, and PIE gameplay input separation remain for subsequent gameplay-stack gates.
+
 ## 2026-12-16 — `feat/modular-kernel` Pre-PR Roadmap Alignment (`feat/modular-kernel`)
 - **Changed:**
   - Updated `docs/ROADMAP.md` to include `Rvelent::Audio_SDL` in SDK distribution, align Physics/Animation/Navigation tracks with the concrete 3D Stack `.rmodule` architecture, and outline the upcoming `feat/gameplay-stack` gates (`<UserDocuments>/Rvelent/` external projects, fixed-step simulation + transform interpolation, `Physics_Jolt`, PIE gameplay input, `UI_Tether` HUD, and textured PBR/shadows).
