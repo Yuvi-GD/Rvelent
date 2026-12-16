@@ -26,7 +26,7 @@
 
 ---
 
-Rvelent is an open-source, modular 3D engine designed around clean separation between `RvelentRuntime`, swappable tech modules (`.rmodule`), runtime game plugins (`.rplugin`), Editor extensions (`.rextension`), and `RvelentEditor`. Scene and gameplay run on an **EnTT** ECS, platform and dynamic loading are abstracted through **SDL3**, and 3D rendering is powered by **Diligent Engine** behind `IRenderer`.
+Rvelent is an open-source, modular 3D engine designed around clean separation between `RvelentRuntime`, installable interface contracts (`.rinterface`), swappable tech modules (`.rmodule`), frameworks (`.rframework`), runtime game plugins (`.rplugin`), Editor extensions (`.rextension`), and `RvelentEditor`. Scene and gameplay run on an **EnTT** ECS, platform and dynamic loading are abstracted through **SDL3**, and 3D rendering is powered by **Diligent Engine** behind `IRenderer`.
 
 ---
 
@@ -34,7 +34,7 @@ Rvelent is an open-source, modular 3D engine designed around clean separation be
 
 ### 1. Thin Kernel & Swappable Interfaces
 - **`RvelentEngine` (`IModuleHost`)** coordinates `ServiceRegistry`, `UpdateScheduler`, `EventBus`, and `AddonRegistry` without coupling gameplay or editor layers to backend implementations.
-- **Abstract Interfaces:** `IWindow`, `IInputSystem`, `IJobSystem`, `IAssetImporter`, `IRenderer`, `IUISystem`, `IAudioSystem`, `IPhysicsSystem`, and `IProfiler`.
+- **Abstract Interfaces:** native contracts (`IWindow`, `IInputSystem`, `IJobSystem`, `IAssetImporter`, `IRenderer`, `IUISystem`, `IProfiler`, `IWorldService`, `ISimulationSession`) under categorized `Source/Interfaces/`, plus optional multi-file `.rinterface` domain contract packs (`IPhysicsSystem`, `IAudioSystem`, `IAnimationSystem`, `INavigationSystem`) under `Addons/Interfaces/` resolved through `TryGet<T>()` with local fallback.
 - **Built-in Engine Modules:** `Threading_Default`, `Platform_SDL`, `Assets_glTF`, `Render_Diligent` (D3D12 on Windows with procedural mesh presets & glTF import), and `UI_Tether`.
 
 ### 2. Data-Oriented ECS (`EnTT`) & Framework
@@ -51,7 +51,9 @@ Rvelent is an open-source, modular 3D engine designed around clean separation be
 
 External C++ binaries link against the `RvelentSDK` interface (`RVELENT_SHARED_RUNTIME=ON`) and resolve cross-platform via `SDL_LoadObject`. CMake belongs to repository builds only; compiled packages do not require CMake or source-package CMake files to load.
 
+- **Interface Contracts (`.rinterface`):** Header-only multi-file contract packs (`Include/<Category>/*.h`, e.g. `Rvelent_Physics`, `Rvelent_Audio`, `Rvelent_Animation`, `Rvelent_Navigation`) discovered before all other add-ons; implementation modules opt in through `ServiceRegistry` while consumers stay decoupled.
 - **Engine Modules (`.rmodule`):** Swap or extend core subsystems via `Config/EngineConfig.json` (`activeModules`) — includes `Sample_Profiler` (`IProfiler`).
+- **Frameworks (`.rframework`):** Subsystems built on modules — includes `Scene_EnTT` (`IWorldService`, requiring `ECS_EnTT`).
 - **Runtime Plugins (`.rplugin`):** Project-enabled gameplay/diagnostic features via `.rproj` (`enabledPlugins`) — includes `Sample_Telemetry`.
 - **Editor Extensions (`.rextension`):** Editor-only menu actions, spawn items, and panels via `IEditorExtension` (`IEditorHost`) — includes `Sample_SceneStats`.
 - **Security & Shipping Lock:** Untrusted external binaries require explicit approval in the **Add-ons** trust review (`Config/TrustedAddons.json`). Configuring with `-DRVELENT_SHIPPING=ON` builds a locked static runtime that disables external discovery and strips Editor/Developer modules.

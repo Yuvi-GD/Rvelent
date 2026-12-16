@@ -8,7 +8,7 @@ Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestrati
 
 1. **Zero UI / Backend / ECS Bleed Across Boundaries**
    - `RvelentKernel` and `RvelentRuntime` must never include `Editor/`, `Dear ImGui`, concrete backend headers (`DiligentCore`, `SDL3`, `Tether`), or concrete ECS/scene implementations (`EnTT`, `Scene_EnTT`).
-   - All subsystems communicate strictly through pure interfaces under `Source/Interfaces/` registered in `ServiceRegistry` (`InterfaceId<T>` + `RV_INTERFACE_NAME`).
+   - All subsystems communicate strictly through pure interfaces registered in `ServiceRegistry` (`InterfaceId<T>` + `RV_INTERFACE_NAME`): native contracts live under per-category `Source/Interfaces/<Category>/`; optional domain contracts live as `.rinterface` packs under `Addons/Interfaces/<Category>/<AddonName>/`.
 2. **Thin Kernel Lifecycle**
    - `RvelentEngine` (`Source/Kernel/`) implements `IModuleHost` (`GetServices()`, `GetScheduler()`, `GetEventBus()`, `GetBootWindowProps()`, `IsShippingBuild()`, `IsHeadlessBoot()`).
    - Modules and Frameworks implement `IModule` (`GetDescriptor()`, `Startup(IModuleHost&)`, `Shutdown(IModuleHost&)`) and hook per-frame work via `UpdateScheduler::Schedule(...)`. Simulation and Editor stay cleanly detached via `ISimulationSession` and `IWorldService`.
@@ -16,10 +16,10 @@ Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestrati
    - Platform & Threading: `IWindow`, `IInputSystem`, `IJobSystem`
    - Assets & Rendering: `IAssetImporter`, `IMeshOptimizer`, `IRenderer` (`RenderSceneView`), `IEditorRenderBridge`, `IGpuMesh`, `IMaterial`, `ITexture`
    - UI & Profiling: `IUISystem`, `IProfiler`, `IEditorUI`, `IEditorHost`, `IEditorExtension`
-   - Gameplay & Domain Slots: `IWorldService`, `ISimulationSession`, `ISceneController`, `IAudioSystem`, `IPhysicsSystem`, `IAnimationSystem`, `INavigationSystem`
+   - Gameplay & Domain Slots: `IWorldService`, `ISimulationSession`, `ISceneController` (native), plus optional `.rinterface` domain contracts `IPhysicsSystem`, `IAudioSystem`, `IAnimationSystem`, `INavigationSystem` (resolved with `TryGet<T>()` + local fallback; never hard-required by `RvelentRuntime`).
 4. **Coordinate System & ECS Conventions**
    - World space is **Z-Up** (`+Z` Up, yaw around Z, pitch around X).
-   - EnTT scene graph (`Scene`, intrusive `HierarchyComponent`, `GameManager`, `SceneControllerBase`) lives cleanly inside `Addons/Frameworks/Scene_EnTT/` depending on `Addons/Modules/ECS_EnTT/`. Keep components as pure data structs.
+   - EnTT scene graph (`Scene`, intrusive `HierarchyComponent`, `GameManager`, `SceneControllerBase`) lives cleanly inside `Addons/Frameworks/World/Scene_EnTT/` depending on `Addons/Modules/ECS/ECS_EnTT/`. Keep components as pure data structs.
 5. **Dual UI & Hardware/OS Neutrality**
    - Editor workspace uses **Dear ImGui** (docking) behind `IEditorUI` / `IEditorHost`; runtime/in-game HUD uses **Tether UI** behind `IUISystem`.
    - Never hardcode Windows-only APIs or `.dll` extensions inside engine or package code—use `OSProcess`/`DynamicLibrary` in `Core` and `IWindow::OpenFileDialog` / `IEditorRenderBridge` at subsystem boundaries.
@@ -30,13 +30,16 @@ Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestrati
 
 | Package Type | Manifest | Scope | Activation / Binding |
 | :--- | :--- | :--- | :--- |
+| **Interface Contract** | `.rinterface` | `EngineRuntime` (header-only) | Multi-file contract bridge (`Include/<Category>/*.h`); discovered before other add-ons |
 | **Engine Module** | `.rmodule` | `EngineRuntime` | `Config/EngineConfig.json` (`activeModules`) |
 | **Framework** | `.rframework` | `GameRuntime` | Subsystem built on Modules (`requiresAddons`) |
 | **Runtime Plugin** | `.rplugin` | `GameRuntime` | Project `.rproj` (`enabledPlugins`) |
 | **Editor Extension** | `.rextension` | `EditorOnly` | `IEditorExtension` bound to `IEditorHost` |
 
+- **Categorized Add-on Layout**: Every add-on kind lives under `Addons/<KindPlural>/<Category>/<AddonName>/` (e.g. `Addons/Interfaces/Physics/Rvelent_Physics/`, `Addons/Modules/Rendering/Render_Diligent/`, `Addons/Frameworks/World/Scene_EnTT/`). CMake discovers packages recursively by manifest extension; runtime discovery also walks category subfolders.
+- **Optional Interface Bridges**: `.rmodule` implementations register `.rinterface` contracts with `RegisterExternal<T>`/`Unregister<T>`; consumers resolve with `TryGet<T>()` and fall back locally when no implementation is loaded. Never bake optional domain calls into `SimulationSession` or `RvelentRuntime`.
 - **External Binaries (`RvelentSDK`)**: Export `RV_EXPORT_DYNAMIC_MODULE(Class, "Id")` (and `RV_EXPORT_EDITOR_EXTENSION(Class)` for Editor extensions). When a dynamic DLL registers a service into `ServiceRegistry`, own the instance inside the `IModule` and use `RegisterExternal<T>(ptr)` + `Unregister<T>()` in `Shutdown()` so `std::shared_ptr` deleters never outlive `SDL_UnloadObject`.
-- **Unified Add-on Manifests (`AddonManifest` / `AddonRegistry`)**: All `.rmodule`, `.rplugin`, and `.rextension` manifests share `author`, `category`, `tags`, `requiresAddons`, `requiresInterfaces`, `requiresRestart`, and optional `target` (for Extensions).
+- **Unified Add-on Manifests (`AddonManifest` / `AddonRegistry`)**: All `.rinterface`, `.rmodule`, `.rframework`, `.rplugin`, and `.rextension` manifests share `author`, `category`, `tags`, `requiresAddons`, `requiresInterfaces`, `requiresRestart`, and optional `target` (for Extensions); `.rinterface` packs also list their contract `headers`.
 - **Singletons Across DLLs**: Static/global registries (`Log`, `AssetManager`) must hide STL containers inside `.cpp` anonymous namespaces behind `RV_API` accessors.
 - **Security Boundaries**:
   - Untrusted external binaries are blocked (`AddonStatus::Untrusted`) until approved into gitignored `Config/TrustedAddons.json`.

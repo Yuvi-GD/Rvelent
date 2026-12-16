@@ -21,6 +21,7 @@ namespace Rvelent {
     namespace {
         const char* KindLabel(AddonKind k) {
             switch (k) {
+                case AddonKind::Interface: return "Interface";
                 case AddonKind::Module:    return "Module";
                 case AddonKind::Framework: return "Framework";
                 case AddonKind::Plugin:    return "Plugin";
@@ -44,6 +45,7 @@ namespace Rvelent {
 
         ImVec4 KindColor(AddonKind kind) {
             switch (kind) {
+                case AddonKind::Interface: return ImVec4(0.32f, 0.78f, 0.88f, 1.0f);
                 case AddonKind::Module:    return ImVec4(0.28f, 0.58f, 0.92f, 1.0f);
                 case AddonKind::Framework: return ImVec4(0.24f, 0.72f, 0.86f, 1.0f);
                 case AddonKind::Plugin:    return ImVec4(0.27f, 0.72f, 0.55f, 1.0f);
@@ -176,6 +178,9 @@ namespace Rvelent {
         if (IsAddonDisabledInConfig(ctx, m.id)) {
             return false;
         }
+        if (m.kind == AddonKind::Interface) {
+            return record.status == AddonStatus::Active;
+        }
         if ((m.kind == AddonKind::Module || m.kind == AddonKind::Framework) && !m.provides.empty()) {
             return IsProviderSelected(m, ctx) || record.status == AddonStatus::Active;
         }
@@ -191,6 +196,9 @@ namespace Rvelent {
     bool AddonsPanel::CanToggleAddon(const AddonRecord& record) const {
         const auto& m = record.manifest;
         if (record.status == AddonStatus::Untrusted) {
+            return true;
+        }
+        if (m.kind == AddonKind::Interface) {
             return true;
         }
         if (m.kind == AddonKind::Module || m.kind == AddonKind::Framework) {
@@ -209,6 +217,14 @@ namespace Rvelent {
         if (wantEnable && record.status == AddonStatus::Untrusted && !trust.IsTrusted(m.id)) {
             m_PendingTrustId = m.id;
             m_OpenTrustModal = true;
+            return;
+        }
+
+        if (m.kind == AddonKind::Interface) {
+            SetAddonDisabledInConfig(ctx, m.id, !wantEnable);
+            if (m.requiresRestart) {
+                ctx.restartRequired = true;
+            }
             return;
         }
 
@@ -249,8 +265,8 @@ namespace Rvelent {
         const auto& records = ctx.engine->GetAddons().GetAddonRecords();
 
         if (ImGui::Begin("Add-ons", &m_Open)) {
-            const char* segmentNames[] = {"Modules", "Frameworks", "Extensions", "Plugins"};
-            if (EditorWidgets::SegmentedTabs(segmentNames, 4, m_SegmentIdx)) {
+            const char* segmentNames[] = {"Interfaces", "Modules", "Frameworks", "Extensions", "Plugins"};
+            if (EditorWidgets::SegmentedTabs(segmentNames, 5, m_SegmentIdx)) {
                 m_SelectedCategory.clear();
             }
 
@@ -268,10 +284,11 @@ namespace Rvelent {
             std::map<std::string, std::vector<const AddonRecord*>> groupedByCategory;
             for (const auto& rec : records) {
                 const bool matchesTab =
-                    (m_SegmentIdx == 0 && rec.manifest.kind == AddonKind::Module) ||
-                    (m_SegmentIdx == 1 && rec.manifest.kind == AddonKind::Framework) ||
-                    (m_SegmentIdx == 2 && rec.manifest.kind == AddonKind::Extension) ||
-                    (m_SegmentIdx == 3 && rec.manifest.kind == AddonKind::Plugin);
+                    (m_SegmentIdx == 0 && rec.manifest.kind == AddonKind::Interface) ||
+                    (m_SegmentIdx == 1 && rec.manifest.kind == AddonKind::Module) ||
+                    (m_SegmentIdx == 2 && rec.manifest.kind == AddonKind::Framework) ||
+                    (m_SegmentIdx == 3 && rec.manifest.kind == AddonKind::Extension) ||
+                    (m_SegmentIdx == 4 && rec.manifest.kind == AddonKind::Plugin);
                 if (!matchesTab) {
                     continue;
                 }
@@ -302,9 +319,10 @@ namespace Rvelent {
                 ImGui::Spacing();
 
                 const char* groupHeader =
-                    m_SegmentIdx == 0 ? "MODULES" :
-                    m_SegmentIdx == 1 ? "FRAMEWORKS" :
-                    m_SegmentIdx == 2 ? "EXTENSIONS" :
+                    m_SegmentIdx == 0 ? "INTERFACES" :
+                    m_SegmentIdx == 1 ? "MODULES" :
+                    m_SegmentIdx == 2 ? "FRAMEWORKS" :
+                    m_SegmentIdx == 3 ? "EXTENSIONS" :
                                         "PLUGINS";
                 ImGui::Separator();
                 ImGui::TextDisabled("%s", groupHeader);
@@ -482,7 +500,16 @@ namespace Rvelent {
                     ImGui::TextUnformatted(m.requiresRestart ? "Requires restart" : "Hot-apply (no restart)");
 
                     EditorWidgets::PropertyLabel("Binary");
-                    ImGui::TextUnformatted(m.binaryStem.empty() ? "(Built-in / Content only)" : m.binaryStem.c_str());
+                    if (m.kind == AddonKind::Interface) {
+                        ImGui::TextUnformatted("Interface Contract (Header Pack)");
+                    } else {
+                        ImGui::TextUnformatted(m.binaryStem.empty() ? "(Built-in / Content only)" : m.binaryStem.c_str());
+                    }
+
+                    if (m.kind == AddonKind::Interface && !m.exportedHeaders.empty()) {
+                        EditorWidgets::PropertyLabel("Headers");
+                        ImGui::TextWrapped("%s", JoinList(m.exportedHeaders).c_str());
+                    }
 
                     EditorWidgets::PropertyLabel("Manifest");
                     ImGui::TextWrapped("%s", m.manifestPath.string().c_str());
