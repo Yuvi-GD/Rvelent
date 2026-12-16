@@ -1,9 +1,0 @@
-{
-  "abiVersion": 1,
-  "id": "Threading_Default",
-  "name": "Default Thread Pool",
-  "version": "0.1.0",
-  "description": "Cross-platform C++ task and ParallelFor job pool.",
-  "scope": "EngineRuntime",
-  "provides": ["IJobSystem"]
-}

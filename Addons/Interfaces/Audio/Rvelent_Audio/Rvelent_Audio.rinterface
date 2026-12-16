@@ -1,0 +1,17 @@
+{
+  "abiVersion": 1,
+  "id": "Rvelent_Audio",
+  "name": "Rvelent Audio Interface",
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Audio",
+  "tags": ["Interface", "Contract", "Audio", "Simulation"],
+  "requiresRestart": true,
+  "headers": ["Audio/AudioTypes.h", "Audio/IAudioSystem.h"],
+  "description": "Multi-file audio system contract and listener/playback types shared between audio modules and runtime frameworks.",
+  "scope": "EngineRuntime",
+  "provides": [],
+  "requiresAddons": [],
+  "requiresInterfaces": [],
+  "capabilities": ["InterfaceContract", "AudioBridge"]
+}

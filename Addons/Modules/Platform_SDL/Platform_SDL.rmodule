@@ -1,9 +1,0 @@
-{
-  "abiVersion": 1,
-  "id": "Platform_SDL",
-  "name": "SDL3 Platform & Input",
-  "version": "0.1.0",
-  "description": "Cross-platform windowing, OS file dialogs, and keyboard/mouse input via SDL3.",
-  "scope": "EngineRuntime",
-  "provides": ["IWindow", "IInputSystem"]
-}

@@ -1,0 +1,10 @@
+{
+  "abiVersion": 1,
+  "id": "UI_Tether",
+  "name": "Tether Runtime UI",
+  "version": "0.1.0",
+  "category": "UI",
+  "description": "Lightweight ECS-based runtime overlay and HUD system.",
+  "scope": "EngineRuntime",
+  "provides": ["IUISystem"]
+}

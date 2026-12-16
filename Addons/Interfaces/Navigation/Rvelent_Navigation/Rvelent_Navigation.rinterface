@@ -1,0 +1,17 @@
+{
+  "abiVersion": 1,
+  "id": "Rvelent_Navigation",
+  "name": "Rvelent Navigation Interface",
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Navigation",
+  "tags": ["Interface", "Contract", "Navigation", "AI"],
+  "requiresRestart": true,
+  "headers": ["Navigation/NavigationTypes.h", "Navigation/INavigationSystem.h"],
+  "description": "Multi-file navigation contract and navmesh/path query types shared between navigation modules and scene frameworks.",
+  "scope": "EngineRuntime",
+  "provides": [],
+  "requiresAddons": [],
+  "requiresInterfaces": [],
+  "capabilities": ["InterfaceContract", "NavigationBridge"]
+}

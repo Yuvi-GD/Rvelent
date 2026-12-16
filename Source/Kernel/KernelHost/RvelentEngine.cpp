@@ -87,6 +87,7 @@ namespace Rvelent {
             m_BuiltinRegistrar(m_Addons);
         }
         if (spec.allowExternalAddons) {
+            m_Addons.DiscoverAndLoadInterfaces(*this);
             m_Addons.DiscoverAndPrepareEngineModules(*this);
         }
         m_BootStage = BootStage::ModulesLoaded;
