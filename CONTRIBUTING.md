@@ -45,7 +45,7 @@ cmake -S Samples/ExternalPlugin -B Samples/ExternalPlugin/build -G "Visual Studi
 cmake --build Samples/ExternalPlugin/build --config Debug
 ```
 
-  External projects call `find_package(Rvelent CONFIG REQUIRED)` and `rv_add_external_addon(NAME <target> SOURCES <files...> [REQUIRES <targets...>])` (targets: `Rvelent::SDK`, `Rvelent::Kernel`, `Rvelent::Runtime`, `Rvelent::Scene_EnTT`, `Rvelent::Render_Diligent`, `Rvelent::Sample_TelemetryBridge`). `Rvelent::Render_Diligent` exposes the backend-safe debug/custom-pass service and optional native Diligent handle wrapper. Place the `.rplugin` manifest and built DLL in a project's `Plugins/<Name>/` directory, list the plugin in the `.rproj` `enabledPlugins`, and approve it in `Config/TrustedAddons.json` (or the Editor **Add-ons** panel). The standard trust gate and ABI/SDK/toolchain handshake still apply.
+  External projects call `find_package(Rvelent CONFIG REQUIRED)` and `rv_add_external_addon(NAME <target> SOURCES <files...> [REQUIRES <targets...>])` (targets: `Rvelent::SDK`, `Rvelent::Kernel`, `Rvelent::Runtime`, `Rvelent::Scene_EnTT`, `Rvelent::Render_Diligent`, `Rvelent::Audio_SDL`, `Rvelent::Sample_TelemetryBridge`). `Rvelent::Render_Diligent` exposes the backend-safe debug/custom-pass service and optional native Diligent handle wrapper. Place the `.rplugin` manifest and built DLL in a project's `Plugins/<Name>/` directory, list the plugin in the `.rproj` `enabledPlugins`, and approve it in `Config/TrustedAddons.json` (or the Editor **Add-ons** panel). The standard trust gate and ABI/SDK/toolchain handshake still apply.
 
 ---
 

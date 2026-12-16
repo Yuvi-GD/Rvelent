@@ -12,6 +12,22 @@ Chronological engineering changes, verification, and handoff notes. **Prepend ne
 
 ---
 
+## 2026-12-16 — SDL3 Audio Module, Spatial Playback & SDK Export (`feat/modular-kernel`)
+- **Changed:**
+  - Added the categorized `Audio_SDL` engine module with public header-only `IAudioService` (`AudioVoiceId`, `AudioPlayParams`, device/voice controls, master volume, listener sync, active voice count) and no SDL3 headers in `Public/Audio_SDL/`.
+  - Added `SDLAudioSystem` using SDL3 audio subsystem initialization, default playback device discovery, `SDL_AudioStream` conversion/binding, WAV loading through `VFS::Resolve`, procedural sine-tone synthesis, voice gain/stop controls, Z-Up camera listener sync, distance attenuation, master/voice volume, and silent fallback for headless or missing playback devices.
+  - Added `SDLAudioModule` external `IAudioService` registration, `UpdateStage::Update` listener/voice maintenance scheduling, unschedule-before-shutdown cleanup, and dynamic-module export. `Sample_GameFramework` now optionally resolves/logs `IAudioService` without linking `Audio_SDL.dll`.
+  - Added `Audio_SDL` to `Stack_3DGame`, `EngineConfig.activeModules`, static built-in module registration, `STATIC_MODULE_NAMES`, SDK install targets/public headers, and conditional `Rvelent::Audio_SDL` imported target.
+  - Updated `Platform_SDL` SDL initialization/destruction to subsystem-scoped video/event/gamepad calls, preserving `Audio_SDL` across reverse-shutdown ordering.
+- **Verified:**
+  - `cmake --preset windows-x64` configured successfully; affected Debug targets `Audio_SDL`, `Sample_GameFramework`, `RvelentProgram`, `RvelentGame`, and `RvelentEditor` built successfully.
+  - `RvelentProgram.exe --stack Stack_HeadlessSim --project "Templates/ShowcaseProject/ShowcaseProject.rproj" --simulate-steps 3` exited `0` with empty stderr and did not load/log `Audio_SDL`.
+  - `RvelentGame.exe --stack Stack_3DGame --project "Templates/ShowcaseProject/ShowcaseProject.rproj"` ran 3s alone with the SDL3 playback endpoint ready, `IWorldService`/audio stack initialized, and empty stderr.
+  - `RvelentEditor.exe --project "Templates/ShowcaseProject/ShowcaseProject.rproj"` ran 3s with `[Audio_SDL] Playback device ready (48000 Hz, 2 channels)`, `[Sample_GameFramework] IAudioService resolved (deviceReady=true)`, `11 modules`, and empty stderr.
+  - `cmake --install build --config Debug --prefix Bin/SDK` installed `Audio_SDL.dll/.lib` and `Audio_SDL/AudioService.h`; `Samples/ExternalPlugin` rebuilt successfully against `Bin/SDK`.
+- **Open / Next:**
+  - Spatial audio currently provides Z-Up listener sync and smooth distance attenuation; channel-specific stereo panning, reverb, mixer buses, and audio asset management remain follow-up work.
+
 ## 2026-12-16 — Render_Diligent Public SDK, Debug-Line Pass & PBR Multi-Light (`feat/modular-kernel`)
 - **Changed:**
   - Added the `Render_Diligent` public SDK boundary under `Public/Render_Diligent/`: `RenderDiligentService.h` exposes header-only `IRenderDiligentService` (`DrawLine`, `DrawBox`, `DrawWireSphere`, `RegisterCustomPass` / `UnregisterCustomPass`, `GetLastFrameStats`) plus `RenderFrameStats`, using only STL + glm + `Kernel/InterfaceId.h` (no Diligent headers). `RenderDiligentNative.h` forward-declares Diligent RHI types and provides `GetDiligentNativeHandles(const IRenderer&)` guarded by `GetBackendName() == "DiligentEngine"`, keeping `DiligentCore` private to the module.

@@ -1,6 +1,7 @@
 {
   "activeModules": {
     "IAssetImporter": "Assets_glTF",
+    "IAudioService": "Audio_SDL",
     "IInputSystem": "Platform_SDL",
     "IJobSystem": "Threading_Default",
     "IProfiler": "Sample_Profiler",
