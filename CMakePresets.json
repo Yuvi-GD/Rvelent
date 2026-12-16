@@ -15,6 +15,9 @@
         "strategy": "set"
       },
       "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "RVELENT_SHARED_RUNTIME": "ON"
+      },
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",

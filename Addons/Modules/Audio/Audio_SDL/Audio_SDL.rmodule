@@ -1,0 +1,17 @@
+{
+  "abiVersion": 2,
+  "id": "Audio_SDL",
+  "name": "SDL3 Audio System",
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Audio",
+  "tags": ["Audio", "SDL3", "Spatial", "WAV"],
+  "binary": "Audio_SDL",
+  "requiresRestart": true,
+  "description": "SDL3 playback device, WAV loader, procedural tone generator, and Z-Up spatial audio module providing IAudioService.",
+  "scope": "EngineRuntime",
+  "provides": ["IAudioService"],
+  "requiresAddons": [],
+  "requiresInterfaces": [],
+  "capabilities": ["AudioPlayback", "SpatialAudio"]
+}

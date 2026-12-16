@@ -1,0 +1,21 @@
+{
+  "name": "Stack_3DGame",
+  "description": "Opinionated 3D game runtime stack (Scene_EnTT, SDL3, Diligent, Tether, Threading, glTF, Sample_GameFramework).",
+  "allowedAddons": [
+    "Threading_Default",
+    "Platform_SDL",
+    "Render_Diligent",
+    "Audio_SDL",
+    "UI_Tether",
+    "Assets_glTF",
+    "Scene_EnTT",
+    "Sample_GameFramework"
+  ],
+  "requiredAddons": [
+    "Threading_Default",
+    "Platform_SDL",
+    "Render_Diligent",
+    "Audio_SDL",
+    "Scene_EnTT"
+  ]
+}

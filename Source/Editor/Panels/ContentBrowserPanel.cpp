@@ -6,13 +6,12 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Runtime/Core/Diagnostics/Log.h"
-#include "Runtime/Core/Events/Events.h"
-#include "Runtime/Core/IO/VFS.h"
-#include "Runtime/Engine/Assets/AssetManager.h"
-#include "Runtime/Engine/Core/RvelentEngine.h"
-#include "Runtime/Engine/Scene/Components.h"
-#include "Runtime/Engine/Scene/Scene.h"
+#include "Interfaces/Framework/IWorldService.h"
+#include "Kernel/Diagnostics/Log.h"
+#include "Kernel/IO/VFS.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Kernel/Services/EventBus.h"
+#include "Runtime/Assets/AssetManager.h"
 
 namespace Rvelent {
 
@@ -308,12 +307,13 @@ namespace Rvelent {
                             const AssetType clickedType = AssetManager::ClassifyExtension(path);
                             if (clickedType == AssetType::Level && ctx.openLevelFn) {
                                 ctx.openLevelFn(path);
-                            } else if (clickedType == AssetType::Mesh && ctx.engine) {
-                                auto& scene = ctx.engine->GetActiveScene();
-                                const auto spawned = scene.CreateEntity(path.stem().string());
-                                auto& mc = scene.GetRegistry().emplace<MeshComponent>(spawned);
+                            } else if (clickedType == AssetType::Mesh && ctx.engine && ctx.world) {
+                                const EntityId spawned = ctx.world->CreateEntity(path.stem().string());
+                                ctx.world->AddComponent(spawned, ComponentKind::Mesh);
+                                MeshComponentData mc;
                                 mc.assetPath = VFS::ToVirtual(path);
                                 mc.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                                ctx.world->SetMesh(spawned, mc);
                                 ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{spawned});
                             }
                         }
@@ -329,12 +329,13 @@ namespace Rvelent {
                             const AssetType clickedType = AssetManager::ClassifyExtension(path);
                             if (clickedType == AssetType::Level && ctx.openLevelFn && ImGui::MenuItem("Open Level")) {
                                 ctx.openLevelFn(path);
-                            } else if (clickedType == AssetType::Mesh && ctx.engine && ImGui::MenuItem("Spawn in Scene")) {
-                                auto& scene = ctx.engine->GetActiveScene();
-                                const auto spawned = scene.CreateEntity(path.stem().string());
-                                auto& mc = scene.GetRegistry().emplace<MeshComponent>(spawned);
+                            } else if (clickedType == AssetType::Mesh && ctx.engine && ctx.world && ImGui::MenuItem("Spawn in Scene")) {
+                                const EntityId spawned = ctx.world->CreateEntity(path.stem().string());
+                                ctx.world->AddComponent(spawned, ComponentKind::Mesh);
+                                MeshComponentData mc;
                                 mc.assetPath = VFS::ToVirtual(path);
                                 mc.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                                ctx.world->SetMesh(spawned, mc);
                                 ctx.engine->GetEventBus().Trigger(EntitySelectedEvent{spawned});
                             }
                         }

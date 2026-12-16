@@ -3,16 +3,17 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
-#include <entt/entt.hpp>
 
 #include "Editor/Core/EditorCommandHistory.h"
-#include "Editor/Interfaces/IEditorExtension.h"
-#include "Runtime/Engine/Scene/SceneSerializer.h"
+#include "Interfaces/Editor/IEditorExtension.h"
+#include "Interfaces/Framework/IWorldService.h"
 
 namespace Rvelent {
 
+    class ISimulationSession;
     class RvelentEngine;
 
     struct EditorPreferences {
@@ -31,6 +32,8 @@ namespace Rvelent {
         uint32_t defaultWindowHeight = 900;
         bool defaultVSync = true;
         int32_t workerThreadCount = 0; // 0 = Auto
+        std::map<std::string, std::string> activeModules;
+        std::vector<std::string> disabledAddons;
     };
 
     /**
@@ -38,7 +41,9 @@ namespace Rvelent {
      */
     struct EditorContext {
         RvelentEngine* engine = nullptr;
-        entt::entity selectedEntity = entt::null;
+        ISimulationSession* simulation = nullptr;
+        IWorldService* world = nullptr;
+        EntityId selectedEntity = kNullEntity;
 
         std::filesystem::path currentLevelPath;
         std::filesystem::path contentCurrentDir;
@@ -70,6 +75,9 @@ namespace Rvelent {
         std::function<void()> saveLevelFn;
         std::function<void(bool)> syncPIEFn;
         std::function<void()> openSettingsFn;
+        std::function<void()> openAddonsFn;
+        std::function<void()> saveAndRestartFn;
+        std::function<void()> cancelRestartFn;
         std::function<void(const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported)> importAssetDialogFn;
         std::function<void()> browseProjectDialogFn;
         std::function<void(const std::string& label, const std::string& beforeJson)> commitSceneUndoFn;

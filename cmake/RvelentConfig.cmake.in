@@ -1,0 +1,172 @@
+@PACKAGE_INIT@
+
+set(Rvelent_VERSION "@PROJECT_VERSION@")
+set(Rvelent_SDK_VERSION "@PROJECT_VERSION@")
+
+# The SDK ABI contract requires C++23 and the shared MSVC runtime (/MD, /MDd).
+if(NOT DEFINED CMAKE_CXX_STANDARD OR CMAKE_CXX_STANDARD LESS 23)
+    set(CMAKE_CXX_STANDARD 23 CACHE STRING "C++ standard" FORCE)
+endif()
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL" CACHE STRING "MSVC runtime" FORCE)
+endif()
+
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+
+set(_Rvelent_prefix "${PACKAGE_PREFIX_DIR}")
+set(_Rvelent_include "${_Rvelent_prefix}/include")
+set(_Rvelent_bin "${_Rvelent_prefix}/bin")
+set(_Rvelent_lib "${_Rvelent_prefix}/lib")
+
+set(_Rvelent_configs "")
+foreach(_cfg Debug Release RelWithDebInfo MinSizeRel)
+    if(WIN32)
+        set(_kernel_implib "${_Rvelent_lib}/${_cfg}/RvelentKernel.lib")
+        set(_kernel_runtime "${_Rvelent_bin}/${_cfg}/RvelentKernel.dll")
+    else()
+        set(_kernel_implib "${_Rvelent_lib}/${_cfg}/${CMAKE_SHARED_LIBRARY_PREFIX}RvelentKernel${CMAKE_SHARED_LIBRARY_SUFFIX}")
+        set(_kernel_runtime "${_kernel_implib}")
+    endif()
+    if(EXISTS "${_kernel_implib}" AND EXISTS "${_kernel_runtime}")
+        list(APPEND _Rvelent_configs "${_cfg}")
+    endif()
+endforeach()
+
+if(NOT _Rvelent_configs)
+    set(Rvelent_FOUND FALSE)
+    set(Rvelent_NOT_FOUND_MESSAGE
+        "No Rvelent SDK binaries found under ${_Rvelent_lib}/<Config>. Run 'cmake --install <build> --config <Config> --prefix <prefix>' first.")
+    return()
+endif()
+
+list(GET _Rvelent_configs 0 _Rvelent_default_config)
+
+macro(_rvelent_apply_config_map _target)
+    # Consumers using a configuration not installed in the SDK fall back to the
+    # first available one (typical single-config installs).
+    foreach(_cfg Debug Release RelWithDebInfo MinSizeRel)
+        string(TOUPPER "${_cfg}" _cfg_upper)
+        if(NOT _cfg IN_LIST _Rvelent_configs)
+            set_target_properties(${_target} PROPERTIES
+                MAP_IMPORTED_CONFIG_${_cfg_upper} "${_Rvelent_default_config}")
+        endif()
+    endforeach()
+endmacro()
+
+macro(_rvelent_import_shared _target _base)
+    add_library(${_target} SHARED IMPORTED)
+    set_target_properties(${_target} PROPERTIES IMPORTED_CONFIGURATIONS "${_Rvelent_configs}")
+    _rvelent_apply_config_map(${_target})
+    foreach(_cfg IN LISTS _Rvelent_configs)
+        string(TOUPPER "${_cfg}" _cfg_upper)
+        if(WIN32)
+            set(_implib "${_Rvelent_lib}/${_cfg}/${_base}.lib")
+            set(_runtime "${_Rvelent_bin}/${_cfg}/${_base}.dll")
+        else()
+            set(_implib "${_Rvelent_lib}/${_cfg}/${CMAKE_SHARED_LIBRARY_PREFIX}${_base}${CMAKE_SHARED_LIBRARY_SUFFIX}")
+            set(_runtime "${_implib}")
+        endif()
+        set_target_properties(${_target} PROPERTIES
+            IMPORTED_IMPLIB_${_cfg_upper} "${_implib}"
+            IMPORTED_LOCATION_${_cfg_upper} "${_runtime}")
+    endforeach()
+endmacro()
+
+macro(_rvelent_import_static _target _file)
+    add_library(${_target} STATIC IMPORTED)
+    set_target_properties(${_target} PROPERTIES IMPORTED_CONFIGURATIONS "${_Rvelent_configs}")
+    _rvelent_apply_config_map(${_target})
+    foreach(_cfg IN LISTS _Rvelent_configs)
+        string(TOUPPER "${_cfg}" _cfg_upper)
+        set_target_properties(${_target} PROPERTIES
+            IMPORTED_LOCATION_${_cfg_upper} "${_Rvelent_lib}/${_cfg}/${_file}")
+    endforeach()
+endmacro()
+
+_rvelent_import_static(Rvelent::spdlog spdlog.lib)
+set_target_properties(Rvelent::spdlog PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/ThirdParty/spdlog"
+    INTERFACE_COMPILE_DEFINITIONS "SPDLOG_COMPILED_LIB"
+    INTERFACE_LINK_LIBRARIES "Threads::Threads")
+if(MSVC)
+    set_property(TARGET Rvelent::spdlog APPEND PROPERTY INTERFACE_COMPILE_OPTIONS "/utf-8")
+endif()
+
+_rvelent_import_static(Rvelent::glm glm.lib)
+set_target_properties(Rvelent::glm PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/ThirdParty/glm")
+
+add_library(Rvelent::EnTT INTERFACE IMPORTED)
+set_target_properties(Rvelent::EnTT PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/ThirdParty/EnTT"
+    INTERFACE_COMPILE_DEFINITIONS "ENTT_USE_ATOMIC=1")
+
+_rvelent_import_shared(Rvelent::Kernel RvelentKernel)
+set_target_properties(Rvelent::Kernel PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include};${_Rvelent_include}/Source"
+    INTERFACE_COMPILE_DEFINITIONS "RVELENT_BUILD_SHARED=1"
+    INTERFACE_LINK_LIBRARIES "Rvelent::spdlog;Rvelent::glm")
+
+_rvelent_import_shared(Rvelent::Runtime RvelentRuntime)
+set_target_properties(Rvelent::Runtime PROPERTIES
+    INTERFACE_LINK_LIBRARIES "Rvelent::Kernel")
+
+add_library(Rvelent::SDK INTERFACE IMPORTED)
+set_target_properties(Rvelent::SDK PROPERTIES
+    INTERFACE_LINK_LIBRARIES "Rvelent::Runtime;Rvelent::Kernel")
+
+_rvelent_import_shared(Rvelent::Scene_EnTT Scene_EnTT)
+set_target_properties(Rvelent::Scene_EnTT PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/Addons/Scene_EnTT"
+    INTERFACE_COMPILE_DEFINITIONS "ENTT_API_IMPORT=1;ENTT_USE_ATOMIC=1"
+    INTERFACE_LINK_LIBRARIES "Rvelent::SDK;Rvelent::EnTT;Rvelent::glm")
+
+set(_Rvelent_render_diligent_found FALSE)
+foreach(_cfg IN LISTS _Rvelent_configs)
+    if(WIN32)
+        set(_render_diligent_lib "${_Rvelent_lib}/${_cfg}/Render_Diligent.lib")
+    else()
+        set(_render_diligent_lib "${_Rvelent_lib}/${_cfg}/${CMAKE_SHARED_LIBRARY_PREFIX}Render_Diligent${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    endif()
+    if(EXISTS "${_render_diligent_lib}")
+        set(_Rvelent_render_diligent_found TRUE)
+    endif()
+endforeach()
+if(_Rvelent_render_diligent_found)
+    _rvelent_import_shared(Rvelent::Render_Diligent Render_Diligent)
+    set_target_properties(Rvelent::Render_Diligent PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/Addons/Render_Diligent"
+        INTERFACE_COMPILE_DEFINITIONS "RVELENT_RENDERER_DILIGENT=1"
+        INTERFACE_LINK_LIBRARIES "Rvelent::SDK;Rvelent::glm")
+endif()
+
+set(_Rvelent_audio_sdl_found FALSE)
+foreach(_cfg IN LISTS _Rvelent_configs)
+    if(WIN32)
+        set(_audio_sdl_lib "${_Rvelent_lib}/${_cfg}/Audio_SDL.lib")
+    else()
+        set(_audio_sdl_lib "${_Rvelent_lib}/${_cfg}/${CMAKE_SHARED_LIBRARY_PREFIX}Audio_SDL${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    endif()
+    if(EXISTS "${_audio_sdl_lib}")
+        set(_Rvelent_audio_sdl_found TRUE)
+    endif()
+endforeach()
+if(_Rvelent_audio_sdl_found)
+    _rvelent_import_shared(Rvelent::Audio_SDL Audio_SDL)
+    set_target_properties(Rvelent::Audio_SDL PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/Addons/Audio_SDL"
+        INTERFACE_COMPILE_DEFINITIONS "RVELENT_AUDIO_SDL=1"
+        INTERFACE_LINK_LIBRARIES "Rvelent::SDK;Rvelent::glm")
+endif()
+
+add_library(Rvelent::Sample_TelemetryBridge INTERFACE IMPORTED)
+set_target_properties(Rvelent::Sample_TelemetryBridge PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/Addons/Interfaces/Sample_TelemetryBridge"
+    INTERFACE_LINK_LIBRARIES "Rvelent::Kernel")
+
+include("${CMAKE_CURRENT_LIST_DIR}/RvelentAddons.cmake")
+
+check_required_components(Rvelent)

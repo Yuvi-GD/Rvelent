@@ -3,13 +3,11 @@
 #include <imgui.h>
 
 #include "Editor/Core/EditorContext.h"
-#include "Runtime/Core/Events/Events.h"
-#include "Runtime/Engine/Core/RvelentEngine.h"
-#include "Runtime/Engine/Scene/Components.h"
-#include "Runtime/Engine/Scene/Scene.h"
-#include "Runtime/Engine/Scene/SceneSerializer.h"
-#include "Runtime/Interfaces/Render/IRenderer.h"
-#include "Runtime/Interfaces/UI/IUISystem.h"
+#include "Interfaces/Framework/IWorldService.h"
+#include "Interfaces/Render/IRenderer.h"
+#include "Interfaces/UI/IUISystem.h"
+#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Kernel/Services/EventBus.h"
 
 namespace Rvelent {
 
@@ -34,41 +32,44 @@ namespace Rvelent {
                 const float localMouseY = mousePos.y - origin.y;
                 const bool mouseClicked = ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 
-                auto& ui = ctx.engine->GetRuntimeUI();
-                const auto rects = ui.EvaluateOverlay(
-                    barAvail.x, barAvail.y, localMouseX, localMouseY, mouseClicked, ImGui::GetIO().Framerate);
+                if (auto* ui = ctx.engine->GetServices().TryGet<IUISystem>()) {
+                    const auto rects = ui->EvaluateOverlay(
+                        barAvail.x, barAvail.y, localMouseX, localMouseY, mouseClicked, ImGui::GetIO().Framerate);
 
-                const auto tbState = ui.GetToolbarState();
-                if (ctx.syncPIEFn) {
-                    ctx.syncPIEFn(tbState.isPlaying);
-                }
-                ctx.engine->GetRenderer().SetScenePaused(!tbState.isPlaying);
-                ctx.engine->GetRenderer().SetGridVisible(tbState.showGrid);
-                ctx.engine->GetRenderer().SetOrthographic(tbState.projection == ViewportProjection::Orthographic);
-                ctx.engine->GetRenderer().SetShadingMode(static_cast<uint8_t>(tbState.shading));
+                    const auto tbState = ui->GetToolbarState();
+                    if (ctx.syncPIEFn) {
+                        ctx.syncPIEFn(tbState.isPlaying);
+                    }
+                    ctx.engine->GetRenderer().SetScenePaused(!tbState.isPlaying);
+                    ctx.engine->GetRenderer().SetGridVisible(tbState.showGrid);
+                    ctx.engine->GetRenderer().SetOrthographic(tbState.projection == ViewportProjection::Orthographic);
+                    ctx.engine->GetRenderer().SetShadingMode(static_cast<uint8_t>(tbState.shading));
 
-                ImDrawList* drawList = ImGui::GetWindowDrawList();
-                for (const auto& r : rects) {
-                    const ImVec2 p0(origin.x + r.x, origin.y + r.y);
-                    const ImVec2 p1(p0.x + r.width, p0.y + r.height);
-                    if (r.bgColor != 0) {
-                        drawList->AddRectFilled(p0, p1, r.bgColor, r.rounding);
-                    }
-                    if (r.borderWidth > 0.0f && r.borderColor != 0) {
-                        drawList->AddRect(p0, p1, r.borderColor, r.rounding, 0, r.borderWidth);
-                    }
-                    if (!r.label.empty()) {
-                        const ImVec2 textSize = ImGui::CalcTextSize(r.label.c_str());
-                        float tx = p0.x;
-                        if (r.isButton) {
-                            tx = p0.x + (r.width - textSize.x) * 0.5f;
-                        } else if (r.alignRight) {
-                            tx = p1.x - textSize.x;
+                    ImDrawList* drawList = ImGui::GetWindowDrawList();
+                    for (const auto& r : rects) {
+                        const ImVec2 p0(origin.x + r.x, origin.y + r.y);
+                        const ImVec2 p1(p0.x + r.width, p0.y + r.height);
+                        if (r.bgColor != 0) {
+                            drawList->AddRectFilled(p0, p1, r.bgColor, r.rounding);
                         }
-                        const float ty = p0.y + (r.height - textSize.y) * 0.5f;
-                        const ImU32 textCol = r.alignRight ? IM_COL32(160, 168, 182, 255) : IM_COL32(235, 240, 248, 255);
-                        drawList->AddText(ImVec2(tx, ty), textCol, r.label.c_str());
+                        if (r.borderWidth > 0.0f && r.borderColor != 0) {
+                            drawList->AddRect(p0, p1, r.borderColor, r.rounding, 0, r.borderWidth);
+                        }
+                        if (!r.label.empty()) {
+                            const ImVec2 textSize = ImGui::CalcTextSize(r.label.c_str());
+                            float tx = p0.x;
+                            if (r.isButton) {
+                                tx = p0.x + (r.width - textSize.x) * 0.5f;
+                            } else if (r.alignRight) {
+                                tx = p1.x - textSize.x;
+                            }
+                            const float ty = p0.y + (r.height - textSize.y) * 0.5f;
+                            const ImU32 textCol = r.alignRight ? IM_COL32(160, 168, 182, 255) : IM_COL32(235, 240, 248, 255);
+                            drawList->AddText(ImVec2(tx, ty), textCol, r.label.c_str());
+                        }
                     }
+                } else {
+                    ctx.engine->GetRenderer().SetScenePaused(true);
                 }
             }
             ImGui::EndChild();
@@ -84,16 +85,19 @@ namespace Rvelent {
                     if (ImGui::BeginDragDropTarget()) {
                         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("RVELENT_ASSET_MESH")) {
                             const char* vpath = static_cast<const char*>(payload->Data);
-                            if (vpath && vpath[0] != '\0') {
-                                auto& scene = ctx.engine->GetActiveScene();
-                                const std::string before = SceneSerializer::SerializeToString(scene);
+                            if (vpath && vpath[0] != '\0' && ctx.world) {
+                                auto* world = ctx.world;
+                                const std::string before = world->SerializeToString();
                                 const std::filesystem::path p(vpath);
-                                const auto spawned = scene.CreateEntity(p.stem().string());
-                                auto& reg = scene.GetRegistry();
-                                reg.get<TransformComponent>(spawned).position = {0.0f, 0.0f, 0.5f};
-                                auto& mc = reg.emplace<MeshComponent>(spawned);
+                                const EntityId spawned = world->CreateEntity(p.stem().string());
+                                TransformData tr;
+                                tr.position = {0.0f, 0.0f, 0.5f};
+                                world->SetTransform(spawned, tr);
+                                world->AddComponent(spawned, ComponentKind::Mesh);
+                                MeshComponentData mc;
                                 mc.assetPath = vpath;
                                 mc.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                                world->SetMesh(spawned, mc);
                                 if (ctx.commitSceneUndoFn) {
                                     ctx.commitSceneUndoFn("Drop Mesh in Viewport", before);
                                 }

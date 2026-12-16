@@ -1,0 +1,17 @@
+{
+  "abiVersion": 2,
+  "id": "Sample_Telemetry",
+  "name": "Sample Telemetry Plugin",
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Diagnostics",
+  "tags": ["Runtime", "Telemetry", "SDK"],
+  "requiresRestart": true,
+  "description": "External dynamic runtime plugin that forwards diagnostics through the optional Sample_TelemetryBridge contract with a local log fallback.",
+  "scope": "GameRuntime",
+  "binary": "Sample_Telemetry",
+  "provides": [],
+  "requiresAddons": [],
+  "requiresInterfaces": [],
+  "capabilities": ["RuntimeDiagnostics"]
+}
