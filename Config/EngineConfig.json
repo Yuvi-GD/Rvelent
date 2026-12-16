@@ -4,6 +4,7 @@
     "IAudioService": "Audio_SDL",
     "IInputSystem": "Platform_SDL",
     "IJobSystem": "Threading_Default",
+    "IPhysicsWorld": "Physics_Jolt",
     "IProfiler": "Sample_Profiler",
     "IRenderer": "Render_Diligent",
     "IUISystem": "UI_Tether",
