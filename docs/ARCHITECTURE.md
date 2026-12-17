@@ -26,7 +26,7 @@ flowchart TD
     Runtime --> AddonInterfaces
 ```
 
-**Core Boundary Rule:** `RvelentKernel` links only `spdlog` + OS dynamic loading (zero `EnTT`, `SDL3`, `DiligentCore`, `Tether`, or `Dear ImGui`) and owns the kernel service-backed `AddonSettingsRegistry` with JSON persistence; `Scene_EnTT` consumes `IPhysicsWorld` optionally and never links `Physics_Jolt`. `RvelentRuntime` adds only `Project`, `AssetManager`, and detached `SimulationSession`. `RvelentEditor` links only `RvelentRuntime` + `RvelentKernel` + shared `imgui.dll`, driving rendering through `IEditorRenderBridge` and world inspection through `IWorldService` + `ISimulationSession`. Renderer-specific public hooks live under `Render_Diligent/Public/`; backend-safe `IRenderDiligentService` uses STL/glm/native service interfaces only, while `RenderDiligentNative.h` exposes forward-declared Diligent RHI pointers only to opt-in graphics add-ons. Audio-specific public hooks live under `Audio_SDL/Public/`; `IAudioService` stays SDL-header-free and implementations own concrete SDL3 types.
+**Core Boundary Rule:** `RvelentKernel` links only `spdlog` + OS dynamic loading (zero `EnTT`, `SDL3`, `DiligentCore`, `Tether`, or `Dear ImGui`) and owns the kernel service-backed `AddonSettingsRegistry` with JSON persistence; `Scene_EnTT` consumes `IPhysicsWorld` optionally and never links `Physics_Jolt`. `RvelentRuntime` adds only `Project`, `AssetManager`, and detached `SimulationSession`; runtime `ProjectManager` is read-only (`InspectProjectFile`, `LoadProject`, `ClearActiveProject`, active project accessors), while Editor-only `EditorProjectManager` owns project save/create, template discovery, and the `Config/Projects.json` tracked/recent registry. `RvelentEditor` links only `RvelentRuntime` + `RvelentKernel` + shared `imgui.dll`, driving rendering through `IEditorRenderBridge` and world inspection through `IWorldService` + `ISimulationSession`. Renderer-specific public hooks live under `Render_Diligent/Public/`; backend-safe `IRenderDiligentService` uses STL/glm/native service interfaces only, while `RenderDiligentNative.h` exposes forward-declared Diligent RHI pointers only to opt-in graphics add-ons. Audio-specific public hooks live under `Audio_SDL/Public/`; `IAudioService` stays SDL-header-free and implementations own concrete SDL3 types.
 
 ---
 
@@ -36,7 +36,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Language** | **C++23** | `std::expected`, `std::format`, `std::filesystem` |
 | **Build System** | **CMake 3.30+ & `CMakePresets.json`** | `windows-x64` Visual Studio 2026 preset + `RvelentSDK` |
-| **Platform HAL** | **Native `OSProcess` / `DynamicLibrary` + `Platform_SDL` (`SDL3 3.4.22`)** | Kernel process/library loading; SDL3 module for windowing, DPI scaling, native dialogs |
+| **Platform HAL** | **Native `OSProcess` / `DynamicLibrary` + `Platform_SDL` (`SDL3 3.4.22`)** | Kernel process/library loading and `OSProcess::GetUserDocumentsDir()` (`SHGetKnownFolderPath(FOLDERID_Documents)` on Windows, `XDG_DOCUMENTS_DIR`/`$HOME/Documents` on POSIX); SDL3 module for windowing, DPI scaling, native dialogs |
 | **Renderer Backend** | **Diligent Engine (`DiligentCore`)** | D3D12 (Windows default), `IEditorRenderBridge` (`DiligentEditorBridge`), cross-platform Vulkan/Metal/WebGPU architecture |
 | **ECS & Scene** | **EnTT (`3.14.0`)** | Entity registry, intrusive `HierarchyComponent`, `SceneSystem` |
 | **Math** | **GLM (`1.0.1`)** | Vectors, quaternions, matrices, Z-Up world transforms |
@@ -90,7 +90,7 @@ Rvelent separates extendability into five manifest-driven add-on kinds under `Ad
 
 - **C ABI & Configuration Handshake (`RV_EXPORT_DYNAMIC_MODULE`)**: External binaries export `RvelentExportModule()` returning `ModuleBinaryExport`, verified against `kModuleMagic`, `kModuleAbiVersion`, `sdkVersion`, `toolchainFingerprint`, and `kModuleIsDebugBuild`. Editor extensions export `RV_EXPORT_EDITOR_EXTENSION` with the same SDK/toolchain handshake for guarded `IEditorHost` binding. All MSVC targets use the shared DLL CRT (`/MD`, `/MDd`) so allocations can cross dynamic add-on boundaries safely.
 - **Explicit Trust Gate (`AddonTrustStore`)**: Unrecognized native binaries discovered in development/Editor builds are blocked as `AddonStatus::Untrusted` until approved in the Editor's **Add-ons** panel (persisted to `Config/TrustedAddons.json`).
-- **VFS Escape Guard**: `VFS::Resolve` validates paths under `engine://`, `project://`, and package content mounts, rejecting `..` traversal or escapes outside mount roots.
+- **VFS Escape Guard**: `VFS::Resolve` validates paths under `engine://`, `project://`, and package content mounts, rejecting `..` traversal or escapes outside mount roots. `VFS::GetProjectsRoot()` resolves to `<UserDocuments>/Rvelent Projects` (falling back to `<EngineRoot>/Projects` only when no Documents directory can be resolved) and is never auto-created at startup.
 - **Shipping Lockout (`RVELENT_SHIPPING=ON`)**: Disables all external directory discovery and dynamic `SDL_LoadObject` loading at compile time, and strips `EditorOnly` and `DeveloperOnly` modules.
 
 ### Repository Source Package Builds
