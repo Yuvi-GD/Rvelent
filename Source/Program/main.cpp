@@ -7,8 +7,7 @@
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
-#include "Runtime/Project/Project.h"
-#include "Runtime/Simulation/SimulationSession.h"
+#include "Runtime/Project/ProjectSession.h"
 
 int main(int argc, char** argv) {
     Rvelent::RvelentEngine engine;
@@ -16,7 +15,7 @@ int main(int argc, char** argv) {
         engine.SetExecutablePath(argv[0]);
     }
 
-    Rvelent::SimulationSession session;
+    Rvelent::ProjectSession session;
     session.BindKernel(engine);
 
     Rvelent::BootSpec spec;
@@ -72,8 +71,8 @@ int main(int argc, char** argv) {
         if (auto lvlRes = session.LoadLevel(levelArg); !lvlRes) {
             RV_CORE_WARN("Failed to load CLI level '{}': {}", levelArg.string(), lvlRes.error().message);
         }
-    } else if (Rvelent::ProjectManager::HasActiveProject()) {
-        const auto startup = Rvelent::VFS::Resolve(Rvelent::ProjectManager::GetActiveProject().startupLevel);
+    } else if (session.HasActiveProject()) {
+        const auto startup = Rvelent::VFS::Resolve(session.GetActiveProject().startupLevel);
         if (std::filesystem::exists(startup)) {
             if (auto lvlRes = session.LoadLevel(startup); !lvlRes) {
                 RV_CORE_WARN("Failed to load startup level '{}': {}", startup.string(), lvlRes.error().message);

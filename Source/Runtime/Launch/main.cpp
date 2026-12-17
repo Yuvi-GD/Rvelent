@@ -4,8 +4,7 @@
 
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
-#include "Runtime/Project/Project.h"
-#include "Runtime/Simulation/SimulationSession.h"
+#include "Runtime/Project/ProjectSession.h"
 
 #if defined(_WIN32)
 extern "C" {
@@ -20,7 +19,7 @@ int main(int argc, char** argv) {
         engine.SetExecutablePath(argv[0]);
     }
 
-    Rvelent::SimulationSession session;
+    Rvelent::ProjectSession session;
     session.BindKernel(engine);
 
     Rvelent::BootSpec bootSpec;

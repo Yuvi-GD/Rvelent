@@ -77,7 +77,7 @@ namespace Rvelent {
         s_EngineContentRoot = s_EngineRoot / "Content";
         s_TemplatesRoot = s_EngineRoot / "Templates";
         const auto docsDir = OSProcess::GetUserDocumentsDir();
-        s_ProjectsRoot = !docsDir.empty() ? (docsDir / "Rvelent Projects") : (s_EngineRoot / "Projects");
+        s_ProjectsRoot = docsDir / "Rvelent Projects";
 
         std::error_code ec;
         std::filesystem::create_directories(s_EngineContentRoot, ec);
