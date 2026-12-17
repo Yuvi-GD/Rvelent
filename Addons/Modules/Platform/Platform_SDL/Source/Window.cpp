@@ -11,6 +11,21 @@ namespace Rvelent {
             std::vector<SDL_DialogFileFilter> sdlFilters;
             std::string defaultLocStorage;
         };
+
+        std::string FormatDefaultDialogLocation(const std::filesystem::path& defaultLocation) {
+            if (defaultLocation.empty()) {
+                return {};
+            }
+            std::error_code ec;
+            std::string out = defaultLocation.string();
+            if (std::filesystem::is_directory(defaultLocation, ec) &&
+                !out.empty() &&
+                out.back() != '\\' &&
+                out.back() != '/') {
+                out.push_back(static_cast<char>(std::filesystem::path::preferred_separator));
+            }
+            return out;
+        }
     }
 
     void SDLCALL SDLWindow::OnFileDialogFinished(void* userdata, const char* const* filelist, int /*filter*/) {
@@ -63,16 +78,7 @@ namespace Rvelent {
             req->sdlFilters.push_back(SDL_DialogFileFilter{f.name.c_str(), f.pattern.c_str()});
         }
 
-        if (!defaultLocation.empty()) {
-            std::error_code ec;
-            req->defaultLocStorage = defaultLocation.string();
-            if (std::filesystem::is_directory(defaultLocation, ec) &&
-                !req->defaultLocStorage.empty() &&
-                req->defaultLocStorage.back() != '\\' &&
-                req->defaultLocStorage.back() != '/') {
-                req->defaultLocStorage.push_back(static_cast<char>(std::filesystem::path::preferred_separator));
-            }
-        }
+        req->defaultLocStorage = FormatDefaultDialogLocation(defaultLocation);
 
         SDL_ShowOpenFileDialog(
             OnFileDialogFinished,
@@ -82,6 +88,26 @@ namespace Rvelent {
             static_cast<int>(req->sdlFilters.size()),
             req->defaultLocStorage.empty() ? nullptr : req->defaultLocStorage.c_str(),
             allowMultiple);
+    }
+
+    void SDLWindow::OpenFolderDialog(
+        const std::filesystem::path& defaultLocation,
+        FileDialogCallback callback) {
+        if (!m_Window || !callback) {
+            return;
+        }
+
+        auto* req = new DialogRequest{};
+        req->window = this;
+        req->callback = std::move(callback);
+        req->defaultLocStorage = FormatDefaultDialogLocation(defaultLocation);
+
+        SDL_ShowOpenFolderDialog(
+            OnFileDialogFinished,
+            req,
+            m_Window,
+            req->defaultLocStorage.empty() ? nullptr : req->defaultLocStorage.c_str(),
+            false);
     }
 
     bool SDLCALL SDLWindow::OnEventWatch(void* userdata, SDL_Event* event) {

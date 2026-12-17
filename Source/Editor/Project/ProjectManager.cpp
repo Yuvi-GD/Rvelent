@@ -1,4 +1,4 @@
-#include "Editor/Project/EditorProjectManager.h"
+#include "Editor/Project/ProjectManager.h"
 
 #include <algorithm>
 #include <cctype>
@@ -9,6 +9,7 @@
 
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
+#include "Runtime/Project/ProjectSession.h"
 
 namespace Rvelent {
 
@@ -44,6 +45,20 @@ namespace Rvelent {
                 canonical = path.lexically_normal();
             }
             return canonical;
+        }
+
+        bool IsUnderTemplatesRoot(const std::filesystem::path& path) {
+            const auto& templatesRoot = VFS::GetTemplatesRoot();
+            if (path.empty() || templatesRoot.empty()) {
+                return false;
+            }
+            std::string rootKey = NormalizePathKey(templatesRoot);
+            if (!rootKey.empty() && rootKey.back() != '/') {
+                rootKey.push_back('/');
+            }
+            const std::string targetKey = NormalizePathKey(path);
+            return targetKey == rootKey.substr(0, rootKey.size() - 1) ||
+                   targetKey.rfind(rootKey, 0) == 0;
         }
 
         int64_t CurrentEpochSeconds() {
@@ -89,6 +104,7 @@ namespace Rvelent {
                         const std::string rproj = item.value("rprojPath", "");
                         if (rproj.empty()) continue;
                         entry.rprojPath = std::filesystem::path(rproj);
+                        if (IsUnderTemplatesRoot(entry.rprojPath)) continue;
                         entry.projectDir = entry.rprojPath.parent_path();
                         entry.lastOpenedEpochSec = item.value("lastOpenedEpochSec", int64_t{0});
                         reg.tracked.push_back(std::move(entry));
@@ -103,7 +119,10 @@ namespace Rvelent {
                             rproj = item.value("rprojPath", "");
                         }
                         if (!rproj.empty()) {
-                            reg.recent.emplace_back(rproj);
+                            std::filesystem::path p(rproj);
+                            if (!IsUnderTemplatesRoot(p)) {
+                                reg.recent.push_back(std::move(p));
+                            }
                         }
                     }
                 }
@@ -182,18 +201,11 @@ namespace Rvelent {
         }
     }
 
-    Result<void> EditorProjectManager::SaveProject(const ProjectDescriptor& desc) {
+    Result<void> ProjectManager::SaveProject(const ProjectDescriptor& desc) {
         return WriteProjectFile(desc);
     }
 
-    Result<void> EditorProjectManager::SaveActiveProject() {
-        if (!ProjectManager::HasActiveProject()) {
-            return std::unexpected(Error{"No active project loaded"});
-        }
-        return WriteProjectFile(ProjectManager::GetActiveProject());
-    }
-
-    Result<ProjectDescriptor> EditorProjectManager::CreateProjectFromTemplate(
+    Result<ProjectDescriptor> ProjectManager::CreateProjectFromTemplate(
         const std::filesystem::path& templateDir,
         const std::string& projectName,
         const std::filesystem::path& destParentDir) {
@@ -222,7 +234,7 @@ namespace Rvelent {
         const auto copiedRproj = FindRprojInDir(targetDir);
         ProjectDescriptor desc;
         if (!copiedRproj.empty()) {
-            if (auto parsed = ProjectManager::InspectProjectFile(copiedRproj)) {
+            if (auto parsed = LoadProjectDescriptor(copiedRproj)) {
                 desc = *parsed;
             }
             std::filesystem::remove(copiedRproj, ec);
@@ -238,7 +250,7 @@ namespace Rvelent {
             return std::unexpected(saveRes.error());
         }
 
-        auto loaded = ProjectManager::LoadProject(desc.projectFilePath);
+        auto loaded = LoadProjectDescriptor(desc.projectFilePath);
         if (!loaded) {
             return std::unexpected(loaded.error());
         }
@@ -246,7 +258,7 @@ namespace Rvelent {
         return loaded;
     }
 
-    std::vector<ProjectTemplateInfo> EditorProjectManager::DiscoverTemplates() {
+    std::vector<ProjectTemplateInfo> ProjectManager::DiscoverTemplates() {
         std::vector<ProjectTemplateInfo> result;
         const auto& templatesRoot = VFS::GetTemplatesRoot();
         if (!std::filesystem::exists(templatesRoot)) {
@@ -262,7 +274,7 @@ namespace Rvelent {
             ProjectTemplateInfo info;
             info.name = entry.path().filename().string();
             info.templateDir = entry.path();
-            if (auto parsed = ProjectManager::InspectProjectFile(rproj)) {
+            if (auto parsed = LoadProjectDescriptor(rproj)) {
                 info.name = parsed->name;
                 info.description = parsed->description;
             }
@@ -275,17 +287,20 @@ namespace Rvelent {
         return result;
     }
 
-    void EditorProjectManager::RecordProjectOpened(const std::filesystem::path& rprojPath) {
+    void ProjectManager::RecordProjectOpened(const std::filesystem::path& rprojPath) {
         if (rprojPath.empty()) {
             return;
         }
         const auto canonical = CanonicalizePath(rprojPath);
+        if (IsUnderTemplatesRoot(canonical)) {
+            return;
+        }
         const std::string key = NormalizePathKey(canonical);
 
         ProjectsRegistry reg = LoadRegistry();
         std::string name = canonical.stem().string();
         std::string description;
-        if (auto inspected = ProjectManager::InspectProjectFile(canonical)) {
+        if (auto inspected = LoadProjectDescriptor(canonical)) {
             name = inspected->name;
             description = inspected->description;
         }
@@ -323,24 +338,22 @@ namespace Rvelent {
         SaveRegistry(reg);
     }
 
-    void EditorProjectManager::RemoveTrackedProject(const std::filesystem::path& rprojPath) {
+    void ProjectManager::RemoveTrackedProject(const std::filesystem::path& rprojPath) {
         if (rprojPath.empty()) {
             return;
         }
-        const std::string key = NormalizePathKey(rprojPath);
+        const std::string key = NormalizePathKey(CanonicalizePath(rprojPath));
         ProjectsRegistry reg = LoadRegistry();
-
         reg.tracked.erase(std::remove_if(reg.tracked.begin(), reg.tracked.end(), [&](const auto& e) {
             return NormalizePathKey(e.rprojPath) == key;
         }), reg.tracked.end());
         reg.recent.erase(std::remove_if(reg.recent.begin(), reg.recent.end(), [&](const auto& p) {
             return NormalizePathKey(p) == key;
         }), reg.recent.end());
-
         SaveRegistry(reg);
     }
 
-    std::vector<TrackedProjectEntry> EditorProjectManager::GetAllTrackedProjects() {
+    std::vector<TrackedProjectEntry> ProjectManager::GetAllTrackedProjects() {
         ProjectsRegistry reg = LoadRegistry();
         std::vector<TrackedProjectEntry> result;
         result.reserve(reg.tracked.size());
@@ -353,7 +366,7 @@ namespace Rvelent {
             entry.existsOnDisk = std::filesystem::exists(entry.rprojPath, ec) &&
                                  std::filesystem::is_regular_file(entry.rprojPath, ec);
             if (entry.existsOnDisk) {
-                if (auto inspected = ProjectManager::InspectProjectFile(entry.rprojPath)) {
+                if (auto inspected = LoadProjectDescriptor(entry.rprojPath)) {
                     entry.name = inspected->name;
                     entry.description = inspected->description;
                     entry.projectDir = inspected->projectDir;
@@ -376,7 +389,7 @@ namespace Rvelent {
                     return NormalizePathKey(e.rprojPath) == key;
                 });
                 if (alreadyTracked) continue;
-                auto inspected = ProjectManager::InspectProjectFile(rproj);
+                auto inspected = LoadProjectDescriptor(rproj);
                 if (!inspected) continue;
                 TrackedProjectEntry entry;
                 entry.name = inspected->name;
@@ -397,7 +410,7 @@ namespace Rvelent {
         return result;
     }
 
-    std::vector<TrackedProjectEntry> EditorProjectManager::GetRecentProjects(size_t maxCount) {
+    std::vector<TrackedProjectEntry> ProjectManager::GetRecentProjects(size_t maxCount) {
         if (maxCount == 0) {
             return {};
         }
@@ -440,7 +453,7 @@ namespace Rvelent {
             }
 
             if (entry.existsOnDisk) {
-                if (auto inspected = ProjectManager::InspectProjectFile(entry.rprojPath)) {
+                if (auto inspected = LoadProjectDescriptor(entry.rprojPath)) {
                     entry.name = inspected->name;
                     entry.description = inspected->description;
                     entry.projectDir = inspected->projectDir;

@@ -6,7 +6,8 @@
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/ImGuiEditorUI.h"
-#include "Editor/Modals/ProjectModals.h"
+#include "Editor/Modals/EditorModals.h"
+#include "Editor/Project/ProjectModal.h"
 #include "Interfaces/Editor/IEditorExtension.h"
 #include "Interfaces/Editor/IEditorPanel.h"
 #include "Kernel/KernelHost/Layer.h"
@@ -78,7 +79,8 @@ namespace Rvelent {
         AddonsPanel* m_AddonsPanel = nullptr;
         SettingsPanel* m_SettingsPanel = nullptr;
         UndoHistoryPanel* m_UndoHistoryPanel = nullptr;
-        ProjectModals m_Modals;
+        ProjectModal m_ProjectModal;
+        EditorModals m_EditorModals;
 
         EngineLaunchConfig m_EngineConfigBeforeRestart;
         std::vector<std::string> m_ProjectPluginsBeforeRestart;
