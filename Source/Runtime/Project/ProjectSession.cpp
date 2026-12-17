@@ -1,4 +1,8 @@
-#include "Runtime/Simulation/SimulationSession.h"
+#include "Runtime/Project/ProjectSession.h"
+
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <sstream>
 
 #include "Interfaces/Platform/IInputSystem.h"
 #include "Interfaces/UI/IUISystem.h"
@@ -8,15 +12,47 @@
 #include "Kernel/Services/AddonSettings.h"
 #include "Runtime/Assets/AssetManager.h"
 #include "Runtime/Core/BuiltinModules.h"
-#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 
-    SimulationSession::~SimulationSession() {
+    Result<ProjectDescriptor> LoadProjectDescriptor(const std::filesystem::path& rprojPath) {
+        std::ifstream in(rprojPath, std::ios::binary);
+        if (!in) {
+            return std::unexpected(Error{"Could not open project file: " + rprojPath.string()});
+        }
+        std::ostringstream ss;
+        ss << in.rdbuf();
+
+        nlohmann::json root;
+        try {
+            root = nlohmann::json::parse(ss.str());
+        } catch (const std::exception& ex) {
+            return std::unexpected(Error{"Invalid .rproj JSON: " + std::string(ex.what())});
+        }
+
+        ProjectDescriptor desc;
+        desc.name = root.value("name", rprojPath.stem().string());
+        desc.description = root.value("description", "");
+        desc.engineVersion = root.value("engineVersion", "0.1");
+        desc.startupLevel = root.value("startupLevel", "project://Levels/Main.rlevel");
+        desc.gameManagerClass = root.value("gameManagerClass", "GameManager");
+        if (root.contains("enabledPlugins") && root["enabledPlugins"].is_array()) {
+            for (const auto& p : root["enabledPlugins"]) {
+                if (p.is_string()) {
+                    desc.enabledPlugins.push_back(p.get<std::string>());
+                }
+            }
+        }
+        desc.projectDir = rprojPath.parent_path();
+        desc.projectFilePath = std::filesystem::weakly_canonical(rprojPath);
+        return desc;
+    }
+
+    ProjectSession::~ProjectSession() {
         DetachFromKernel();
     }
 
-    void SimulationSession::BindKernel(RvelentEngine& kernel) {
+    void ProjectSession::BindKernel(RvelentEngine& kernel) {
         m_Kernel = &kernel;
 
         #if !defined(RVELENT_BUILD_SHARED) || !RVELENT_BUILD_SHARED
@@ -39,15 +75,15 @@ namespace Rvelent {
         });
     }
 
-    void SimulationSession::AttachToInitializedKernel() {
+    void ProjectSession::AttachToInitializedKernel() {
         if (!m_Kernel || m_Attached) {
             return;
         }
         m_Attached = true;
         AssetManager::Refresh();
 
-        m_Kernel->GetEventBus().Sink<VfsMountsChangedEvent>().connect<&SimulationSession::OnVfsMountsChanged>(this);
-        m_Kernel->GetServices().RegisterExternal<ISimulationSession>(this);
+        m_Kernel->GetEventBus().Sink<VfsMountsChangedEvent>().connect<&ProjectSession::OnVfsMountsChanged>(this);
+        m_Kernel->GetServices().RegisterExternal<IProjectSession>(this);
 
         m_Kernel->GetScheduler().Schedule(
             UpdateStage::Update,
@@ -58,7 +94,7 @@ namespace Rvelent {
             });
     }
 
-    void SimulationSession::DetachFromKernel() {
+    void ProjectSession::DetachFromKernel() {
         if (!m_Kernel) {
             return;
         }
@@ -66,28 +102,33 @@ namespace Rvelent {
             StopSimulation(false);
         }
         if (m_Attached) {
-            m_Kernel->GetEventBus().Sink<VfsMountsChangedEvent>().disconnect<&SimulationSession::OnVfsMountsChanged>(this);
-            m_Kernel->GetServices().Unregister<ISimulationSession>();
+            m_Kernel->GetEventBus().Sink<VfsMountsChangedEvent>().disconnect<&ProjectSession::OnVfsMountsChanged>(this);
+            m_Kernel->GetServices().Unregister<IProjectSession>();
 
-            // Clear project config directory for AddonSettingsRegistry
             if (auto* settingsReg = m_Kernel->GetServices().TryGet<AddonSettingsRegistry>()) {
                 settingsReg->SetProjectConfigDir({});
             }
 
             m_Attached = false;
         }
+        if (m_HasActiveProject) {
+            m_HasActiveProject = false;
+            m_ActiveProject = {};
+            VFS::ClearProjectContentRoot();
+            AssetManager::Refresh();
+        }
         m_Kernel = nullptr;
     }
 
-    void SimulationSession::OnVfsMountsChanged(const VfsMountsChangedEvent&) {
+    void ProjectSession::OnVfsMountsChanged(const VfsMountsChangedEvent&) {
         AssetManager::Refresh();
     }
 
-    IWorldService* SimulationSession::GetWorld() const {
+    IWorldService* ProjectSession::GetWorld() const {
         return m_Kernel ? m_Kernel->GetServices().TryGet<IWorldService>() : nullptr;
     }
 
-    WorldPlayContext SimulationSession::MakePlayContext() const {
+    WorldPlayContext ProjectSession::MakePlayContext() const {
         if (!m_Kernel) {
             return {};
         }
@@ -96,23 +137,28 @@ namespace Rvelent {
             .events = &m_Kernel->GetEventBus(),
             .input = m_Kernel->GetServices().TryGet<IInputSystem>(),
             .ui = m_Kernel->GetServices().TryGet<IUISystem>(),
-            .isPIE = m_IsPIE
+            .isPIE = m_IsPIE,
+            .projectStartupLevel = m_HasActiveProject ? m_ActiveProject.startupLevel : std::string{}
         };
     }
 
-    Result<void> SimulationSession::OpenProject(const std::filesystem::path& rprojPath, bool editorMode) {
+    Result<void> ProjectSession::OpenProject(const std::filesystem::path& rprojPath, bool editorMode) {
         if (!m_Kernel) {
-            return std::unexpected(Error{"SimulationSession is not attached to Kernel"});
+            return std::unexpected(Error{"ProjectSession is not attached to Kernel"});
         }
-        auto res = ProjectManager::LoadProject(rprojPath);
+        auto res = LoadProjectDescriptor(rprojPath);
         if (!res) {
             return std::unexpected(res.error());
         }
 
-        // Set project config directory for AddonSettingsRegistry so Framework/Plugin settings load from project
+        m_ActiveProject = *res;
+        m_HasActiveProject = true;
+        VFS::SetProjectContentRoot(m_ActiveProject.projectDir / "Content", m_ActiveProject.name + " Content");
+        AssetManager::Refresh();
+        RV_CORE_INFO("Loaded project '{}' ({})", m_ActiveProject.name, m_ActiveProject.projectFilePath.string());
+
         if (auto* settingsReg = m_Kernel->GetServices().TryGet<AddonSettingsRegistry>()) {
-            settingsReg->SetProjectConfigDir(res->projectDir / "Config");
-            // Reload any active Framework/Plugin sections
+            settingsReg->SetProjectConfigDir(m_ActiveProject.projectDir / "Config");
             for (auto* section : settingsReg->GetSectionsByKind(AddonKind::Framework)) {
                 section->onChanged(*section);
             }
@@ -121,15 +167,15 @@ namespace Rvelent {
             }
         }
 
-        m_Kernel->GetAddons().DiscoverAndLoadProjectAddons(*m_Kernel, res->projectDir, res->enabledPlugins, editorMode);
+        m_Kernel->GetAddons().DiscoverAndLoadProjectAddons(*m_Kernel, m_ActiveProject.projectDir, m_ActiveProject.enabledPlugins, editorMode);
         AssetManager::Refresh();
         return {};
     }
 
-    Result<void> SimulationSession::LoadLevel(const std::filesystem::path& levelPath) {
+    Result<void> ProjectSession::LoadLevel(const std::filesystem::path& levelPath) {
         auto* world = GetWorld();
         if (!world) {
-            return std::unexpected(Error{"No IWorldService active (check Scene_EnTT framework)"});
+            return std::unexpected(Error{"No IWorldService active (check Scene_EnTT module)"});
         }
         if (m_Simulating) {
             StopSimulation(false);
@@ -143,7 +189,7 @@ namespace Rvelent {
         return {};
     }
 
-    Result<std::filesystem::path> SimulationSession::CreateLevelFromTemplate(
+    Result<std::filesystem::path> ProjectSession::CreateLevelFromTemplate(
         const std::string& levelName,
         LevelTemplateKind kind,
         const std::filesystem::path& targetDir) {
@@ -181,7 +227,7 @@ namespace Rvelent {
         return m_CurrentLevelPath;
     }
 
-    Result<void> SimulationSession::SaveLevel(const std::filesystem::path& levelPath) {
+    Result<void> ProjectSession::SaveLevel(const std::filesystem::path& levelPath) {
         auto* world = GetWorld();
         if (!world) {
             return std::unexpected(Error{"No IWorldService active"});
@@ -201,7 +247,7 @@ namespace Rvelent {
         return res;
     }
 
-    void SimulationSession::StartSimulation(bool isPIE, bool captureSnapshot) {
+    void ProjectSession::StartSimulation(bool isPIE, bool captureSnapshot) {
         if (m_Simulating) {
             return;
         }
@@ -216,7 +262,7 @@ namespace Rvelent {
         }
     }
 
-    void SimulationSession::StopSimulation(bool restoreSnapshot) {
+    void ProjectSession::StopSimulation(bool restoreSnapshot) {
         if (!m_Simulating) {
             return;
         }
@@ -233,7 +279,7 @@ namespace Rvelent {
         m_IsPIE = false;
     }
 
-    void SimulationSession::StepSimulation(float deltaTime) {
+    void ProjectSession::StepSimulation(float deltaTime) {
         if (!m_Kernel) {
             return;
         }

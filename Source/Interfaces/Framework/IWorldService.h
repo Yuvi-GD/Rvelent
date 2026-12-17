@@ -125,6 +125,7 @@ namespace Rvelent {
         IInputSystem* input = nullptr;
         IUISystem* ui = nullptr;
         bool isPIE = false;
+        std::string projectStartupLevel;
 
         bool IsValid() const {
             return world != nullptr && events != nullptr;

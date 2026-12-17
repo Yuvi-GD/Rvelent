@@ -2,7 +2,6 @@
 #include "Interfaces/Framework/IWorldService.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
-#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 
@@ -17,8 +16,8 @@ namespace Rvelent {
         if (!ctx.isPIE) {
             std::string levelToLoad = m_Config.defaultLevelPath;
             if (levelToLoad.empty()) {
-                levelToLoad = ProjectManager::HasActiveProject()
-                    ? ProjectManager::GetActiveProject().startupLevel
+                levelToLoad = !ctx.projectStartupLevel.empty()
+                    ? ctx.projectStartupLevel
                     : std::string("engine://Starter/Levels/Showcase.rlevel");
             }
             if (!levelToLoad.empty()) {
