@@ -36,6 +36,9 @@ namespace Rvelent {
             const std::filesystem::path& exePath,
             const std::vector<std::string>& args,
             std::string& outError);
+
+        /** @brief Resolves the current user's Documents directory (empty only if no OS fallback exists). */
+        static RV_API std::filesystem::path GetUserDocumentsDir();
     };
 
 }
