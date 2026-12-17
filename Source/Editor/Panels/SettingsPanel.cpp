@@ -12,6 +12,7 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
+#include "Editor/Project/EditorProjectManager.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
@@ -43,6 +44,7 @@ namespace Rvelent {
                 {"showPluginContent", ctx.preferences.showPluginContent},
                 {"lockLayout", ctx.preferences.lockLayout},
                 {"maxUndoSteps", ctx.preferences.maxUndoSteps},
+                {"maxRecentProjects", ctx.preferences.maxRecentProjects},
                 {"defaultWindowWidth", ctx.engineConfig.defaultWindowWidth},
                 {"defaultWindowHeight", ctx.engineConfig.defaultWindowHeight},
                 {"defaultVSync", ctx.engineConfig.defaultVSync},
@@ -69,6 +71,8 @@ namespace Rvelent {
                 ctx.preferences.lockLayout = j.value("lockLayout", ctx.preferences.lockLayout);
                 ctx.preferences.maxUndoSteps = j.value("maxUndoSteps", ctx.preferences.maxUndoSteps);
                 ctx.commandHistory.SetMaxHistory(static_cast<size_t>(std::max(4, ctx.preferences.maxUndoSteps)));
+                ctx.preferences.maxRecentProjects = std::clamp(
+                    j.value("maxRecentProjects", ctx.preferences.maxRecentProjects), 1, 50);
 
                 ctx.engineConfig.defaultWindowWidth = j.value("defaultWindowWidth", ctx.engineConfig.defaultWindowWidth);
                 ctx.engineConfig.defaultWindowHeight = j.value("defaultWindowHeight", ctx.engineConfig.defaultWindowHeight);
@@ -100,6 +104,8 @@ namespace Rvelent {
                 ctx.preferences.showEngineContent = j.value("showEngineContent", ctx.preferences.showEngineContent);
                 ctx.preferences.maxUndoSteps = j.value("maxUndoSteps", ctx.preferences.maxUndoSteps);
                 ctx.commandHistory.SetMaxHistory(static_cast<size_t>(std::max(4, ctx.preferences.maxUndoSteps)));
+                ctx.preferences.maxRecentProjects = std::clamp(
+                    j.value("maxRecentProjects", ctx.preferences.maxRecentProjects), 1, 50);
             } catch (...) {}
         }
 
@@ -146,6 +152,7 @@ namespace Rvelent {
             {"showPluginContent", ctx.preferences.showPluginContent},
             {"showEngineContent", ctx.preferences.showEngineContent},
             {"maxUndoSteps", ctx.preferences.maxUndoSteps},
+            {"maxRecentProjects", ctx.preferences.maxRecentProjects},
         };
         if (std::ofstream out(path, std::ios::binary | std::ios::trunc); out) {
             out << j.dump(2);
@@ -320,7 +327,7 @@ namespace Rvelent {
                     if (settingsReg) settingsReg->SaveKind(AddonKind::Extension);
                 } else if (m_SegmentIdx == 1) {
                     if (ProjectManager::HasActiveProject()) {
-                        if (auto res = ProjectManager::SaveActiveProject(); !res) {
+                        if (auto res = EditorProjectManager::SaveActiveProject(); !res) {
                             RV_ERROR("Failed to save project settings: {}", res.error().message);
                         }
                     }
@@ -634,6 +641,21 @@ namespace Rvelent {
                                             ctx.preferences.maxUndoSteps = prefDefaults.maxUndoSteps;
                                             ctx.commandHistory.SetMaxHistory(static_cast<size_t>(ctx.preferences.maxUndoSteps));
                                             recordDiscreteUndo("Reset Max Undo Steps", b);
+                                        }
+                                    }
+                                    if (matchesFilter("Max Recent Projects")) {
+                                        EditorWidgets::PropertyLabel("Max Recent Projects");
+                                        const bool mod = (ctx.preferences.maxRecentProjects != prefDefaults.maxRecentProjects);
+                                        if (mod) ImGui::SetNextItemWidth(-46.0f);
+                                        if (ImGui::DragInt("##MaxRecentProjects", &ctx.preferences.maxRecentProjects, 1, 1, 50)) {
+                                            ctx.preferences.maxRecentProjects = std::clamp(ctx.preferences.maxRecentProjects, 1, 50);
+                                        }
+                                        captureActivate();
+                                        commitDeactivate("Edit Max Recent Projects");
+                                        if (EditorWidgets::ResetPropertyButton("RstRecentMax", mod)) {
+                                            const std::string b = SerializeSettingsSnapshot(ctx);
+                                            ctx.preferences.maxRecentProjects = prefDefaults.maxRecentProjects;
+                                            recordDiscreteUndo("Reset Max Recent Projects", b);
                                         }
                                     }
                                     EditorWidgets::EndPropertyTable();

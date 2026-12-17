@@ -1,12 +1,14 @@
 #include "Editor/Modals/ProjectModals.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <imgui.h>
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
+#include "Editor/Project/EditorProjectManager.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
@@ -21,6 +23,8 @@ namespace Rvelent {
             std::string description;
             std::string location;
             ImVec4 accent;
+            bool missing = false;
+            bool removable = false;
         };
 
         void DrawCardGridWithInspector(
@@ -28,10 +32,11 @@ namespace Rvelent {
             const std::vector<BrowserCardItem>& items,
             int& selectedIdx,
             float bodyH,
-            const std::function<void(int)>& onDoubleClick = {}) {
+            const std::function<void(int)>& onDoubleClick = {},
+            const std::function<void(int)>& onRemove = {}) {
 
             const auto& pal = EditorTheme::GetPalette();
-            if (!items.empty() && selectedIdx >= static_cast<int>(items.size())) {
+            if (!items.empty() && (selectedIdx < 0 || selectedIdx >= static_cast<int>(items.size()))) {
                 selectedIdx = 0;
             }
 
@@ -71,7 +76,9 @@ namespace Rvelent {
                         dl->AddRectFilled(pos, ImVec2(pMax.x, pos.y + 3.0f), EditorTheme::ToCol32(item.accent), 4.0f, ImDrawFlags_RoundCornersTop);
                         dl->AddRect(pos, pMax, EditorTheme::ToCol32(brd), 4.0f, 0, sel ? 1.5f : 1.0f);
 
-                        dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 16.0f), EditorTheme::ToCol32(pal.textPrimary), item.title.c_str());
+                        dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 16.0f),
+                                    EditorTheme::ToCol32(item.missing ? pal.textMuted : pal.textPrimary),
+                                    item.title.c_str());
                         dl->AddText(ImVec2(pos.x + 12.0f, pos.y + 42.0f), EditorTheme::ToCol32(pal.textMuted), item.subtitle.c_str());
                         ImGui::PopID();
                     }
@@ -93,6 +100,16 @@ namespace Rvelent {
                         ImGui::TextDisabled("Location");
                         ImGui::TextWrapped("%s", active.location.c_str());
                     }
+                    if (active.missing) {
+                        ImGui::Spacing();
+                        ImGui::TextColored(pal.warningText, "Moved or missing on disk.");
+                    }
+                    if (onRemove && active.removable) {
+                        ImGui::Spacing();
+                        if (ImGui::SmallButton("Remove from List")) {
+                            onRemove(selectedIdx);
+                        }
+                    }
                 }
                 ImGui::EndChild();
                 ImGui::EndTable();
@@ -103,12 +120,16 @@ namespace Rvelent {
     void ProjectModals::DrawProjectBrowserBody(EditorContext& ctx, bool startupMode, bool insidePopup) {
         const auto& pal = EditorTheme::GetPalette();
 
-        if (EditorWidgets::AccentButton("Recent Projects", m_BrowserTabIdx == 0, ImVec2(148.0f, 28.0f))) {
+        if (EditorWidgets::AccentButton("Recent", m_BrowserTabIdx == 0, ImVec2(132.0f, 28.0f))) {
             m_BrowserTabIdx = 0;
         }
         ImGui::SameLine(0.0f, 8.0f);
-        if (EditorWidgets::AccentButton("New Project", m_BrowserTabIdx == 1, ImVec2(148.0f, 28.0f))) {
+        if (EditorWidgets::AccentButton("All Projects", m_BrowserTabIdx == 1, ImVec2(132.0f, 28.0f))) {
             m_BrowserTabIdx = 1;
+        }
+        ImGui::SameLine(0.0f, 8.0f);
+        if (EditorWidgets::AccentButton("New Project", m_BrowserTabIdx == 2, ImVec2(132.0f, 28.0f))) {
+            m_BrowserTabIdx = 2;
         }
 
         ImGui::SameLine();
@@ -134,34 +155,47 @@ namespace Rvelent {
 
         const float bodyH = std::max(180.0f, ImGui::GetContentRegionAvail().y - 52.0f);
 
-        if (m_BrowserTabIdx == 0) {
-            const auto localProjects = ProjectManager::DiscoverLocalProjects();
+        auto drawProjectList = [&](const char* tableId,
+                                   const std::vector<TrackedProjectEntry>& projects,
+                                   int& selectedIdx,
+                                   const std::string& fallbackDescription) {
             std::vector<BrowserCardItem> cards;
-            cards.reserve(localProjects.size());
-            for (const auto& p : localProjects) {
+            cards.reserve(projects.size());
+            for (const auto& p : projects) {
                 cards.push_back(BrowserCardItem{
                     .title = p.name,
-                    .subtitle = p.projectDir.filename().string(),
-                    .description = p.description.empty() ? "Local Rvelent project." : p.description,
-                    .location = p.projectDir.string(),
-                    .accent = pal.accentPrimary
+                    .subtitle = p.existsOnDisk ? p.projectDir.filename().string() : std::string("Missing"),
+                    .description = p.description.empty() ? fallbackDescription : p.description,
+                    .location = p.rprojPath.string(),
+                    .accent = p.existsOnDisk ? pal.accentPrimary : pal.warningBg,
+                    .missing = !p.existsOnDisk,
+                    .removable = true
                 });
             }
 
-            DrawCardGridWithInspector("ProjBrowserSplit", cards, m_SelectedLocalProjectIdx, bodyH, [&](int idx) {
+            auto openSelected = [&](int idx) {
+                if (idx < 0 || idx >= static_cast<int>(projects.size())) return;
+                if (!projects[idx].existsOnDisk) return;
                 if (ctx.openProjectFn) {
-                    ctx.openProjectFn(localProjects[idx].projectFilePath);
+                    ctx.openProjectFn(projects[idx].rprojPath);
                     if (insidePopup) ImGui::CloseCurrentPopup();
                 }
+            };
+
+            DrawCardGridWithInspector(tableId, cards, selectedIdx, bodyH, openSelected, [&](int idx) {
+                if (idx < 0 || idx >= static_cast<int>(projects.size())) return;
+                EditorProjectManager::RemoveTrackedProject(projects[idx].rprojPath);
+                selectedIdx = 0;
             });
 
             ImGui::Separator();
             ImGui::Spacing();
-            const bool canOpen = !localProjects.empty();
+            const bool canOpen = selectedIdx >= 0 &&
+                                 selectedIdx < static_cast<int>(projects.size()) &&
+                                 projects[selectedIdx].existsOnDisk;
             if (!canOpen) ImGui::BeginDisabled();
-            if (EditorWidgets::AccentButton("Open", true, ImVec2(130.0f, 0.0f)) && canOpen && ctx.openProjectFn) {
-                ctx.openProjectFn(localProjects[m_SelectedLocalProjectIdx].projectFilePath);
-                if (insidePopup) ImGui::CloseCurrentPopup();
+            if (EditorWidgets::AccentButton("Open", true, ImVec2(130.0f, 0.0f)) && canOpen) {
+                openSelected(selectedIdx);
             }
             if (!canOpen) ImGui::EndDisabled();
             if (insidePopup) {
@@ -170,8 +204,23 @@ namespace Rvelent {
                     ImGui::CloseCurrentPopup();
                 }
             }
+        };
+
+        if (m_BrowserTabIdx == 0) {
+            const int limit = std::clamp(ctx.preferences.maxRecentProjects, 1, 50);
+            const auto recentProjects = EditorProjectManager::GetRecentProjects(static_cast<size_t>(limit));
+            drawProjectList("RecentProjSplit", recentProjects, m_SelectedRecentIdx, "Recently opened Rvelent project.");
+        } else if (m_BrowserTabIdx == 1) {
+            const auto trackedProjects = EditorProjectManager::GetAllTrackedProjects();
+            drawProjectList("TrackedProjSplit", trackedProjects, m_SelectedTrackedIdx, "Tracked Rvelent project.");
         } else {
-            const auto templates = ProjectManager::DiscoverTemplates();
+            const auto templates = EditorProjectManager::DiscoverTemplates();
+            if (m_NewProjectLocation[0] == '\0') {
+                const std::string defaultLoc = VFS::GetProjectsRoot().string();
+                std::snprintf(m_NewProjectLocation, sizeof(m_NewProjectLocation), "%s", defaultLoc.c_str());
+            }
+            const std::string locationStr(m_NewProjectLocation);
+
             std::vector<BrowserCardItem> cards;
             cards.reserve(templates.size());
             for (const auto& t : templates) {
@@ -179,7 +228,7 @@ namespace Rvelent {
                     .title = t.name,
                     .subtitle = "Template",
                     .description = t.description.empty() ? "Starter project template." : t.description,
-                    .location = std::string("Projects/") + m_NewProjectName,
+                    .location = (std::filesystem::path(locationStr) / m_NewProjectName).string(),
                     .accent = pal.successBadge
                 });
             }
@@ -189,16 +238,26 @@ namespace Rvelent {
             ImGui::Separator();
             ImGui::Spacing();
             ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Location");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(440.0f);
+            ImGui::InputText("##NewProjLocation", m_NewProjectLocation, sizeof(m_NewProjectLocation));
+
+            ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted("Project Name");
             ImGui::SameLine();
             ImGui::SetNextItemWidth(260.0f);
             const bool enterPressed = ImGui::InputText("##NewProjName", m_NewProjectName, sizeof(m_NewProjectName), ImGuiInputTextFlags_EnterReturnsTrue);
             ImGui::SameLine();
 
-            const bool canCreate = !templates.empty() && m_NewProjectName[0] != '\0';
+            const bool canCreate = !templates.empty() && m_NewProjectName[0] != '\0' && m_NewProjectLocation[0] != '\0';
             if (!canCreate) ImGui::BeginDisabled();
             if (EditorWidgets::GreenAddButton("Create", ImVec2(130.0f, 0.0f)) || (canCreate && enterPressed)) {
-                auto res = ProjectManager::CreateProjectFromTemplate(templates[m_SelectedTemplateIdx].templateDir, m_NewProjectName);
+                const int tplIdx = std::clamp(m_SelectedTemplateIdx, 0, static_cast<int>(templates.size()) - 1);
+                auto res = EditorProjectManager::CreateProjectFromTemplate(
+                    templates[tplIdx].templateDir,
+                    m_NewProjectName,
+                    std::filesystem::path(m_NewProjectLocation));
                 if (res && ctx.openProjectFn) {
                     ctx.openProjectFn(res->projectFilePath);
                     if (insidePopup) ImGui::CloseCurrentPopup();

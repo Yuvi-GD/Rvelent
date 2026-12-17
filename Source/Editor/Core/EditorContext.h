@@ -24,6 +24,7 @@ namespace Rvelent {
         bool showPluginContent = true;
         bool lockLayout = false;
         int32_t maxUndoSteps = 64;
+        int32_t maxRecentProjects = 10;
     };
 
     struct EngineLaunchConfig {
@@ -61,7 +62,7 @@ namespace Rvelent {
         bool openNewLevelModal = false;
         bool openNewFolderModal = false;
         bool openProjectBrowserModal = false;
-        int requestedProjectTab = 0; // 0 = Projects, 1 = Templates
+        int requestedProjectTab = 0; // 0 = Recent, 1 = All Projects, 2 = New Project
 
         EditorCommandHistory commandHistory;
         std::string activeSceneEditBaseline;
