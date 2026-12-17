@@ -19,6 +19,7 @@
 #include "Editor/Panels/SettingsPanel.h"
 #include "Editor/Panels/UndoHistoryPanel.h"
 #include "Editor/Panels/ViewportPanel.h"
+#include "Editor/Project/EditorProjectManager.h"
 #include "Interfaces/Assets/IAssetImporter.h"
 #include "Interfaces/Framework/ISimulationSession.h"
 #include "Interfaces/Platform/IInputSystem.h"
@@ -128,6 +129,9 @@ namespace Rvelent {
         m_Context.simulation = engine.GetServices().TryGet<ISimulationSession>();
         m_Context.world = engine.GetServices().TryGet<IWorldService>();
         SettingsPanel::LoadAllConfigs(m_Context);
+        if (ProjectManager::HasActiveProject() && !ProjectManager::GetActiveProject().projectFilePath.empty()) {
+            EditorProjectManager::RecordProjectOpened(ProjectManager::GetActiveProject().projectFilePath);
+        }
         m_EngineConfigBeforeRestart = m_Context.engineConfig;
         m_TrustedAddonsBeforeRestart = engine.GetAddons().GetTrustStore().GetTrustedIds();
 
@@ -157,7 +161,7 @@ namespace Rvelent {
             SettingsPanel::SaveEngineConfig(m_Context);
             m_Context.engine->GetAddons().GetTrustStore().Save();
             if (ProjectManager::HasActiveProject()) {
-                if (auto saveRes = ProjectManager::SaveActiveProject(); !saveRes) {
+                if (auto saveRes = EditorProjectManager::SaveActiveProject(); !saveRes) {
                     RV_ERROR("Failed to save active project before restart: {}", saveRes.error().message);
                 }
             }
@@ -301,8 +305,8 @@ namespace Rvelent {
                 return;
             }
             std::vector<FileDialogFilter> filters{{"Rvelent Project", "rproj"}};
-            const auto startDir = std::filesystem::exists(VFS::GetEngineRoot() / "Projects")
-                ? (VFS::GetEngineRoot() / "Projects")
+            const auto startDir = std::filesystem::exists(VFS::GetProjectsRoot())
+                ? VFS::GetProjectsRoot()
                 : VFS::GetEngineRoot();
 
             m_Context.engine->GetWindow().OpenFileDialog(filters, startDir, false,
@@ -427,6 +431,7 @@ namespace Rvelent {
             RV_ERROR("Failed to open project: {}", res.error().message);
             return;
         }
+        EditorProjectManager::RecordProjectOpened(ProjectManager::GetActiveProject().projectFilePath);
         BindLoadedEditorExtensions();
         m_Context.world = m_Context.simulation->GetWorld();
         const auto& proj = ProjectManager::GetActiveProject();
@@ -761,7 +766,7 @@ namespace Rvelent {
         if (ImGui::BeginMainMenuBar()) {
             if (ImGui::BeginMenu("File")) {
                 if (ImGui::MenuItem("New Project...")) {
-                    m_Context.requestedProjectTab = 1;
+                    m_Context.requestedProjectTab = 2;
                     m_Context.openProjectBrowserModal = true;
                 }
                 if (ImGui::MenuItem("Open Project Browser...")) {
