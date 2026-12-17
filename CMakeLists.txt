@@ -196,6 +196,9 @@ target_link_libraries(RvelentKernel
 if(UNIX AND NOT APPLE)
     target_link_libraries(RvelentKernel PRIVATE ${CMAKE_DL_LIBS})
 endif()
+if(WIN32)
+    target_link_libraries(RvelentKernel PRIVATE shell32 ole32)
+endif()
 
 if(RVELENT_SHIPPING)
     target_compile_definitions(RvelentKernel PUBLIC RVELENT_SHIPPING=1)

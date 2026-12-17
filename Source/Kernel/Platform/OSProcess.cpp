@@ -5,9 +5,12 @@
         #define WIN32_LEAN_AND_MEAN
     #endif
     #include <windows.h>
+    #include <shlobj.h>
 #else
     #include <dlfcn.h>
     #include <unistd.h>
+
+    #include <cstdlib>
 #endif
 
 namespace Rvelent {
@@ -144,6 +147,38 @@ namespace Rvelent {
             _exit(127);
         }
         return true;
+#endif
+    }
+
+    std::filesystem::path OSProcess::GetUserDocumentsDir() {
+#if defined(_WIN32)
+        PWSTR rawPath = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, &rawPath)) && rawPath) {
+            const std::filesystem::path docs(rawPath);
+            CoTaskMemFree(rawPath);
+            if (!docs.empty()) {
+                return docs;
+            }
+        } else if (rawPath) {
+            CoTaskMemFree(rawPath);
+        }
+
+        wchar_t profile[MAX_PATH]{};
+        const DWORD len = GetEnvironmentVariableW(L"USERPROFILE", profile, MAX_PATH);
+        if (len > 0 && len < MAX_PATH) {
+            std::filesystem::path fallback(profile);
+            fallback /= L"Documents";
+            return fallback;
+        }
+        return std::filesystem::current_path();
+#else
+        if (const char* xdgDocs = std::getenv("XDG_DOCUMENTS_DIR"); xdgDocs && *xdgDocs) {
+            return std::filesystem::path(xdgDocs);
+        }
+        if (const char* home = std::getenv("HOME"); home && *home) {
+            return std::filesystem::path(home) / "Documents";
+        }
+        return std::filesystem::current_path();
 #endif
     }
 
