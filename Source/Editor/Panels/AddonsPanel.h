@@ -17,7 +17,7 @@ namespace Rvelent {
 
     private:
         bool IsAddonChecked(const AddonRecord& record, const EditorContext& ctx) const;
-        bool CanToggleAddon(const AddonRecord& record) const;
+        bool CanToggleAddon(const AddonRecord& record, const EditorContext& ctx) const;
         void HandleAddonToggle(EditorContext& ctx, const AddonRecord& record, bool wantEnable);
 
         void DrawAddonCard(EditorContext& ctx, const AddonRecord& record);

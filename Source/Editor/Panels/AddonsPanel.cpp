@@ -10,11 +10,11 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
+#include "Interfaces/Framework/IProjectSession.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/Services/AddonManifest.h"
 #include "Kernel/Services/AddonRegistry.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
-#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 
@@ -88,19 +88,19 @@ namespace Rvelent {
             return out;
         }
 
-        bool IsPluginEnabledInProject(std::string_view id) {
-            if (!ProjectManager::HasActiveProject()) {
+        bool IsPluginEnabledInProject(const EditorContext& ctx, std::string_view id) {
+            if (!ctx.simulation || !ctx.simulation->HasActiveProject()) {
                 return false;
             }
-            const auto& enabled = ProjectManager::GetActiveProject().enabledPlugins;
+            const auto& enabled = ctx.simulation->GetActiveProject().enabledPlugins;
             return std::find(enabled.begin(), enabled.end(), id) != enabled.end();
         }
 
-        void SetPluginEnabledInProject(std::string_view id, bool enable) {
-            if (!ProjectManager::HasActiveProject()) {
+        void SetPluginEnabledInProject(EditorContext& ctx, std::string_view id, bool enable) {
+            if (!ctx.simulation || !ctx.simulation->HasActiveProject()) {
                 return;
             }
-            auto& enabled = ProjectManager::GetActiveProjectMutable().enabledPlugins;
+            auto& enabled = ctx.simulation->GetActiveProjectMutable().enabledPlugins;
             auto it = std::find(enabled.begin(), enabled.end(), id);
             if (enable && it == enabled.end()) {
                 enabled.emplace_back(id);
@@ -185,7 +185,7 @@ namespace Rvelent {
             return IsProviderSelected(m, ctx) || record.status == AddonStatus::Active;
         }
         if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project && !record.isBuiltin) {
-            return IsPluginEnabledInProject(m.id);
+            return IsPluginEnabledInProject(ctx, m.id);
         }
         if (!m.binaryStem.empty() && !record.isBuiltin) {
             return ctx.engine->GetAddons().GetTrustStore().IsTrusted(m.id);
@@ -193,7 +193,7 @@ namespace Rvelent {
         return record.status == AddonStatus::Active;
     }
 
-    bool AddonsPanel::CanToggleAddon(const AddonRecord& record) const {
+    bool AddonsPanel::CanToggleAddon(const AddonRecord& record, const EditorContext& ctx) const {
         const auto& m = record.manifest;
         if (record.status == AddonStatus::Untrusted) {
             return true;
@@ -205,7 +205,7 @@ namespace Rvelent {
             return true;
         }
         if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project && !record.isBuiltin) {
-            return ProjectManager::HasActiveProject();
+            return ctx.simulation && ctx.simulation->HasActiveProject();
         }
         return !m.binaryStem.empty() && !record.isBuiltin;
     }
@@ -242,7 +242,7 @@ namespace Rvelent {
         }
 
         if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project && !record.isBuiltin) {
-            SetPluginEnabledInProject(m.id, wantEnable);
+            SetPluginEnabledInProject(ctx, m.id, wantEnable);
             if (m.requiresRestart) {
                 ctx.restartRequired = true;
             }
@@ -404,7 +404,7 @@ namespace Rvelent {
                 const float checkH = ImGui::GetFrameHeight();
                 ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (iconSize - checkH) * 0.5f));
                 bool checked = IsAddonChecked(record, ctx);
-                const bool canToggle = CanToggleAddon(record);
+                const bool canToggle = CanToggleAddon(record, ctx);
                 if (!canToggle) {
                     ImGui::BeginDisabled();
                     ImGui::Checkbox("##Enabled", &checked);
@@ -594,7 +594,7 @@ namespace Rvelent {
                         ctx.engineConfig.activeModules[iface] = m.id;
                     }
                 } else if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project) {
-                    SetPluginEnabledInProject(m.id, true);
+                    SetPluginEnabledInProject(ctx, m.id, true);
                 }
                 if (m.requiresRestart) {
                     ctx.restartRequired = true;

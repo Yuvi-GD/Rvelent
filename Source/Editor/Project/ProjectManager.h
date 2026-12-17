@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "Interfaces/Framework/IProjectSession.h"
 #include "Kernel/Types.h"
-#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 
@@ -27,11 +27,12 @@ namespace Rvelent {
 
     /**
      * @brief Editor-only project authoring, template discovery, and tracked/recent project registry.
+     *
+     * Active project state lives in the runtime project session (IProjectSession).
      */
-    class EditorProjectManager {
+    class ProjectManager {
     public:
         static Result<void> SaveProject(const ProjectDescriptor& desc);
-        static Result<void> SaveActiveProject();
 
         static Result<ProjectDescriptor> CreateProjectFromTemplate(
             const std::filesystem::path& templateDir,

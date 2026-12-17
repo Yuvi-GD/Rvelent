@@ -12,13 +12,13 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Editor/Project/EditorProjectManager.h"
+#include "Editor/Project/ProjectManager.h"
+#include "Interfaces/Framework/IProjectSession.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
 #include "Kernel/Services/AddonSettings.h"
 #include "Runtime/Assets/AssetManager.h"
-#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 
@@ -50,8 +50,8 @@ namespace Rvelent {
                 {"defaultVSync", ctx.engineConfig.defaultVSync},
                 {"workerThreadCount", ctx.engineConfig.workerThreadCount},
             };
-            if (ProjectManager::HasActiveProject()) {
-                const auto& proj = ProjectManager::GetActiveProject();
+            if (ctx.simulation && ctx.simulation->HasActiveProject()) {
+                const auto& proj = ctx.simulation->GetActiveProject();
                 j["projName"] = proj.name;
                 j["projStartup"] = proj.startupLevel;
                 j["projGM"] = proj.gameManagerClass;
@@ -79,8 +79,8 @@ namespace Rvelent {
                 ctx.engineConfig.defaultVSync = j.value("defaultVSync", ctx.engineConfig.defaultVSync);
                 ctx.engineConfig.workerThreadCount = j.value("workerThreadCount", ctx.engineConfig.workerThreadCount);
 
-                if (ProjectManager::HasActiveProject() && j.contains("projName")) {
-                    auto& proj = ProjectManager::GetActiveProjectMutable();
+                if (ctx.simulation && ctx.simulation->HasActiveProject() && j.contains("projName")) {
+                    auto& proj = ctx.simulation->GetActiveProjectMutable();
                     proj.name = j.value("projName", proj.name);
                     proj.startupLevel = j.value("projStartup", proj.startupLevel);
                     proj.gameManagerClass = j.value("projGM", proj.gameManagerClass);
@@ -326,8 +326,8 @@ namespace Rvelent {
                     SavePreferences(ctx);
                     if (settingsReg) settingsReg->SaveKind(AddonKind::Extension);
                 } else if (m_SegmentIdx == 1) {
-                    if (ProjectManager::HasActiveProject()) {
-                        if (auto res = EditorProjectManager::SaveActiveProject(); !res) {
+                    if (ctx.simulation && ctx.simulation->HasActiveProject()) {
+                        if (auto res = ProjectManager::SaveProject(ctx.simulation->GetActiveProject()); !res) {
                             RV_ERROR("Failed to save project settings: {}", res.error().message);
                         }
                     }
@@ -444,7 +444,7 @@ namespace Rvelent {
                         drawSidebarGroup("EXTENSIONS", extItems);
                     }
                 } else if (m_SegmentIdx == 1) { // Project Settings
-                    if (!ProjectManager::HasActiveProject()) {
+                    if (!ctx.simulation || !ctx.simulation->HasActiveProject()) {
                         ImGui::TextDisabled("No active project loaded.");
                     } else {
                         // Built-in sections
@@ -669,10 +669,10 @@ namespace Rvelent {
                         }
                     }
                 } else if (m_SegmentIdx == 1) { // Project Settings
-                    if (!ProjectManager::HasActiveProject()) {
+                    if (!ctx.simulation || !ctx.simulation->HasActiveProject()) {
                         ImGui::TextDisabled("No active project loaded.");
                     } else {
-                        auto& proj = ProjectManager::GetActiveProjectMutable();
+                        auto& proj = ctx.simulation->GetActiveProjectMutable();
 
                         if (m_SelectedAddonId.empty()) {
                             if (m_SubCategoryIdx == 0 || m_SubCategoryIdx == 1) {

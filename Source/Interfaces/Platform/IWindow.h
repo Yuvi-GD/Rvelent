@@ -44,6 +44,10 @@ namespace Rvelent {
             bool allowMultiple,
             FileDialogCallback callback) = 0;
 
+        virtual void OpenFolderDialog(
+            const std::filesystem::path& defaultLocation,
+            FileDialogCallback callback) = 0;
+
         virtual uint32_t GetWidth() const = 0;
         virtual uint32_t GetHeight() const = 0;
         virtual float GetDisplayScale() const = 0;
