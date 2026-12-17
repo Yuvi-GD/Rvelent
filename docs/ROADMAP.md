@@ -22,6 +22,7 @@ This document tracks what is implemented today and which modular domains are rea
   - `Render_Diligent` (`IRenderer` D3D12 offscreen viewport consuming backend-agnostic `RenderSceneView` + `IEditorRenderBridge` via `DiligentEditorBridge`)
   - `UI_Tether` (`IUISystem` Tether ECS runtime HUD integration)
 - **Detached Runtime, Headless Program, Game & Editor:** `SimulationSession` (`ISimulationSession`) drives project/level loading and simulation identically across headless `RvelentProgram` (`--project`, `--level`, `--simulate-steps`, `--profile`, `--stack`), standalone `RvelentGame`, and decoupled dockable `RvelentEditor` (**Outliner**, **Details** with per-property Undo/Reset, **Content Browser**, **Output Log**, **Undo History**, **Settings**, and **Add-ons** with **Interfaces / Modules / Frameworks / Extensions / Plugins** tabs + **Save & Restart**).
+- **External Project Root & Editor Project Manager:** `OSProcess::GetUserDocumentsDir()` anchors `VFS::GetProjectsRoot()` at `<UserDocuments>/Rvelent Projects`. Runtime `ProjectManager` is read-only (`InspectProjectFile`, `LoadProject`, active project accessors), while Editor-only `EditorProjectManager` owns project save/create/template discovery and the gitignored `Config/Projects.json` tracked + MRU recent registry. The Project Browser exposes **Recent**, **All Projects**, and **New Project** (editable Location) tabs, and recent-list depth is configurable via `EditorPreferences::maxRecentProjects`.
 
 ---
 
@@ -41,8 +42,8 @@ This document tracks what is implemented today and which modular domains are rea
 
 ## Next PR Track (`feat/gameplay-stack`)
 
-Vertical engine milestones required to build and ship an external 3D showcase project (e.g. a Kinetic Vehicle Proving Ground in `<UserDocuments>/Rvelent/` consuming `RvelentSDK` outside the engine repository):
+Vertical engine milestones required to build and ship an external 3D showcase project (e.g. a Kinetic Vehicle Proving Ground in `<UserDocuments>/Rvelent Projects/` consuming `RvelentSDK` outside the engine repository):
 
-1. **Gate 1 — Core Simulation & Physics:** Fixed-timestep `UpdateStage::FixedSimulation`, `Scene_EnTT` transform interpolation, `Physics_Jolt`, generic add-on settings, and ECS rigidbody/collider authoring are landed; remaining work includes transient PIE reset/drop verification, `<UserDocuments>/Rvelent/` project workflow, external `.rplugin` `ISceneController` registration, and PIE gameplay input separation.
+1. **Gate 1 — Core Simulation & Physics:** Fixed-timestep `UpdateStage::FixedSimulation`, `Scene_EnTT` transform interpolation, `Physics_Jolt`, generic add-on settings, ECS rigidbody/collider authoring, and the `<UserDocuments>/Rvelent Projects/` tracked/recent project workflow are landed; remaining work includes transient PIE reset/drop verification, external `.rplugin` `ISceneController` registration, and PIE gameplay input separation.
 2. **Gate 2 — Presentation, Audio & HUD:** `Render_Diligent` directional shadows + textured glTF PBR materials, `Audio_SDL` continuous looping/pitch modulation, and `UI_Tether` live runtime HUD binding.
-3. **Gate 3 — External Flagship Proof & Shipping:** End-to-end validation of the external `<UserDocuments>/Rvelent/` game project across `RvelentEditor` (PIE), `RvelentProgram` (headless), and locked `RVELENT_SHIPPING=ON` builds.
+3. **Gate 3 — External Flagship Proof & Shipping:** End-to-end validation of the external `<UserDocuments>/Rvelent Projects/` game project across `RvelentEditor` (PIE), `RvelentProgram` (headless), and locked `RVELENT_SHIPPING=ON` builds.
