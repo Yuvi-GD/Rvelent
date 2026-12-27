@@ -4,10 +4,10 @@
 #include <string>
 #include <string_view>
 
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/IO/VFS.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Runtime/Project/ProjectSession.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/IO/VFS.h"
+#include "Core/KernelHost/RvelentEngine.h"
+#include "Core/Project/ProjectSession.h"
 
 int main(int argc, char** argv) {
     Rvelent::RvelentEngine engine;

@@ -1,11 +1,11 @@
 #include "JoltPhysicsWorld.h"
 
 #include "Interfaces/Core/IModule.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/Services/EventBus.h"
-#include "Kernel/Services/ServiceRegistry.h"
-#include "Kernel/Services/UpdateScheduler.h"
-#include "Kernel/Services/AddonSettings.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/Services/EventBus.h"
+#include "Core/Services/ServiceRegistry.h"
+#include "Core/Services/UpdateScheduler.h"
+#include "Core/Services/AddonSettings.h"
 #include "Render_Diligent/RenderDiligentService.h"
 
 namespace Rvelent {

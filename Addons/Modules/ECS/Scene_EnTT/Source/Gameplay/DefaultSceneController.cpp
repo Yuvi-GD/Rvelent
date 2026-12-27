@@ -1,5 +1,5 @@
 #include "Scene_EnTT/DefaultSceneController.h"
-#include "Kernel/Diagnostics/Log.h"
+#include "Core/Diagnostics/Log.h"
 
 namespace Rvelent {
 

@@ -11,29 +11,6 @@ if(WIN32)
 endif()
 
 if(RVELENT_BUILD_EDITOR AND NOT RVELENT_SHIPPING)
-    rv_use_thirdparty(SDL3)
-    if(NOT TARGET imgui)
-        set(_rv_imgui_srcs
-            "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui.cpp"
-            "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_demo.cpp"
-            "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_draw.cpp"
-            "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_tables.cpp"
-            "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_widgets.cpp"
-        )
-        if(RVELENT_SHARED_RUNTIME)
-            add_library(imgui SHARED ${_rv_imgui_srcs})
-            set_target_properties(imgui PROPERTIES
-                FOLDER "ThirdParty"
-                WINDOWS_EXPORT_ALL_SYMBOLS ON
-                RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
-                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
-            )
-        else()
-            add_library(imgui STATIC ${_rv_imgui_srcs})
-            set_target_properties(imgui PROPERTIES FOLDER "ThirdParty")
-        endif()
-        target_include_directories(imgui PUBLIC "${CMAKE_SOURCE_DIR}/ThirdParty/imgui")
-    endif()
     set(DILIGENT_DEAR_IMGUI_PATH "${CMAKE_SOURCE_DIR}/ThirdParty/imgui" CACHE PATH "Path to Dear ImGui docking" FORCE)
 endif()
 

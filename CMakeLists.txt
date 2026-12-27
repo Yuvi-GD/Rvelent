@@ -19,14 +19,14 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/Bin)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/Bin/Lib)
 
 # --- 2. OPTIONS ---
-set(RVELENT_RENDERER "Diligent" CACHE STRING "Active renderer module (Diligent)")
+set(RVELENT_RENDERER "Diligent" CACHE STRING "Active renderer backend (Diligent)")
 set_property(CACHE RVELENT_RENDERER PROPERTY STRINGS "Diligent")
 
 option(RVELENT_BUILD_EDITOR   "Build RvelentEditor executable" ON)
 option(RVELENT_BUILD_GAME     "Build standalone RvelentGame executable" ON)
 option(RVELENT_BUILD_PROGRAM  "Build minimal headless RvelentProgram executable" ON)
-option(RVELENT_ENABLE_TETHER  "Enable UI_Tether runtime UI module" ON)
-option(RVELENT_SHARED_RUNTIME "Build RvelentKernel/Runtime as shared libraries (enables dynamic add-ons)" OFF)
+option(RVELENT_ENABLE_TETHER  "Enable Game UI (Tether) module" ON)
+option(RVELENT_SHARED_RUNTIME "Build RvelentCore as a shared library (enables dynamic add-ons)" OFF)
 option(RVELENT_SHIPPING       "Shipping security lock: disable external dynamic add-on discovery" OFF)
 
 # --- 3. GLOBAL THIRDPARTY LOADER (Single submodule root in ThirdParty/) ---
@@ -41,13 +41,36 @@ macro(rv_use_thirdparty name)
     endif()
 endmacro()
 
-# Pure Kernel & Interfaces minimal dependencies (zero EnTT/SDL/GPU/ImGui)
+# Core dependencies (SDL3 headers remain strictly private inside Core/Platform/*.cpp)
 rv_use_thirdparty(spdlog)
 rv_use_thirdparty(glm)
+rv_use_thirdparty(SDL3)
 
-# --- 3.5 ADD-ON MANIFEST LOOKUP ---
-# Unified .raddon manifest format; kind metadata ("Module" | "Framework" | "Plugin" | "Extension")
-# drives filtering and dependency direction validation at runtime.
+# Dear ImGui is owned by the Editor (defined before add-ons so optional editor bridges can link it).
+if(RVELENT_BUILD_EDITOR AND NOT RVELENT_SHIPPING)
+    set(_rv_imgui_srcs
+        "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui.cpp"
+        "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_demo.cpp"
+        "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_draw.cpp"
+        "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_tables.cpp"
+        "${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_widgets.cpp"
+    )
+    if(RVELENT_SHARED_RUNTIME)
+        add_library(imgui SHARED ${_rv_imgui_srcs})
+        set_target_properties(imgui PROPERTIES
+            FOLDER "ThirdParty"
+            WINDOWS_EXPORT_ALL_SYMBOLS ON
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
+        )
+    else()
+        add_library(imgui STATIC ${_rv_imgui_srcs})
+        set_target_properties(imgui PROPERTIES FOLDER "ThirdParty")
+    endif()
+    target_include_directories(imgui PUBLIC "${CMAKE_SOURCE_DIR}/ThirdParty/imgui")
+endif()
+
+# --- 3.5 ADD-ON MANIFEST LOOKUP (.raddon) ---
 function(rv_find_addon_dir addon_root addon_name out_dir_var)
     file(GLOB_RECURSE _rv_addon_manifests CONFIGURE_DEPENDS
         "${addon_root}/*/${addon_name}.raddon"
@@ -61,24 +84,17 @@ function(rv_find_addon_dir addon_root addon_name out_dir_var)
     endif()
 endfunction()
 
-# --- 4. RVELENT KERNEL & RUNTIME LIBRARIES ---
-file(GLOB_RECURSE KERNEL_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/Source/Kernel/*.cpp"
-    "${CMAKE_SOURCE_DIR}/Source/Kernel/*.h"
+# --- 4. RVELENT CORE LIBRARY (Merged Kernel + Runtime + Private SDL3 Platform) ---
+file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Core/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Core/*.h"
 )
 
 file(GLOB_RECURSE INTERFACE_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Source/Interfaces/*.h"
 )
 
-file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/Source/Runtime/*.cpp"
-    "${CMAKE_SOURCE_DIR}/Source/Runtime/*.h"
-)
-# Launch/ holds the standalone game entry point (linked only into RvelentGame).
-list(FILTER RUNTIME_SOURCES EXCLUDE REGEX ".*/Runtime/Launch/.*")
-
-set(STATIC_ADDON_NAMES "Threading_Default" "Scene_EnTT" "Platform_SDL" "Assets_glTF" "Audio_SDL" "Physics_Jolt")
+set(STATIC_ADDON_NAMES "Threading_Default" "Scene_EnTT" "Assets_glTF" "Audio_SDL" "Physics_Jolt")
 if(RVELENT_RENDERER STREQUAL "Diligent")
     list(APPEND STATIC_ADDON_NAMES "Render_Diligent")
 endif()
@@ -105,39 +121,28 @@ if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
             message(WARNING "Static add-on '${addon_name}' not found under Addons/")
         endif()
     endforeach()
-    list(APPEND RUNTIME_SOURCES ${STATIC_ADDON_SOURCES})
+    list(APPEND CORE_SOURCES ${STATIC_ADDON_SOURCES})
 else()
-    list(FILTER RUNTIME_SOURCES EXCLUDE REGEX ".*/Runtime/Core/BuiltinModules\\.(cpp|h)")
+    list(FILTER CORE_SOURCES EXCLUDE REGEX ".*/Core/Services/BuiltinModules\\.(cpp|h)")
 endif()
 
 if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
-    add_library(RvelentKernel SHARED ${KERNEL_SOURCES} ${INTERFACE_HEADERS})
-    target_compile_definitions(RvelentKernel
+    add_library(RvelentCore SHARED ${CORE_SOURCES} ${INTERFACE_HEADERS})
+    target_compile_definitions(RvelentCore
         PUBLIC  RVELENT_BUILD_SHARED=1
-        PRIVATE RVELENT_KERNEL_EXPORTS=1
+        PRIVATE RVELENT_CORE_EXPORTS=1
     )
     if(WIN32)
-        set_target_properties(RvelentKernel PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
-    endif()
-
-    add_library(RvelentRuntime SHARED ${RUNTIME_SOURCES})
-    target_compile_definitions(RvelentRuntime
-        PRIVATE RVELENT_RUNTIME_EXPORTS=1
-    )
-    if(WIN32)
-        set_target_properties(RvelentRuntime PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        set_target_properties(RvelentCore PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
     endif()
 else()
-    add_library(RvelentKernel STATIC ${KERNEL_SOURCES} ${INTERFACE_HEADERS})
-    add_library(RvelentRuntime STATIC ${RUNTIME_SOURCES})
+    add_library(RvelentCore STATIC ${CORE_SOURCES} ${INTERFACE_HEADERS})
 endif()
 
-source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${KERNEL_SOURCES} ${INTERFACE_HEADERS})
-source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${RUNTIME_SOURCES})
-set_target_properties(RvelentKernel PROPERTIES FOLDER "Rvelent")
-set_target_properties(RvelentRuntime PROPERTIES FOLDER "Rvelent")
+source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${CORE_SOURCES} ${INTERFACE_HEADERS})
+set_target_properties(RvelentCore PROPERTIES FOLDER "Rvelent")
 
-target_include_directories(RvelentKernel
+target_include_directories(RvelentCore
     PUBLIC
         ${CMAKE_SOURCE_DIR}
         ${CMAKE_SOURCE_DIR}/Source
@@ -145,39 +150,31 @@ target_include_directories(RvelentKernel
         "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
 )
 
-target_link_libraries(RvelentKernel
+target_link_libraries(RvelentCore
     PUBLIC
         spdlog::spdlog
         glm::glm
+    PRIVATE
+        SDL3::SDL3
 )
 if(UNIX AND NOT APPLE)
-    target_link_libraries(RvelentKernel PRIVATE ${CMAKE_DL_LIBS})
+    target_link_libraries(RvelentCore PRIVATE ${CMAKE_DL_LIBS})
 endif()
 if(WIN32)
-    target_link_libraries(RvelentKernel PRIVATE shell32 ole32)
+    target_link_libraries(RvelentCore PRIVATE shell32 ole32)
 endif()
 
 if(RVELENT_SHIPPING)
-    target_compile_definitions(RvelentKernel PUBLIC RVELENT_SHIPPING=1)
+    target_compile_definitions(RvelentCore PUBLIC RVELENT_SHIPPING=1)
 endif()
 
-target_include_directories(RvelentRuntime
-    PRIVATE
-        "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
-)
-
-target_link_libraries(RvelentRuntime
-    PUBLIC
-        RvelentKernel
-)
-
 if(STATIC_ADDON_PUBLIC_INCLUDES)
-    target_include_directories(RvelentRuntime PUBLIC ${STATIC_ADDON_PUBLIC_INCLUDES})
+    target_include_directories(RvelentCore PUBLIC ${STATIC_ADDON_PUBLIC_INCLUDES})
 endif()
 
 # Standalone SDK target for external .raddon binaries
 add_library(RvelentSDK INTERFACE)
-target_link_libraries(RvelentSDK INTERFACE RvelentRuntime RvelentKernel)
+target_link_libraries(RvelentSDK INTERFACE RvelentCore)
 
 # --- 5. ADD-ONS (Unified .raddon discovery) ---
 function(rv_configure_addon_from_dir addon_dir addon_name target_name)
@@ -194,7 +191,7 @@ if(NOT RVELENT_SHARED_RUNTIME OR RVELENT_SHIPPING)
     foreach(addon_name IN LISTS STATIC_ADDON_NAMES)
         rv_find_addon_dir("${CMAKE_SOURCE_DIR}/Addons" "${addon_name}" addon_dir)
         if(addon_dir)
-            rv_configure_addon_from_dir("${addon_dir}" "${addon_name}" RvelentRuntime)
+            rv_configure_addon_from_dir("${addon_dir}" "${addon_name}" RvelentCore)
         endif()
     endforeach()
 else()
@@ -254,7 +251,7 @@ if(RVELENT_BUILD_EDITOR)
 
     target_link_libraries(RvelentEditor
         PRIVATE
-            RvelentRuntime
+            RvelentCore
             imgui
     )
 
@@ -263,22 +260,22 @@ endif()
 
 # --- 7. APPLICATIONS: RVELENT GAME ---
 if(RVELENT_BUILD_GAME)
-    file(GLOB_RECURSE LAUNCH_SOURCES CONFIGURE_DEPENDS
-        "${CMAKE_SOURCE_DIR}/Source/Runtime/Launch/*.cpp"
-        "${CMAKE_SOURCE_DIR}/Source/Runtime/Launch/*.h"
+    file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/Source/Game/*.cpp"
+        "${CMAKE_SOURCE_DIR}/Source/Game/*.h"
     )
 
-    add_executable(RvelentGame ${LAUNCH_SOURCES})
-    source_group(TREE "${CMAKE_SOURCE_DIR}/Source" FILES ${LAUNCH_SOURCES})
+    add_executable(RvelentGame ${GAME_SOURCES})
+    source_group(TREE "${CMAKE_SOURCE_DIR}/Source" FILES ${GAME_SOURCES})
     set_target_properties(RvelentGame PROPERTIES
         FOLDER "Rvelent"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
         VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:RvelentGame>"
     )
-    target_link_libraries(RvelentGame PRIVATE RvelentRuntime)
+    target_link_libraries(RvelentGame PRIVATE RvelentCore)
 endif()
 
-# --- 8. APPLICATIONS: RVELENT PROGRAM (Minimal Headless Kernel & Simulation Host) ---
+# --- 8. APPLICATIONS: RVELENT PROGRAM (Minimal Headless Host for CI / AI / MCP) ---
 if(RVELENT_BUILD_PROGRAM)
     file(GLOB_RECURSE PROGRAM_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/Source/Program/*.cpp"
@@ -292,28 +289,19 @@ if(RVELENT_BUILD_PROGRAM)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin"
         VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:RvelentProgram>"
     )
-    target_link_libraries(RvelentProgram PRIVATE RvelentRuntime)
+    target_link_libraries(RvelentProgram PRIVATE RvelentCore)
 endif()
 
 # --- 9. VERSIONED ENGINE SDK INSTALL (COMPONENT RvelentSDK) ---
-# Normal preset builds still emit to Bin/ and Bin/Lib/; this only populates the
-# configured prefix when `cmake --install` is invoked explicitly.
 if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
     include(CMakePackageConfigHelpers)
 
-    set(RVELENT_SDK_TARGETS RvelentKernel RvelentRuntime)
-    if(TARGET Scene_EnTT)
-        list(APPEND RVELENT_SDK_TARGETS Scene_EnTT)
-    endif()
-    if(TARGET Render_Diligent)
-        list(APPEND RVELENT_SDK_TARGETS Render_Diligent)
-    endif()
-    if(TARGET Audio_SDL)
-        list(APPEND RVELENT_SDK_TARGETS Audio_SDL)
-    endif()
-    if(TARGET Physics_Jolt)
-        list(APPEND RVELENT_SDK_TARGETS Physics_Jolt)
-    endif()
+    set(RVELENT_SDK_TARGETS RvelentCore)
+    foreach(rv_addon Scene_EnTT Render_Diligent Audio_SDL Physics_Jolt)
+        if(TARGET ${rv_addon})
+            list(APPEND RVELENT_SDK_TARGETS ${rv_addon})
+        endif()
+    endforeach()
     install(TARGETS ${RVELENT_SDK_TARGETS}
         RUNTIME DESTINATION "bin/$<CONFIG>" COMPONENT RvelentSDK
         LIBRARY DESTINATION "lib/$<CONFIG>" COMPONENT RvelentSDK
@@ -325,7 +313,7 @@ if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
     install(FILES $<TARGET_FILE:glm>
         DESTINATION "lib/$<CONFIG>" RENAME glm.lib COMPONENT RvelentSDK)
 
-    foreach(rv_sdk_dir Kernel Interfaces Runtime)
+    foreach(rv_sdk_dir Core Interfaces)
         install(DIRECTORY "${CMAKE_SOURCE_DIR}/Source/${rv_sdk_dir}"
             DESTINATION "include/Source"
             COMPONENT RvelentSDK

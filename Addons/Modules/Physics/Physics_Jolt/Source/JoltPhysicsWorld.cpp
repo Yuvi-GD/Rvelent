@@ -18,8 +18,8 @@
 #include <thread>
 #include <nlohmann/json.hpp>
 
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/IO/VFS.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/IO/VFS.h"
 #include "Render_Diligent/RenderDiligentService.h"
 
 namespace Rvelent {

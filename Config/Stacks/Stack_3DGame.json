@@ -4,7 +4,6 @@
   "fixedTickRateHz": 60.0,
   "allowedAddons": [
     "Threading_Default",
-    "Platform_SDL",
     "Render_Diligent",
     "Audio_SDL",
     "UI_Tether",
@@ -14,7 +13,6 @@
   ],
   "requiredAddons": [
     "Threading_Default",
-    "Platform_SDL",
     "Render_Diligent",
     "Audio_SDL",
     "Physics_Jolt",

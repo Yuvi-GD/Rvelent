@@ -17,9 +17,9 @@
 #include "Editor/Components/PropertyGrid.h"
 #include "Editor/Core/EditorWidgets.h"
 #include "Editor/Project/ProjectManager.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/IO/VFS.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/IO/VFS.h"
+#include "Core/KernelHost/RvelentEngine.h"
 
 namespace Rvelent {
 

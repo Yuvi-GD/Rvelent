@@ -11,7 +11,7 @@
 #include "Editor/Project/ProjectModal.h"
 #include "Interfaces/Editor/IEditorExtension.h"
 #include "Interfaces/Editor/IEditorPanel.h"
-#include "Kernel/KernelHost/Layer.h"
+#include "Core/KernelHost/Layer.h"
 
 namespace Rvelent {
 

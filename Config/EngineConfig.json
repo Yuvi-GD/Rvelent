@@ -2,12 +2,10 @@
   "activeModules": {
     "IAssetImporter": "Assets_glTF",
     "IAudioService": "Audio_SDL",
-    "IInputSystem": "Platform_SDL",
     "IJobSystem": "Threading_Default",
     "IPhysicsWorld": "Physics_Jolt",
     "IRenderer": "Render_Diligent",
-    "IUISystem": "UI_Tether",
-    "IWindow": "Platform_SDL"
+    "IUISystem": "UI_Tether"
   },
   "addonBackends": {
     "Render_Diligent": "Diligent",

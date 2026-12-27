@@ -1,10 +1,10 @@
 #include "Addons/Modules/Rendering/Render_Diligent/Source/DiligentEditorBridge.h"
 #include "Addons/Modules/Rendering/Render_Diligent/Source/DiligentRenderer.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/Services/ServiceRegistry.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/Services/ServiceRegistry.h"
 #include "Interfaces/Assets/IAssetImporter.h"
 #include "Interfaces/Core/IModule.h"
-#include "Interfaces/Platform/IWindow.h"
+#include "Core/Platform/PlatformWindow.h"
 
 namespace Rvelent {
 
@@ -19,15 +19,15 @@ namespace Rvelent {
                 .version = "0.1.0",
                 .scope = ModuleScope::EngineRuntime,
                 .provides = {"IRenderer"},
-                .dependsOn = {"Platform_SDL"},
+                .dependsOn = {},
             };
             return kDesc;
         }
 
         Result<void> Startup(IModuleHost& host) override {
-            auto* window = host.GetServices().TryGet<IWindow>();
+            PlatformWindow* window = host.GetPlatformWindow();
             if (!window || !window->GetNativeHandle()) {
-                return std::unexpected(Error{"DiligentRenderModule requires a valid IWindow service"});
+                return std::unexpected(Error{"DiligentRenderModule requires a valid PlatformWindow"});
             }
 
             auto renderer = CreateScope<DiligentRenderer>();

@@ -1,7 +1,7 @@
 #include "Scene_EnTT/SceneControllerBase.h"
 #include "Interfaces/Framework/IWorldService.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/IO/VFS.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/IO/VFS.h"
 
 namespace Rvelent {
 

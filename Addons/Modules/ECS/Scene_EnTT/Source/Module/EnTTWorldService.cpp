@@ -9,8 +9,8 @@
 #include "Scene_EnTT/SceneSerializer.h"
 #include "Scene_EnTT/SceneSystem.h"
 #include "Physics_Jolt/PhysicsWorld.h"
-#include "Kernel/Services/ServiceRegistry.h"
-#include "Kernel/Services/UpdateScheduler.h"
+#include "Core/Services/ServiceRegistry.h"
+#include "Core/Services/UpdateScheduler.h"
 
 namespace Rvelent {
 

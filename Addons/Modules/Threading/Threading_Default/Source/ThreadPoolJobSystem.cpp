@@ -1,5 +1,5 @@
 #include "Addons/Modules/Threading/Threading_Default/Source/ThreadPoolJobSystem.h"
-#include "Kernel/Diagnostics/Log.h"
+#include "Core/Diagnostics/Log.h"
 
 #include <algorithm>
 

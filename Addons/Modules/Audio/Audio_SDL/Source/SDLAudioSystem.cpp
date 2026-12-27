@@ -8,8 +8,8 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/IO/VFS.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/IO/VFS.h"
 #include "Interfaces/Framework/IWorldService.h"
 
 namespace Rvelent {

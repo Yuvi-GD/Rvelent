@@ -6,8 +6,8 @@
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
-#include "Interfaces/Platform/IWindow.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Core/Platform/PlatformWindow.h"
+#include "Core/KernelHost/RvelentEngine.h"
 
 namespace Rvelent {
 
@@ -18,7 +18,7 @@ namespace Rvelent {
             return kTotalW;
         }
 
-        IWindow* window = engine->GetServices().TryGet<IWindow>();
+        PlatformWindow* window = engine->TryGetWindow();
         if (!window) {
             return kTotalW;
         }

@@ -1,5 +1,5 @@
 #include "Addons/Modules/Assets/Assets_glTF/Source/GltfAssetImporter.h"
-#include "Kernel/Services/ServiceRegistry.h"
+#include "Core/Services/ServiceRegistry.h"
 #include "Interfaces/Core/IModule.h"
 
 namespace Rvelent {

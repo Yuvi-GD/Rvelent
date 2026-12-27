@@ -1,5 +1,5 @@
 #include "Scene_EnTT/SceneSerializer.h"
-#include "Kernel/Diagnostics/Log.h"
+#include "Core/Diagnostics/Log.h"
 #include "Scene_EnTT/Components.h"
 #include "Scene_EnTT/Scene.h"
 

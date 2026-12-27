@@ -24,13 +24,13 @@ set(_Rvelent_lib "${_Rvelent_prefix}/lib")
 set(_Rvelent_configs "")
 foreach(_cfg Debug Release RelWithDebInfo MinSizeRel)
     if(WIN32)
-        set(_kernel_implib "${_Rvelent_lib}/${_cfg}/RvelentKernel.lib")
-        set(_kernel_runtime "${_Rvelent_bin}/${_cfg}/RvelentKernel.dll")
+        set(_core_implib "${_Rvelent_lib}/${_cfg}/RvelentCore.lib")
+        set(_core_runtime "${_Rvelent_bin}/${_cfg}/RvelentCore.dll")
     else()
-        set(_kernel_implib "${_Rvelent_lib}/${_cfg}/${CMAKE_SHARED_LIBRARY_PREFIX}RvelentKernel${CMAKE_SHARED_LIBRARY_SUFFIX}")
-        set(_kernel_runtime "${_kernel_implib}")
+        set(_core_implib "${_Rvelent_lib}/${_cfg}/${CMAKE_SHARED_LIBRARY_PREFIX}RvelentCore${CMAKE_SHARED_LIBRARY_SUFFIX}")
+        set(_core_runtime "${_core_implib}")
     endif()
-    if(EXISTS "${_kernel_implib}" AND EXISTS "${_kernel_runtime}")
+    if(EXISTS "${_core_implib}" AND EXISTS "${_core_runtime}")
         list(APPEND _Rvelent_configs "${_cfg}")
     endif()
 endforeach()
@@ -104,19 +104,15 @@ set_target_properties(Rvelent::EnTT PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/ThirdParty/EnTT"
     INTERFACE_COMPILE_DEFINITIONS "ENTT_USE_ATOMIC=1")
 
-_rvelent_import_shared(Rvelent::Kernel RvelentKernel)
-set_target_properties(Rvelent::Kernel PROPERTIES
+_rvelent_import_shared(Rvelent::Core RvelentCore)
+set_target_properties(Rvelent::Core PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include};${_Rvelent_include}/Source"
     INTERFACE_COMPILE_DEFINITIONS "RVELENT_BUILD_SHARED=1"
     INTERFACE_LINK_LIBRARIES "Rvelent::spdlog;Rvelent::glm")
 
-_rvelent_import_shared(Rvelent::Runtime RvelentRuntime)
-set_target_properties(Rvelent::Runtime PROPERTIES
-    INTERFACE_LINK_LIBRARIES "Rvelent::Kernel")
-
 add_library(Rvelent::SDK INTERFACE IMPORTED)
 set_target_properties(Rvelent::SDK PROPERTIES
-    INTERFACE_LINK_LIBRARIES "Rvelent::Runtime;Rvelent::Kernel")
+    INTERFACE_LINK_LIBRARIES "Rvelent::Core")
 
 _rvelent_import_shared(Rvelent::Scene_EnTT Scene_EnTT)
 set_target_properties(Rvelent::Scene_EnTT PROPERTIES

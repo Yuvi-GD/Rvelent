@@ -4,13 +4,15 @@
 #include <string_view>
 #include <vector>
 
-#include "Kernel/Export.h"
-#include "Kernel/Types.h"
-#include "Interfaces/Platform/IWindow.h"
+#include "Core/Export.h"
+#include "Core/Types.h"
+#include "Core/Platform/PlatformWindow.h"
 
 namespace Rvelent {
 
     class EventBus;
+    class PlatformInput;
+    class PlatformWindow;
     class ServiceRegistry;
     class UpdateScheduler;
 
@@ -91,6 +93,8 @@ namespace Rvelent {
         virtual UpdateScheduler& GetScheduler() = 0;
         virtual EventBus& GetEventBus() = 0;
         virtual const WindowProps& GetBootWindowProps() const = 0;
+        virtual PlatformWindow* GetPlatformWindow() const = 0;
+        virtual PlatformInput* GetPlatformInput() const = 0;
         virtual bool IsShippingBuild() const = 0;
         virtual bool IsHeadlessBoot() const = 0;
     };

@@ -5,7 +5,7 @@
 
 #include <glm/glm.hpp>
 
-#include "Kernel/InterfaceId.h"
+#include "Core/InterfaceId.h"
 
 namespace Rvelent {
 

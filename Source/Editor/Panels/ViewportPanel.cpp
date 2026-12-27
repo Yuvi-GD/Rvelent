@@ -6,8 +6,8 @@
 #include "Interfaces/Framework/IWorldService.h"
 #include "Interfaces/Render/IRenderer.h"
 #include "Interfaces/UI/IUISystem.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Kernel/Services/EventBus.h"
+#include "Core/KernelHost/RvelentEngine.h"
+#include "Core/Services/EventBus.h"
 
 namespace Rvelent {
 

@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "Interfaces/Framework/IProjectSession.h"
-#include "Kernel/Types.h"
+#include "Core/Types.h"
 
 namespace Rvelent {
 

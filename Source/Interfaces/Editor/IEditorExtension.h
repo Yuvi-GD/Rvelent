@@ -6,8 +6,8 @@
 #include <string_view>
 
 #include "Interfaces/Core/IModule.h"
-#include "Kernel/Export.h"
-#include "Kernel/Types.h"
+#include "Core/Export.h"
+#include "Core/Types.h"
 
 namespace Rvelent {
 

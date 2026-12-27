@@ -17,7 +17,7 @@ namespace Rvelent {
         DiligentEditorBridge();
         ~DiligentEditorBridge() override;
 
-        bool Initialize(IWindow& window, IRenderer& renderer) override;
+        bool Initialize(PlatformWindow& window, IRenderer& renderer) override;
         void NewFrame(uint32_t width, uint32_t height) override;
         void Render(IRenderer& renderer) override;
         void ProcessRawEvent(const void* nativeEvent) override;

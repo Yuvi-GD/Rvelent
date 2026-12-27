@@ -14,6 +14,6 @@
   "scope": "EngineRuntime",
   "editorOnly": false,
   "provides": ["IRenderer"],
-  "dependsOn": ["Platform_SDL"],
+  "dependsOn": [],
   "capabilities": ["gpu"]
 }

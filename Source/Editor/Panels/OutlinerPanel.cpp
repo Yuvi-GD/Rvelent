@@ -7,8 +7,8 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Kernel/Services/EventBus.h"
+#include "Core/KernelHost/RvelentEngine.h"
+#include "Core/Services/EventBus.h"
 
 namespace Rvelent {
 

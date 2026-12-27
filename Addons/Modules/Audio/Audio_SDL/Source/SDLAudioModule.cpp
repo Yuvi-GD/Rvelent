@@ -2,9 +2,9 @@
 
 #include "Interfaces/Core/IModule.h"
 #include "Interfaces/Framework/IWorldService.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/Services/ServiceRegistry.h"
-#include "Kernel/Services/UpdateScheduler.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/Services/ServiceRegistry.h"
+#include "Core/Services/UpdateScheduler.h"
 
 namespace Rvelent {
 

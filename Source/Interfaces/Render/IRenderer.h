@@ -5,8 +5,8 @@
 #include <string_view>
 
 #include "Interfaces/Render/RenderSceneView.h"
-#include "Kernel/InterfaceId.h"
-#include "Kernel/Types.h"
+#include "Core/InterfaceId.h"
+#include "Core/Types.h"
 
 namespace Rvelent {
 

@@ -15,11 +15,11 @@
 #include "Editor/Core/EditorWidgets.h"
 #include "Editor/Project/ProjectManager.h"
 #include "Interfaces/Framework/IProjectSession.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/IO/VFS.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Kernel/Services/AddonSettings.h"
-#include "Runtime/Assets/AssetManager.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/IO/VFS.h"
+#include "Core/KernelHost/RvelentEngine.h"
+#include "Core/Services/AddonSettings.h"
+#include "Core/Assets/AssetManager.h"
 
 namespace Rvelent {
 

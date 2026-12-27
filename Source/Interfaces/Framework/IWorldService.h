@@ -10,13 +10,13 @@
 
 #include "Interfaces/Assets/MeshData.h"
 #include "Interfaces/Render/RenderSceneView.h"
-#include "Kernel/InterfaceId.h"
-#include "Kernel/Types.h"
+#include "Core/InterfaceId.h"
+#include "Core/Types.h"
 
 namespace Rvelent {
 
     class EventBus;
-    class IInputSystem;
+    class PlatformInput;
     class IUISystem;
     class IWorldService;
 
@@ -122,7 +122,7 @@ namespace Rvelent {
     struct WorldPlayContext {
         IWorldService* world = nullptr;
         EventBus* events = nullptr;
-        IInputSystem* input = nullptr;
+        PlatformInput* input = nullptr;
         IUISystem* ui = nullptr;
         bool isPIE = false;
         std::string projectStartupLevel;

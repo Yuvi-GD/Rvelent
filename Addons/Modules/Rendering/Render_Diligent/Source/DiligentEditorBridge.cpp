@@ -11,7 +11,7 @@
 #include <Graphics/GraphicsEngine/interface/RenderDevice.h>
 #include <Graphics/GraphicsEngine/interface/SwapChain.h>
 
-#include "Interfaces/Platform/IWindow.h"
+#include "Core/Platform/PlatformWindow.h"
 #include "Interfaces/Render/IRenderer.h"
 
 namespace Rvelent {
@@ -22,7 +22,7 @@ namespace Rvelent {
         Shutdown();
     }
 
-    bool DiligentEditorBridge::Initialize(IWindow& window, IRenderer& renderer) {
+    bool DiligentEditorBridge::Initialize(PlatformWindow& window, IRenderer& renderer) {
         Shutdown();
 
         auto* sdlWindow = static_cast<SDL_Window*>(window.GetNativeWindow());
@@ -80,7 +80,7 @@ namespace Rvelent {
 namespace Rvelent {
     DiligentEditorBridge::DiligentEditorBridge() = default;
     DiligentEditorBridge::~DiligentEditorBridge() = default;
-    bool DiligentEditorBridge::Initialize(IWindow&, IRenderer&) { return false; }
+    bool DiligentEditorBridge::Initialize(PlatformWindow&, IRenderer&) { return false; }
     void DiligentEditorBridge::NewFrame(uint32_t, uint32_t) {}
     void DiligentEditorBridge::Render(IRenderer&) {}
     void DiligentEditorBridge::ProcessRawEvent(const void*) {}

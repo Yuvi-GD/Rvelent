@@ -12,10 +12,10 @@
 #include "Editor/Components/PropertyGrid.h"
 #include "Editor/Core/EditorWidgets.h"
 #include "Interfaces/Framework/IProjectSession.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/Services/AddonManifest.h"
-#include "Kernel/Services/AddonRegistry.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/Services/AddonManifest.h"
+#include "Core/Services/AddonRegistry.h"
+#include "Core/KernelHost/RvelentEngine.h"
 
 namespace Rvelent {
 

@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 #include "Interfaces/Framework/IWorldService.h"
-#include "Kernel/Types.h"
+#include "Core/Types.h"
 
 namespace Rvelent {
 
