@@ -34,6 +34,7 @@ namespace Rvelent {
         bool defaultVSync = true;
         int32_t workerThreadCount = 0; // 0 = Auto
         std::map<std::string, std::string> activeModules;
+        std::map<std::string, std::string> addonBackends;
         std::vector<std::string> disabledAddons;
     };
 

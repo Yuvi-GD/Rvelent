@@ -6,8 +6,7 @@
     "Threading_Default",
     "Assets_glTF",
     "Physics_Jolt",
-    "Scene_EnTT",
-    "Sample_GameFramework"
+    "Scene_EnTT"
   ],
   "requiredAddons": [
     "Threading_Default",

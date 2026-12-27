@@ -76,8 +76,7 @@ namespace Rvelent {
         std::string_view version = "0.1.0";
         ModuleScope scope = ModuleScope::EngineRuntime;
         std::vector<std::string_view> provides;
-        std::vector<std::string_view> requiresModules;
-        std::vector<std::string_view> requiresInterfaces;
+        std::vector<std::string_view> dependsOn;
     };
 
     /**

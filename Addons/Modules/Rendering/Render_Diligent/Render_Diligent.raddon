@@ -1,15 +1,19 @@
 {
   "abiVersion": 2,
   "id": "Render_Diligent",
-  "name": "Diligent Engine Renderer",
+  "name": "Renderer",
+  "kind": "Module",
+  "backend": "Diligent",
+  "availableBackends": ["Diligent"],
   "version": "0.1.0",
   "author": "Rvelent",
   "category": "Rendering",
   "tags": ["D3D12", "Offscreen", "Hardware"],
   "requiresRestart": true,
-  "description": "Cross-platform hardware GPU renderer powered by Diligent Engine.",
+  "description": "Cross-platform hardware GPU renderer.",
   "scope": "EngineRuntime",
+  "editorOnly": false,
   "provides": ["IRenderer"],
-  "requiresInterfaces": ["IWindow"],
+  "dependsOn": ["Platform_SDL"],
   "capabilities": ["gpu"]
 }

@@ -19,7 +19,7 @@ namespace Rvelent {
                 .version = "0.1.0",
                 .scope = ModuleScope::EngineRuntime,
                 .provides = {"IRenderer"},
-                .requiresInterfaces = {"IWindow"},
+                .dependsOn = {"Platform_SDL"},
             };
             return kDesc;
         }

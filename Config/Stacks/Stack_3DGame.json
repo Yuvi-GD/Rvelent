@@ -1,6 +1,6 @@
 {
   "name": "Stack_3DGame",
-  "description": "Opinionated 3D game runtime stack (Scene_EnTT, SDL3, Diligent, Tether, Threading, glTF, Sample_GameFramework).",
+  "description": "Opinionated 3D game runtime stack (Scene_EnTT, SDL3, Diligent, Tether, Threading, glTF, Physics_Jolt).",
   "fixedTickRateHz": 60.0,
   "allowedAddons": [
     "Threading_Default",
@@ -10,8 +10,7 @@
     "UI_Tether",
     "Assets_glTF",
     "Physics_Jolt",
-    "Scene_EnTT",
-    "Sample_GameFramework"
+    "Scene_EnTT"
   ],
   "requiredAddons": [
     "Threading_Default",

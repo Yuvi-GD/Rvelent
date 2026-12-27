@@ -1,10 +1,15 @@
 {
   "abiVersion": 2,
   "id": "Assets_glTF",
-  "name": "glTF 2.0 & OBJ Mesh Importer",
+  "name": "Assets",
+  "kind": "Module",
+  "backend": "glTF",
+  "availableBackends": ["glTF"],
   "version": "0.1.0",
   "category": "Assets",
   "description": "Imports .gltf, .glb, and .obj 3D scenes into Z-Up MeshData.",
   "scope": "EngineRuntime",
-  "provides": ["IAssetImporter"]
+  "editorOnly": false,
+  "provides": ["IAssetImporter"],
+  "dependsOn": []
 }

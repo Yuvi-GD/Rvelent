@@ -180,11 +180,6 @@ if(_Rvelent_physics_jolt_found)
         INTERFACE_LINK_LIBRARIES "Rvelent::SDK;Rvelent::glm")
 endif()
 
-add_library(Rvelent::Sample_TelemetryBridge INTERFACE IMPORTED)
-set_target_properties(Rvelent::Sample_TelemetryBridge PROPERTIES
-    INTERFACE_INCLUDE_DIRECTORIES "${_Rvelent_include}/Addons/Interfaces/Sample_TelemetryBridge"
-    INTERFACE_LINK_LIBRARIES "Rvelent::Kernel")
-
 include("${CMAKE_CURRENT_LIST_DIR}/RvelentAddons.cmake")
 
 check_required_components(Rvelent)

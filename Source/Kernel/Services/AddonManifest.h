@@ -13,12 +13,31 @@
 namespace Rvelent {
 
     enum class AddonKind : uint8_t {
-        Interface = 0, // .rinterface (Multi-file abstract contract / bridge specification)
-        Module,        // .rmodule (Engine backend / library driver)
-        Framework,     // .rframework (Engine subsystem built on Modules & Interfaces)
-        Plugin,        // .rplugin (Game/Project runtime feature or integration)
-        Extension      // .rextension (Editor-only or runtime tool/bridge)
+        Module = 0, // Layer 2 capability driver (e.g. Renderer, Physics, Audio, Assets, GameUI)
+        Framework,  // Layer 3 domain/game rules built on Modules (e.g. Scene)
+        Plugin,     // Layer 3+ game/project feature or integration
+        Extension   // Layer 3+ Editor-only tool or workflow extension
     };
+
+    inline constexpr uint8_t AddonKindRank(AddonKind kind) {
+        switch (kind) {
+            case AddonKind::Module:    return 1;
+            case AddonKind::Framework: return 2;
+            case AddonKind::Plugin:    return 3;
+            case AddonKind::Extension: return 3;
+        }
+        return 1;
+    }
+
+    inline constexpr const char* AddonKindToString(AddonKind kind) {
+        switch (kind) {
+            case AddonKind::Module:    return "Module";
+            case AddonKind::Framework: return "Framework";
+            case AddonKind::Plugin:    return "Plugin";
+            case AddonKind::Extension: return "Extension";
+        }
+        return "Module";
+    }
 
     enum class AddonOrigin : uint8_t {
         Engine = 0,
@@ -47,14 +66,15 @@ namespace Rvelent {
         std::string description;
         std::string targetAddon; // Optional target add-on / subsystem ID (used by Extensions)
         std::string binaryStem;  // Cross-platform shared library stem (resolved without OS extension)
+        std::string backend;     // Active backend implementation inside this add-on (e.g. "Diligent", "Jolt")
+        std::vector<std::string> availableBackends;
         ModuleScope scope = ModuleScope::EngineRuntime;
+        bool editorOnly = false;
         bool requiresRestart = true;
         std::vector<std::string> tags;
         std::vector<std::string> provides;
-        std::vector<std::string> requiresAddons;
-        std::vector<std::string> requiresInterfaces;
+        std::vector<std::string> dependsOn;
         std::vector<std::string> capabilities;
-        std::vector<std::string> exportedHeaders; // .rinterface contract headers (relative to Include/)
         std::filesystem::path manifestPath;
         std::filesystem::path rootDir;
     };
@@ -72,7 +92,6 @@ namespace Rvelent {
         static RV_API Result<AddonManifest> ParseFile(const std::filesystem::path& filePath);
         static RV_API std::vector<AddonManifest> DiscoverInDirectory(
             const std::filesystem::path& rootDir,
-            AddonKind expectedKind,
             AddonOrigin origin = AddonOrigin::Engine);
         static RV_API std::filesystem::path ResolveSharedLibraryPath(
             const AddonManifest& manifest,

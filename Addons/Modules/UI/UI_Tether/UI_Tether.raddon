@@ -1,0 +1,15 @@
+{
+  "abiVersion": 2,
+  "id": "UI_Tether",
+  "name": "Game UI",
+  "kind": "Module",
+  "backend": "Tether",
+  "availableBackends": ["Tether"],
+  "version": "0.1.0",
+  "category": "UI",
+  "description": "Lightweight runtime overlay and HUD system.",
+  "scope": "EngineRuntime",
+  "editorOnly": false,
+  "provides": ["IUISystem"],
+  "dependsOn": []
+}

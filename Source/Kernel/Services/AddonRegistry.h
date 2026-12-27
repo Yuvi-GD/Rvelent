@@ -17,11 +17,14 @@
 namespace Rvelent {
 
     /**
-     * @brief Manages static & cross-platform dynamic Add-ons:
-     *        Engine Modules (.rmodule), Runtime Plugins (.rplugin), and Editor Extensions (.rextension).
+     * @brief Manages static & cross-platform dynamic .raddon packages across
+     *        Modules, Frameworks, Plugins, and Extensions through one pipeline.
+     *
+     * Dependency rule: Higher layers may depend on lower layers, and same-layer
+     * DAG dependencies are allowed. Lower-to-higher dependencies and cycles are rejected.
      *
      * Security model:
-     * - External binary loading via SDL_LoadObject requires Trust approval in dev/Editor builds.
+     * - External binary loading via DynamicLibrary requires Trust approval in dev/Editor builds.
      * - Shipping builds (IsShippingBuild() == true) disable directory discovery completely.
      */
     class AddonRegistry {
@@ -43,7 +46,6 @@ namespace Rvelent {
         /** @brief Restricts discovered engine add-ons to a stack allowlist (empty = no restriction). */
         RV_API void SetStackAllowlist(std::vector<std::string> allowedIds);
 
-        RV_API void DiscoverAndLoadInterfaces(IModuleHost& host);
         RV_API void DiscoverAndPrepareEngineModules(IModuleHost& host);
         RV_API void DiscoverAndLoadEngineAddons(IModuleHost& host, bool includeEditorExtensions);
         RV_API void DiscoverAndLoadProjectAddons(
@@ -106,6 +108,7 @@ namespace Rvelent {
         std::vector<Scope<IModule>> m_Pending;
         std::vector<FactoryEntry> m_Factories;
         std::unordered_map<std::string, std::string> m_ActiveModuleOverrides;
+        std::unordered_map<std::string, std::string> m_BackendOverrides;
         std::unordered_set<std::string> m_DisabledAddons;
         std::vector<Scope<IModule>> m_ActiveOrder;
         std::vector<LoadedSharedObject> m_SharedObjects;

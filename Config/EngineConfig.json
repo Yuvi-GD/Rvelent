@@ -5,10 +5,18 @@
     "IInputSystem": "Platform_SDL",
     "IJobSystem": "Threading_Default",
     "IPhysicsWorld": "Physics_Jolt",
-    "IProfiler": "Sample_Profiler",
     "IRenderer": "Render_Diligent",
     "IUISystem": "UI_Tether",
     "IWindow": "Platform_SDL"
+  },
+  "addonBackends": {
+    "Render_Diligent": "Diligent",
+    "Physics_Jolt": "Jolt",
+    "Audio_SDL": "SDL",
+    "Assets_glTF": "glTF",
+    "UI_Tether": "Tether",
+    "Scene_EnTT": "EnTT",
+    "Threading_Default": "Default"
   },
   "defaultVSync": true,
   "defaultWindowHeight": 900,

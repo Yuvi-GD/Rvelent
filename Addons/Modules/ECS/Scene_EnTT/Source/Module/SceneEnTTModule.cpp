@@ -16,8 +16,7 @@ namespace Rvelent {
                 .version = "0.1.0",
                 .scope = ModuleScope::EngineRuntime,
                 .provides = {"IWorldService"},
-                .requiresModules = {},
-                .requiresInterfaces = {}
+                .dependsOn = {}
             };
             return kDesc;
         }

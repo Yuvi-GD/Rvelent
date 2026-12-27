@@ -1,10 +1,15 @@
 {
   "abiVersion": 2,
   "id": "Threading_Default",
-  "name": "Default Thread Pool",
+  "name": "Threading",
+  "kind": "Module",
+  "backend": "Default",
+  "availableBackends": ["Default"],
   "version": "0.1.0",
   "category": "Threading",
   "description": "Cross-platform C++ task and ParallelFor job pool.",
   "scope": "EngineRuntime",
-  "provides": ["IJobSystem"]
+  "editorOnly": false,
+  "provides": ["IJobSystem"],
+  "dependsOn": []
 }

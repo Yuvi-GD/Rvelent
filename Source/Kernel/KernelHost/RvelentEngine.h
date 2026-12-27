@@ -8,7 +8,6 @@
 #include "Interfaces/Core/IModule.h"
 #include "Interfaces/Platform/IInputSystem.h"
 #include "Interfaces/Platform/IWindow.h"
-#include "Interfaces/Profiling/IProfiler.h"
 #include "Interfaces/Render/IRenderer.h"
 #include "Interfaces/Threading/IJobSystem.h"
 #include "Interfaces/UI/IUISystem.h"
@@ -80,7 +79,6 @@ namespace Rvelent {
         IRenderer& GetRenderer() { return m_Services.Get<IRenderer>(); }
         IUISystem& GetRuntimeUI() { return m_Services.Get<IUISystem>(); }
         IJobSystem& GetJobSystem() { return m_Services.Get<IJobSystem>(); }
-        IProfiler* GetProfiler() const { return m_Services.TryGet<IProfiler>(); }
 
     private:
         void RenderFrame();

@@ -1,0 +1,20 @@
+{
+  "abiVersion": 2,
+  "id": "Physics_Jolt",
+  "name": "Physics",
+  "kind": "Module",
+  "backend": "Jolt",
+  "availableBackends": ["Jolt"],
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Physics",
+  "tags": ["Physics", "RigidBody", "Raycast", "FixedStep"],
+  "binary": "Physics_Jolt",
+  "requiresRestart": true,
+  "description": "Fixed-step rigid bodies, sensors, raycasts, contact events, and optional debug wireframes.",
+  "scope": "EngineRuntime",
+  "editorOnly": false,
+  "provides": ["IPhysicsWorld"],
+  "dependsOn": [],
+  "capabilities": ["RigidBody", "Raycast", "FixedStep", "DebugDraw"]
+}

@@ -81,6 +81,7 @@ namespace Rvelent {
 
     void AddonRegistry::LoadActiveModuleOverrides() {
         m_ActiveModuleOverrides.clear();
+        m_BackendOverrides.clear();
         m_DisabledAddons.clear();
         const auto cfgPath = VFS::GetEngineRoot() / "Config" / "EngineConfig.json";
         std::ifstream in(cfgPath, std::ios::binary);
@@ -95,6 +96,13 @@ namespace Rvelent {
                 for (auto it = root["activeModules"].begin(); it != root["activeModules"].end(); ++it) {
                     if (it.value().is_string()) {
                         m_ActiveModuleOverrides[it.key()] = it.value().get<std::string>();
+                    }
+                }
+            }
+            if (root.contains("addonBackends") && root["addonBackends"].is_object()) {
+                for (auto it = root["addonBackends"].begin(); it != root["addonBackends"].end(); ++it) {
+                    if (it.value().is_string()) {
+                        m_BackendOverrides[it.key()] = it.value().get<std::string>();
                     }
                 }
             }
@@ -130,8 +138,8 @@ namespace Rvelent {
         if (m_StackAllowlist.empty()) {
             return false;
         }
-        // Interface contracts and project-local add-ons are never stack-filtered.
-        if (manifest.origin != AddonOrigin::Engine || manifest.kind == AddonKind::Interface) {
+        // Project-local add-ons are never stack-filtered.
+        if (manifest.origin != AddonOrigin::Engine) {
             return false;
         }
         return std::find(m_StackAllowlist.begin(), m_StackAllowlist.end(), manifest.id) == m_StackAllowlist.end();
@@ -206,22 +214,28 @@ namespace Rvelent {
             return;
         }
 
-        // Topologically order manifests by provides/requiresAddons/requiresInterfaces/targetAddon
+        // Build kind lookup for strict dependency direction checks (higher->lower or same->same only).
+        std::unordered_map<std::string, AddonKind> knownKinds;
+        for (const auto& rec : m_Addons) {
+            knownKinds[rec.manifest.id] = rec.manifest.kind;
+        }
+        for (const auto& m : manifests) {
+            knownKinds[m.id] = m.kind;
+        }
+
+        // Apply configured backend overrides from EngineConfig.json.
+        for (auto& m : manifests) {
+            if (auto it = m_BackendOverrides.find(m.id); it != m_BackendOverrides.end() && !it->second.empty()) {
+                m.backend = it->second;
+            }
+        }
+
+        // Topologically order manifests by dependsOn/targetAddon
         if (manifests.size() > 1) {
             auto isSelectable = [&](const AddonManifest& candidate) {
                 std::string deselectedBy;
                 return IsModuleSelectedByConfig(candidate, deselectedBy) && !IsExcludedByStack(candidate);
             };
-
-            std::unordered_map<std::string, std::string> providerOf;
-            for (const auto& m : manifests) {
-                if (!isSelectable(m)) {
-                    continue;
-                }
-                for (const auto& p : m.provides) {
-                    providerOf[p] = m.id;
-                }
-            }
 
             std::vector<AddonManifest> ordered;
             ordered.reserve(manifests.size());
@@ -241,27 +255,20 @@ namespace Rvelent {
                     const auto& m = manifests[i];
 
                     auto idAvailable = [&](const std::string& id) {
-                        if (id.empty() || id == "Core" || id == "Kernel" || id == "Scene") return true;
+                        if (id.empty() || id == "Core" || id == "Kernel") return true;
                         if (HasAddonId(id) || readyIds.contains(id)) return true;
-                        // A dependency without a pending manifest is validated after loading
-                        // (static/builtin modules register directly with the registry).
+                        // Allow direction-violating deps to fall through to explicit rejection below.
+                        if (auto kit = knownKinds.find(id); kit != knownKinds.end() &&
+                            AddonKindRank(kit->second) > AddonKindRank(m.kind)) {
+                            return true;
+                        }
                         return !idPending(id);
                     };
 
                     bool depsOk = idAvailable(m.targetAddon);
                     if (depsOk) {
-                        for (const auto& req : m.requiresAddons) {
+                        for (const auto& req : m.dependsOn) {
                             if (!idAvailable(req)) { depsOk = false; break; }
-                        }
-                    }
-                    if (depsOk) {
-                        for (const auto& iface : m.requiresInterfaces) {
-                            if (host.GetServices().HasByName(iface) || HasProvider(iface)) continue;
-                            auto it = providerOf.find(iface);
-                            if (it != providerOf.end() && it->second != m.id && !readyIds.contains(it->second)) {
-                                depsOk = false;
-                                break;
-                            }
                         }
                     }
                     if (depsOk) {
@@ -272,7 +279,6 @@ namespace Rvelent {
                     }
                 }
                 if (!progressed) {
-                    // Reject the unresolved remainder instead of loading cyclic manifests anyway.
                     std::vector<AddonManifest> cyclic;
                     for (size_t i = 0; i < manifests.size(); ++i) {
                         if (!placed[i]) {
@@ -342,33 +348,38 @@ namespace Rvelent {
                 }
             }
 
-            // Unified dependency validation across Modules, Extensions, and Plugins
+            // Unified dependency & strict direction validation (higher->lower or same->same only)
             std::string missingDep;
+            auto checkDirection = [&](const std::string& depId) -> bool {
+                auto kit = knownKinds.find(depId);
+                if (kit != knownKinds.end() && AddonKindRank(kit->second) > AddonKindRank(manifest.kind)) {
+                    missingDep = "Forbidden dependency: '" + manifest.id + "' (" + AddonKindToString(manifest.kind) +
+                                 ") cannot depend on higher-layer '" + depId + "' (" + AddonKindToString(kit->second) + ")";
+                    return false;
+                }
+                return true;
+            };
             if (!manifest.targetAddon.empty() &&
                 manifest.targetAddon != "Core" &&
                 manifest.targetAddon != "Kernel" &&
-                manifest.targetAddon != "Scene" &&
-                !HasAddonId(manifest.targetAddon)) {
-                missingDep = "Missing target add-on '" + manifest.targetAddon + "'";
+                manifest.targetAddon != "Editor") {
+                if (checkDirection(manifest.targetAddon) && !HasAddonId(manifest.targetAddon)) {
+                    missingDep = "Missing target add-on '" + manifest.targetAddon + "'";
+                }
             }
             if (missingDep.empty()) {
-                for (const auto& reqAddon : manifest.requiresAddons) {
+                for (const auto& reqAddon : manifest.dependsOn) {
+                    if (!checkDirection(reqAddon)) {
+                        break;
+                    }
                     if (!HasAddonId(reqAddon)) {
                         missingDep = "Missing required add-on '" + reqAddon + "'";
                         break;
                     }
                 }
             }
-            if (missingDep.empty()) {
-                for (const auto& reqIface : manifest.requiresInterfaces) {
-                    if (!services.HasByName(reqIface) && !HasProvider(reqIface)) {
-                        missingDep = "Missing required interface '" + reqIface + "'";
-                        break;
-                    }
-                }
-            }
             if (!missingDep.empty()) {
-                RV_CORE_WARN("Add-on '{}' disabled: {}", manifest.id, missingDep);
+                RV_CORE_ERROR("Add-on '{}' disabled: {}", manifest.id, missingDep);
                 UpsertAddonRecord(manifest, AddonStatus::MissingDependency, missingDep, false, m_TrustStore.IsTrusted(manifest.id));
                 continue;
             }
@@ -379,14 +390,7 @@ namespace Rvelent {
                     VFS::RegisterPluginMount(manifest.id, contentDir);
                     mountedContent = true;
                 }
-                if (manifest.kind == AddonKind::Interface) {
-                    RV_CORE_INFO("Active interface contract '{}' (category '{}', {} headers)",
-                                 manifest.id, manifest.category, manifest.exportedHeaders.size());
-                }
-                const char* statusMsg = manifest.kind == AddonKind::Interface
-                    ? "Active (Interface Contract)"
-                    : "Active (Content / Manifest)";
-                UpsertAddonRecord(manifest, AddonStatus::Active, statusMsg, false, true);
+                UpsertAddonRecord(manifest, AddonStatus::Active, "Active (Content / Manifest)", false, true);
                 continue;
             }
 
@@ -493,19 +497,6 @@ namespace Rvelent {
         }
     }
 
-    void AddonRegistry::DiscoverAndLoadInterfaces(IModuleHost& host) {
-        if (host.IsShippingBuild()) {
-            return;
-        }
-        LoadActiveModuleOverrides();
-        m_TrustStore.Load();
-        auto interfaces = AddonManifestIO::DiscoverInDirectory(
-            VFS::GetEngineRoot() / "Addons" / "Interfaces",
-            AddonKind::Interface,
-            AddonOrigin::Engine);
-        LoadManifestList(host, std::move(interfaces), nullptr, true, true);
-    }
-
     void AddonRegistry::DiscoverAndPrepareEngineModules(IModuleHost& host) {
         LoadActiveModuleOverrides();
         if (host.IsShippingBuild()) {
@@ -514,12 +505,14 @@ namespace Rvelent {
             return;
         }
         m_TrustStore.Load();
-        auto modules = AddonManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Addons" / "Modules", AddonKind::Module, AddonOrigin::Engine);
-
-        // Repository source modules are engine-owned build targets; external binaries still require trust approval.
-        for (const auto& manifest : modules) {
-            if (std::filesystem::exists(manifest.rootDir / "Source")) {
-                m_TrustStore.SetTrusted(manifest.id, true);
+        auto allEngine = AddonManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Addons", AddonOrigin::Engine);
+        std::vector<AddonManifest> modules;
+        for (auto& m : allEngine) {
+            if (m.kind == AddonKind::Module) {
+                if (std::filesystem::exists(m.rootDir / "Source")) {
+                    m_TrustStore.SetTrusted(m.id, true);
+                }
+                modules.push_back(std::move(m));
             }
         }
 
@@ -572,26 +565,16 @@ namespace Rvelent {
         if (host.IsShippingBuild()) {
             return;
         }
-        const auto& addonsRoot = VFS::GetEngineRoot() / "Addons";
-
-        // One unified batch so Frameworks, Plugins, and Extensions resolve their
-        // cross-kind dependencies deterministically in a single topological sort.
+        auto allEngine = AddonManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Addons", AddonOrigin::Engine);
         std::vector<AddonManifest> combined;
-        auto collect = [&](const std::filesystem::path& root, AddonKind kind) {
-            auto manifests = AddonManifestIO::DiscoverInDirectory(root, kind, AddonOrigin::Engine);
-            combined.insert(combined.end(),
-                            std::make_move_iterator(manifests.begin()),
-                            std::make_move_iterator(manifests.end()));
-        };
-        collect(addonsRoot / "Frameworks", AddonKind::Framework);
-        collect(addonsRoot / "Plugins", AddonKind::Plugin);
-        collect(addonsRoot / "Extensions", AddonKind::Extension);
-
-        // Repository source add-ons are engine-owned build targets; external binaries still require trust approval.
-        for (const auto& manifest : combined) {
-            if (std::filesystem::exists(manifest.rootDir / "Source")) {
-                m_TrustStore.SetTrusted(manifest.id, true);
+        for (auto& m : allEngine) {
+            if (m.kind == AddonKind::Module) {
+                continue;
             }
+            if (std::filesystem::exists(m.rootDir / "Source")) {
+                m_TrustStore.SetTrusted(m.id, true);
+            }
+            combined.push_back(std::move(m));
         }
         LoadManifestList(host, std::move(combined), nullptr, true, includeEditorExtensions);
     }
@@ -606,14 +589,28 @@ namespace Rvelent {
             return;
         }
 
-        auto interfaces = AddonManifestIO::DiscoverInDirectory(projectDir / "Interfaces", AddonKind::Interface, AddonOrigin::Project);
-        LoadManifestList(host, std::move(interfaces), nullptr, true, includeEditorExtensions);
+        std::vector<AddonManifest> projectAddons;
+        auto appendFrom = [&](const std::filesystem::path& dir) {
+            auto found = AddonManifestIO::DiscoverInDirectory(dir, AddonOrigin::Project);
+            projectAddons.insert(projectAddons.end(),
+                                 std::make_move_iterator(found.begin()),
+                                 std::make_move_iterator(found.end()));
+        };
+        appendFrom(projectDir / "Addons");
+        appendFrom(projectDir / "Plugins");
+        appendFrom(projectDir / "Extensions");
 
-        auto plugins = AddonManifestIO::DiscoverInDirectory(projectDir / "Plugins", AddonKind::Plugin, AddonOrigin::Project);
+        std::vector<AddonManifest> plugins;
+        std::vector<AddonManifest> others;
+        for (auto& m : projectAddons) {
+            if (m.kind == AddonKind::Plugin) {
+                plugins.push_back(std::move(m));
+            } else {
+                others.push_back(std::move(m));
+            }
+        }
+        LoadManifestList(host, std::move(others), nullptr, true, includeEditorExtensions);
         LoadManifestList(host, std::move(plugins), &enabledPlugins, true, includeEditorExtensions);
-
-        auto extensions = AddonManifestIO::DiscoverInDirectory(projectDir / "Extensions", AddonKind::Extension, AddonOrigin::Project);
-        LoadManifestList(host, std::move(extensions), nullptr, true, includeEditorExtensions);
     }
 
     Result<void> AddonRegistry::StartupAll(IModuleHost& host) {
@@ -638,30 +635,17 @@ namespace Rvelent {
         }
         m_Pending.clear();
 
-        std::unordered_map<std::string_view, std::string_view> interfaceProviders;
         std::unordered_set<std::string_view> registeredModuleIds;
         for (const auto& mod : eligible) {
-            const auto& desc = mod->GetDescriptor();
-            registeredModuleIds.insert(desc.id);
-            for (auto iface : desc.provides) {
-                interfaceProviders[iface] = desc.id;
-            }
+            registeredModuleIds.insert(mod->GetDescriptor().id);
         }
 
-        const auto& services = host.GetServices();
         for (const auto& mod : eligible) {
             const auto& desc = mod->GetDescriptor();
-            for (auto reqMod : desc.requiresModules) {
+            for (auto reqMod : desc.dependsOn) {
                 if (!registeredModuleIds.contains(reqMod)) {
                     return std::unexpected(Error{
-                        std::string("Module '") + std::string(desc.id) + "' missing required module '" + std::string(reqMod) + "'"
-                    });
-                }
-            }
-            for (auto reqIface : desc.requiresInterfaces) {
-                if (!services.HasByName(reqIface) && !interfaceProviders.contains(reqIface)) {
-                    return std::unexpected(Error{
-                        std::string("Module '") + std::string(desc.id) + "' missing required interface '" + std::string(reqIface) + "'"
+                        std::string("Module '") + std::string(desc.id) + "' missing required add-on '" + std::string(reqMod) + "'"
                     });
                 }
             }
@@ -680,22 +664,10 @@ namespace Rvelent {
                 }
                 const auto& desc = eligible[i]->GetDescriptor();
                 bool depsReady = true;
-                for (auto reqMod : desc.requiresModules) {
+                for (auto reqMod : desc.dependsOn) {
                     if (!readyModules.contains(reqMod)) {
                         depsReady = false;
                         break;
-                    }
-                }
-                if (depsReady) {
-                    for (auto reqIface : desc.requiresInterfaces) {
-                        if (services.HasByName(reqIface)) {
-                            continue;
-                        }
-                        const auto it = interfaceProviders.find(reqIface);
-                        if (it == interfaceProviders.end() || !readyModules.contains(it->second)) {
-                            depsReady = false;
-                            break;
-                        }
                     }
                 }
 
@@ -731,7 +703,6 @@ namespace Rvelent {
             }
         }
 
-        std::unordered_map<std::string_view, std::string_view> pendingDynamicProviders;
         std::vector<bool> dynamicResolved(m_SharedObjects.size(), false);
         size_t pendingDynamic = 0;
         for (size_t i = 0; i < m_SharedObjects.size(); ++i) {
@@ -747,9 +718,6 @@ namespace Rvelent {
                 continue;
             }
             ++pendingDynamic;
-            for (auto iface : desc.provides) {
-                pendingDynamicProviders[iface] = desc.id;
-            }
         }
 
         while (pendingDynamic > 0) {
@@ -763,7 +731,7 @@ namespace Rvelent {
 
                 std::string missing;
                 bool depsReady = true;
-                for (auto reqMod : desc.requiresModules) {
+                for (auto reqMod : desc.dependsOn) {
                     if (activeModuleIds.contains(reqMod)) {
                         continue;
                     }
@@ -774,27 +742,10 @@ namespace Rvelent {
                                    other.instance->GetDescriptor().id == reqMod;
                         });
                     if (!stillPending) {
-                        missing = "missing required module '" + std::string(reqMod) + "'";
+                        missing = "missing required add-on '" + std::string(reqMod) + "'";
                     }
                     depsReady = false;
                     break;
-                }
-                if (depsReady) {
-                    for (auto reqIface : desc.requiresInterfaces) {
-                        if (services.HasByName(reqIface)) {
-                            continue;
-                        }
-                        const auto it = pendingDynamicProviders.find(reqIface);
-                        if (it == pendingDynamicProviders.end()) {
-                            missing = "missing required interface '" + std::string(reqIface) + "'";
-                            depsReady = false;
-                            break;
-                        }
-                        if (!activeModuleIds.contains(it->second)) {
-                            depsReady = false;
-                            break;
-                        }
-                    }
                 }
 
                 if (!depsReady) {

@@ -20,28 +20,36 @@ namespace Rvelent {
             return ext;
         }
 
-        AddonKind KindFromExtension(const std::filesystem::path& p) {
-            const auto ext = LowerExt(p);
-            if (ext == ".rinterface") return AddonKind::Interface;
-            if (ext == ".rframework") return AddonKind::Framework;
-            if (ext == ".rplugin") return AddonKind::Plugin;
-            if (ext == ".rextension") return AddonKind::Extension;
+        std::string ToLowerCopy(std::string_view s) {
+            std::string out(s);
+            std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
+            return out;
+        }
+
+        AddonKind ParseKind(std::string_view s) {
+            const std::string lower = ToLowerCopy(s);
+            if (lower == "framework") return AddonKind::Framework;
+            if (lower == "plugin") return AddonKind::Plugin;
+            if (lower == "extension") return AddonKind::Extension;
             return AddonKind::Module;
         }
 
-        ModuleScope ParseScope(std::string_view s, AddonKind kind) {
+        ModuleScope ParseScope(std::string_view s, AddonKind kind, bool editorOnly) {
+            if (editorOnly || kind == AddonKind::Extension || s == "EditorOnly") {
+                return ModuleScope::EditorOnly;
+            }
             if (s == "GameRuntime") return ModuleScope::GameRuntime;
-            if (s == "EditorOnly") return ModuleScope::EditorOnly;
             if (s == "DeveloperOnly") return ModuleScope::DeveloperOnly;
             if (s == "EngineRuntime") return ModuleScope::EngineRuntime;
-            if (kind == AddonKind::Interface) return ModuleScope::EngineRuntime;
-            if (kind == AddonKind::Extension) return ModuleScope::EditorOnly;
-            if (kind == AddonKind::Plugin || kind == AddonKind::Framework) return ModuleScope::GameRuntime;
+            if (kind == AddonKind::Plugin || kind == AddonKind::Framework) {
+                return ModuleScope::GameRuntime;
+            }
             return ModuleScope::EngineRuntime;
         }
 
         std::string DefaultCategory(const AddonManifest& m) {
-            if (m.kind == AddonKind::Interface) return "Interfaces";
             if (m.kind == AddonKind::Framework) return "Frameworks";
             if (m.kind == AddonKind::Extension) return "Editor Tooling";
             if (m.kind == AddonKind::Plugin) return "Features";
@@ -49,9 +57,10 @@ namespace Rvelent {
                 if (p == "IRenderer") return "Rendering";
                 if (p == "IWindow" || p == "IInputSystem") return "Platform";
                 if (p == "IJobSystem") return "Threading";
-                if (p == "IAssetImporter" || p == "IMeshOptimizer") return "Assets";
+                if (p == "IAssetImporter") return "Assets";
                 if (p == "IUISystem") return "UI";
-                if (p == "IProfiler") return "Profiling";
+                if (p == "IPhysicsWorld") return "Physics";
+                if (p == "IAudioService") return "Audio";
             }
             return "Core";
         }
@@ -62,7 +71,10 @@ namespace Rvelent {
             }
             for (const auto& item : j[key]) {
                 if (item.is_string()) {
-                    out.push_back(item.get<std::string>());
+                    const std::string val = item.get<std::string>();
+                    if (std::find(out.begin(), out.end(), val) == out.end()) {
+                        out.push_back(val);
+                    }
                 }
             }
         }
@@ -84,7 +96,7 @@ namespace Rvelent {
         }
 
         AddonManifest m;
-        m.kind = KindFromExtension(filePath);
+        m.kind = ParseKind(root.value("kind", "Module"));
         m.abiVersion = root.value("abiVersion", kModuleAbiVersion);
         m.id = root.value("id", filePath.stem().string());
         m.displayName = root.value("name", m.id);
@@ -93,18 +105,17 @@ namespace Rvelent {
         m.description = root.value("description", "");
         m.targetAddon = root.value("target", root.value("targetAddon", std::string{}));
         m.binaryStem = root.value("binary", "");
-        m.scope = ParseScope(root.value("scope", ""), m.kind);
+        m.backend = root.value("backend", "");
+        ReadStringArray(root, "availableBackends", m.availableBackends);
+        m.editorOnly = root.value("editorOnly", m.kind == AddonKind::Extension || root.value("scope", "") == "EditorOnly");
+        m.scope = ParseScope(root.value("scope", ""), m.kind, m.editorOnly);
         m.requiresRestart = root.value("requiresRestart", true);
         ReadStringArray(root, "tags", m.tags);
         ReadStringArray(root, "provides", m.provides);
-        ReadStringArray(root, "requiresAddons", m.requiresAddons);
-        ReadStringArray(root, "requiresModules", m.requiresAddons);
-        ReadStringArray(root, "requiresInterfaces", m.requiresInterfaces);
+        ReadStringArray(root, "dependsOn", m.dependsOn);
+        ReadStringArray(root, "requiresAddons", m.dependsOn);
+        ReadStringArray(root, "requiresModules", m.dependsOn);
         ReadStringArray(root, "capabilities", m.capabilities);
-        ReadStringArray(root, "headers", m.exportedHeaders);
-        if (m.exportedHeaders.empty()) {
-            ReadStringArray(root, "exportedHeaders", m.exportedHeaders);
-        }
         m.category = root.value("category", DefaultCategory(m));
         m.manifestPath = filePath;
         m.rootDir = filePath.parent_path();
@@ -113,7 +124,6 @@ namespace Rvelent {
 
     std::vector<AddonManifest> AddonManifestIO::DiscoverInDirectory(
         const std::filesystem::path& rootDir,
-        AddonKind expectedKind,
         AddonOrigin origin) {
 
         std::vector<AddonManifest> out;
@@ -122,24 +132,16 @@ namespace Rvelent {
             return out;
         }
 
-        const char* expectedExt = ".rmodule";
-        if (expectedKind == AddonKind::Interface) expectedExt = ".rinterface";
-        else if (expectedKind == AddonKind::Framework) expectedExt = ".rframework";
-        else if (expectedKind == AddonKind::Plugin) expectedExt = ".rplugin";
-        else if (expectedKind == AddonKind::Extension) expectedExt = ".rextension";
-
         for (const auto& entry : std::filesystem::recursive_directory_iterator(rootDir, ec)) {
             if (!entry.is_regular_file()) {
                 continue;
             }
-            if (LowerExt(entry.path()) != expectedExt) {
+            if (LowerExt(entry.path()) != ".raddon") {
                 continue;
             }
             if (auto res = ParseFile(entry.path())) {
-                res->kind = expectedKind;
                 res->origin = origin;
-                if (res->binaryStem.empty() && res->kind != AddonKind::Interface &&
-                    std::filesystem::exists(res->rootDir / "Source")) {
+                if (res->binaryStem.empty() && std::filesystem::exists(res->rootDir / "Source")) {
                     res->binaryStem = res->id;
                 }
                 out.push_back(std::move(*res));

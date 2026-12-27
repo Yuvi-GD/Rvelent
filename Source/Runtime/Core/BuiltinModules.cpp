@@ -17,7 +17,6 @@ namespace Rvelent {
     Scope<IModule> CreateSceneEnTTModule();
     Scope<IModule> CreateSDLAudioModule();
     Scope<IModule> CreateJoltPhysicsModule();
-    Scope<IModule> CreateSampleGameFrameworkModule();
 
     void RegisterBuiltinModules(AddonRegistry& registry) {
         if (!registry.HasProvider("IJobSystem")) {
@@ -48,7 +47,6 @@ namespace Rvelent {
         if (!registry.HasProvider("IPhysicsWorld")) {
             registry.RegisterFactory("Physics_Jolt", CreateJoltPhysicsModule);
         }
-        registry.RegisterFactory("Sample_GameFramework", CreateSampleGameFrameworkModule);
     }
 
 }
