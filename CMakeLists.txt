@@ -90,16 +90,12 @@ file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Source/Core/*.h"
 )
 
-file(GLOB_RECURSE INTERFACE_HEADERS CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/Source/Interfaces/*.h"
-)
-
-set(STATIC_ADDON_NAMES "Threading_Default" "Scene_EnTT" "Assets_glTF" "Audio_SDL" "Physics_Jolt")
+set(STATIC_ADDON_NAMES "Threading" "Scene" "Assets" "Audio" "Physics")
 if(RVELENT_RENDERER STREQUAL "Diligent")
-    list(APPEND STATIC_ADDON_NAMES "Render_Diligent")
+    list(APPEND STATIC_ADDON_NAMES "Renderer")
 endif()
 if(RVELENT_ENABLE_TETHER)
-    list(APPEND STATIC_ADDON_NAMES "UI_Tether")
+    list(APPEND STATIC_ADDON_NAMES "GameUI")
 endif()
 
 set(STATIC_ADDON_SOURCES "")
@@ -126,8 +122,23 @@ else()
     list(FILTER CORE_SOURCES EXCLUDE REGEX ".*/Core/Services/BuiltinModules\\.(cpp|h)")
 endif()
 
+# Remove now-empty Source/Interfaces reference and expose third-party-free addon Public/ headers
+file(GLOB_RECURSE ADDON_PUBLIC_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Addons/*/Public/*.h"
+)
+
+set(RVELENT_ADDON_PUBLIC_INCLUDES
+    "${CMAKE_SOURCE_DIR}/Addons/Modules/Renderer/Public"
+    "${CMAKE_SOURCE_DIR}/Addons/Modules/Physics/Public"
+    "${CMAKE_SOURCE_DIR}/Addons/Modules/Audio/Public"
+    "${CMAKE_SOURCE_DIR}/Addons/Modules/Assets/Public"
+    "${CMAKE_SOURCE_DIR}/Addons/Modules/GameUI/Public"
+    "${CMAKE_SOURCE_DIR}/Addons/Modules/Threading/Public"
+    "${CMAKE_SOURCE_DIR}/Addons/Frameworks/Scene/Public"
+)
+
 if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
-    add_library(RvelentCore SHARED ${CORE_SOURCES} ${INTERFACE_HEADERS})
+    add_library(RvelentCore SHARED ${CORE_SOURCES})
     target_compile_definitions(RvelentCore
         PUBLIC  RVELENT_BUILD_SHARED=1
         PRIVATE RVELENT_CORE_EXPORTS=1
@@ -136,16 +147,17 @@ if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
         set_target_properties(RvelentCore PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
     endif()
 else()
-    add_library(RvelentCore STATIC ${CORE_SOURCES} ${INTERFACE_HEADERS})
+    add_library(RvelentCore STATIC ${CORE_SOURCES})
 endif()
 
-source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${CORE_SOURCES} ${INTERFACE_HEADERS})
+source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${CORE_SOURCES})
 set_target_properties(RvelentCore PROPERTIES FOLDER "Rvelent")
 
 target_include_directories(RvelentCore
     PUBLIC
         ${CMAKE_SOURCE_DIR}
         ${CMAKE_SOURCE_DIR}/Source
+        ${RVELENT_ADDON_PUBLIC_INCLUDES}
     PRIVATE
         "${CMAKE_SOURCE_DIR}/ThirdParty/DiligentTools/ThirdParty/json/single_include"
 )
@@ -297,7 +309,7 @@ if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
     include(CMakePackageConfigHelpers)
 
     set(RVELENT_SDK_TARGETS RvelentCore)
-    foreach(rv_addon Scene_EnTT Render_Diligent Audio_SDL Physics_Jolt)
+    foreach(rv_addon Scene Renderer Audio Physics Assets GameUI Threading)
         if(TARGET ${rv_addon})
             list(APPEND RVELENT_SDK_TARGETS ${rv_addon})
         endif()
@@ -313,29 +325,21 @@ if(RVELENT_SHARED_RUNTIME AND NOT RVELENT_SHIPPING)
     install(FILES $<TARGET_FILE:glm>
         DESTINATION "lib/$<CONFIG>" RENAME glm.lib COMPONENT RvelentSDK)
 
-    foreach(rv_sdk_dir Core Interfaces)
-        install(DIRECTORY "${CMAKE_SOURCE_DIR}/Source/${rv_sdk_dir}"
-            DESTINATION "include/Source"
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Source/Core"
+        DESTINATION "include/Source"
+        COMPONENT RvelentSDK
+        FILES_MATCHING PATTERN "*.h")
+
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Frameworks/Scene/Public/"
+        DESTINATION "include/Addons/Scene"
+        COMPONENT RvelentSDK
+        FILES_MATCHING PATTERN "*.h")
+    foreach(rv_mod Renderer Audio Physics Assets GameUI Threading)
+        install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/${rv_mod}/Public/"
+            DESTINATION "include/Addons/${rv_mod}"
             COMPONENT RvelentSDK
             FILES_MATCHING PATTERN "*.h")
     endforeach()
-
-    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/ECS/Scene_EnTT/Public/"
-        DESTINATION "include/Addons/Scene_EnTT"
-        COMPONENT RvelentSDK
-        FILES_MATCHING PATTERN "*.h")
-    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/Rendering/Render_Diligent/Public/"
-        DESTINATION "include/Addons/Render_Diligent"
-        COMPONENT RvelentSDK
-        FILES_MATCHING PATTERN "*.h")
-    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/Audio/Audio_SDL/Public/"
-        DESTINATION "include/Addons/Audio_SDL"
-        COMPONENT RvelentSDK
-        FILES_MATCHING PATTERN "*.h")
-    install(DIRECTORY "${CMAKE_SOURCE_DIR}/Addons/Modules/Physics/Physics_Jolt/Public/"
-        DESTINATION "include/Addons/Physics_Jolt"
-        COMPONENT RvelentSDK
-        FILES_MATCHING PATTERN "*.h")
 
     install(DIRECTORY "${CMAKE_SOURCE_DIR}/ThirdParty/spdlog/include/"
         DESTINATION "include/ThirdParty/spdlog" COMPONENT RvelentSDK)

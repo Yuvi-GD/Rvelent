@@ -3,14 +3,14 @@
   "description": "Headless simulation stack (zero windowing, GPU, or Editor add-ons).",
   "fixedTickRateHz": 60.0,
   "allowedAddons": [
-    "Threading_Default",
-    "Assets_glTF",
-    "Physics_Jolt",
-    "Scene_EnTT"
+    "Threading",
+    "Assets",
+    "Physics",
+    "Scene"
   ],
   "requiredAddons": [
-    "Threading_Default",
-    "Physics_Jolt",
-    "Scene_EnTT"
+    "Threading",
+    "Physics",
+    "Scene"
   ]
 }

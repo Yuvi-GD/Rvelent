@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Editor/Core/Panel.h"
-#include "Interfaces/Framework/IWorldService.h"
+#include "Scene/WorldService.h"
 
 namespace Rvelent {
 

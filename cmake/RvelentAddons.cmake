@@ -5,7 +5,7 @@
 #   rv_add_external_addon(
 #       NAME ExternalSample
 #       SOURCES Source/ExternalSamplePlugin.cpp
-#       REQUIRES Rvelent::Scene_EnTT Rvelent::Sample_TelemetryBridge)
+#       REQUIRES Rvelent::Scene Rvelent::Physics)
 #
 # The helper produces a shared library that exports RvelentExportModule and is
 # subject to the host's trust, ABI, SDK-version, and toolchain checks.

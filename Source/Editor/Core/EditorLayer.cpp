@@ -21,13 +21,13 @@
 #include "Editor/Panels/UndoHistoryPanel.h"
 #include "Editor/Panels/ViewportPanel.h"
 #include "Editor/Project/ProjectManager.h"
-#include "Interfaces/Assets/IAssetImporter.h"
-#include "Interfaces/Framework/IProjectSession.h"
+#include "Assets/Assets.h"
+#include "Core/Project/ProjectSession.h"
 #include "Core/Platform/PlatformInput.h"
 #include "Core/Platform/PlatformWindow.h"
-#include "Interfaces/Render/IEditorRenderBridge.h"
-#include "Interfaces/Render/IRenderer.h"
-#include "Interfaces/UI/IUISystem.h"
+#include "Renderer/EditorRenderBridge.h"
+#include "Renderer/Renderer.h"
+#include "GameUI/GameUI.h"
 #include "Core/Diagnostics/Log.h"
 #include "Core/IO/VFS.h"
 #include "Core/KernelHost/RvelentEngine.h"
@@ -126,7 +126,7 @@ namespace Rvelent {
 
     void EditorLayer::OnAttach(RvelentEngine& engine) {
         m_Context.engine = &engine;
-        m_Context.simulation = engine.GetServices().TryGet<IProjectSession>();
+        m_Context.simulation = engine.GetServices().TryGet<ProjectSession>();
         m_Context.world = engine.GetServices().TryGet<IWorldService>();
         SettingsPanel::LoadAllConfigs(m_Context);
         if (m_Context.simulation && m_Context.simulation->HasActiveProject() &&

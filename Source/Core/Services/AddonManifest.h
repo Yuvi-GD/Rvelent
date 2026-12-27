@@ -8,7 +8,7 @@
 
 #include "Core/Export.h"
 #include "Core/Types.h"
-#include "Interfaces/Core/IModule.h"
+#include "Core/IModule.h"
 
 namespace Rvelent {
 

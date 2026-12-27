@@ -14,7 +14,7 @@
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
 #include "Editor/Project/ProjectManager.h"
-#include "Interfaces/Framework/IProjectSession.h"
+#include "Core/Project/ProjectSession.h"
 #include "Core/Diagnostics/Log.h"
 #include "Core/IO/VFS.h"
 #include "Core/KernelHost/RvelentEngine.h"

@@ -1,20 +1,20 @@
 {
   "activeModules": {
-    "IAssetImporter": "Assets_glTF",
-    "IAudioService": "Audio_SDL",
-    "IJobSystem": "Threading_Default",
-    "IPhysicsWorld": "Physics_Jolt",
-    "IRenderer": "Render_Diligent",
-    "IUISystem": "UI_Tether"
+    "IAssetImporter": "Assets",
+    "IAudioService": "Audio",
+    "IJobSystem": "Threading",
+    "IPhysicsWorld": "Physics",
+    "IRenderer": "Renderer",
+    "IUISystem": "GameUI"
   },
   "addonBackends": {
-    "Render_Diligent": "Diligent",
-    "Physics_Jolt": "Jolt",
-    "Audio_SDL": "SDL",
-    "Assets_glTF": "glTF",
-    "UI_Tether": "Tether",
-    "Scene_EnTT": "EnTT",
-    "Threading_Default": "Default"
+    "Renderer": "Diligent",
+    "Physics": "Jolt",
+    "Audio": "SDL",
+    "Assets": "glTF",
+    "GameUI": "Tether",
+    "Scene": "EnTT",
+    "Threading": "Default"
   },
   "defaultVSync": true,
   "defaultWindowHeight": 900,

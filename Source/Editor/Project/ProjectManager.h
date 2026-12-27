@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "Interfaces/Framework/IProjectSession.h"
+#include "Core/Project/ProjectSession.h"
 #include "Core/Types.h"
 
 namespace Rvelent {
@@ -28,7 +28,7 @@ namespace Rvelent {
     /**
      * @brief Editor-only project authoring, template discovery, and tracked/recent project registry.
      *
-     * Active project state lives in the runtime project session (IProjectSession).
+     * Active project state lives in the runtime project session (ProjectSession).
      */
     class ProjectManager {
     public:

@@ -215,12 +215,13 @@ namespace Rvelent {
         }
 
         // Build kind lookup for strict dependency direction checks (higher->lower or same->same only).
-        std::unordered_map<std::string, AddonKind> knownKinds;
+        std::unordered_map<std::string, AddonKind> knownKinds = m_DiscoveredKinds;
         for (const auto& rec : m_Addons) {
             knownKinds[rec.manifest.id] = rec.manifest.kind;
         }
         for (const auto& m : manifests) {
             knownKinds[m.id] = m.kind;
+            m_DiscoveredKinds[m.id] = m.kind;
         }
 
         // Apply configured backend overrides from EngineConfig.json.
@@ -506,6 +507,10 @@ namespace Rvelent {
         }
         m_TrustStore.Load();
         auto allEngine = AddonManifestIO::DiscoverInDirectory(VFS::GetEngineRoot() / "Addons", AddonOrigin::Engine);
+        m_DiscoveredKinds.clear();
+        for (const auto& m : allEngine) {
+            m_DiscoveredKinds[m.id] = m.kind;
+        }
         std::vector<AddonManifest> modules;
         for (auto& m : allEngine) {
             if (m.kind == AddonKind::Module) {
@@ -831,6 +836,7 @@ namespace Rvelent {
         m_Pending.clear();
         m_Factories.clear();
         m_Addons.clear();
+        m_DiscoveredKinds.clear();
     }
 
     std::vector<const ModuleDescriptor*> AddonRegistry::GetLoadedDescriptors() const {

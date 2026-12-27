@@ -1,0 +1,20 @@
+{
+  "abiVersion": 2,
+  "id": "Renderer",
+  "name": "Renderer",
+  "kind": "Module",
+  "backend": "Diligent",
+  "availableBackends": ["Diligent"],
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Rendering",
+  "tags": ["D3D12", "Offscreen", "Hardware"],
+  "binary": "Renderer",
+  "requiresRestart": true,
+  "description": "Cross-platform hardware GPU renderer.",
+  "scope": "EngineRuntime",
+  "editorOnly": false,
+  "provides": ["IRenderer"],
+  "dependsOn": [],
+  "capabilities": ["gpu"]
+}

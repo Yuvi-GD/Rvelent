@@ -11,7 +11,7 @@
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Components/PropertyGrid.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Interfaces/Framework/IProjectSession.h"
+#include "Core/Project/ProjectSession.h"
 #include "Core/Diagnostics/Log.h"
 #include "Core/Services/AddonManifest.h"
 #include "Core/Services/AddonRegistry.h"

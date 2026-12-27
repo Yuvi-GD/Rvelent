@@ -5,7 +5,7 @@
 #include <sstream>
 
 #include "Core/Platform/PlatformInput.h"
-#include "Interfaces/UI/IUISystem.h"
+#include "GameUI/GameUI.h"
 #include "Core/Diagnostics/Log.h"
 #include "Core/IO/VFS.h"
 #include "Core/KernelHost/RvelentEngine.h"
@@ -83,7 +83,7 @@ namespace Rvelent {
         AssetManager::Refresh();
 
         m_Kernel->GetEventBus().Sink<VfsMountsChangedEvent>().connect<&ProjectSession::OnVfsMountsChanged>(this);
-        m_Kernel->GetServices().RegisterExternal<IProjectSession>(this);
+        m_Kernel->GetServices().RegisterExternal<ProjectSession>(this);
 
         m_Kernel->GetScheduler().Schedule(
             UpdateStage::Update,
@@ -103,7 +103,7 @@ namespace Rvelent {
         }
         if (m_Attached) {
             m_Kernel->GetEventBus().Sink<VfsMountsChangedEvent>().disconnect<&ProjectSession::OnVfsMountsChanged>(this);
-            m_Kernel->GetServices().Unregister<IProjectSession>();
+            m_Kernel->GetServices().Unregister<ProjectSession>();
 
             if (auto* settingsReg = m_Kernel->GetServices().TryGet<AddonSettingsRegistry>()) {
                 settingsReg->SetProjectConfigDir({});

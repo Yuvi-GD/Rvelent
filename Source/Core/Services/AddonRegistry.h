@@ -12,7 +12,7 @@
 #include "Core/Platform/OSProcess.h"
 #include "Core/Types.h"
 #include "Core/Services/AddonManifest.h"
-#include "Interfaces/Core/IModule.h"
+#include "Core/IModule.h"
 
 namespace Rvelent {
 
@@ -109,6 +109,7 @@ namespace Rvelent {
         std::vector<FactoryEntry> m_Factories;
         std::unordered_map<std::string, std::string> m_ActiveModuleOverrides;
         std::unordered_map<std::string, std::string> m_BackendOverrides;
+        std::unordered_map<std::string, AddonKind> m_DiscoveredKinds;
         std::unordered_set<std::string> m_DisabledAddons;
         std::vector<Scope<IModule>> m_ActiveOrder;
         std::vector<LoadedSharedObject> m_SharedObjects;

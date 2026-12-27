@@ -6,7 +6,7 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Interfaces/Framework/IWorldService.h"
+#include "Scene/WorldService.h"
 #include "Core/Diagnostics/Log.h"
 #include "Core/IO/VFS.h"
 #include "Core/KernelHost/RvelentEngine.h"

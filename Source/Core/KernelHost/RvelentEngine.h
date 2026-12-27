@@ -5,12 +5,12 @@
 #include <functional>
 #include <vector>
 
-#include "Interfaces/Core/IModule.h"
+#include "Core/IModule.h"
 #include "Core/Platform/PlatformInput.h"
 #include "Core/Platform/PlatformWindow.h"
-#include "Interfaces/Render/IRenderer.h"
-#include "Interfaces/Threading/IJobSystem.h"
-#include "Interfaces/UI/IUISystem.h"
+#include "Renderer/Renderer.h"
+#include "Threading/JobSystem.h"
+#include "GameUI/GameUI.h"
 #include "Core/Export.h"
 #include "Core/KernelHost/Layer.h"
 #include "Core/Services/AddonRegistry.h"

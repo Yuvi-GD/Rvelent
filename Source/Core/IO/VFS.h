@@ -8,7 +8,7 @@
 namespace Rvelent {
 
     struct VFSMount {
-        std::string scheme; // e.g. "project", "engine", "render_diligent"
+        std::string scheme; // e.g. "project", "engine", "Renderer"
         std::string displayName;
         std::filesystem::path physicalRoot;
         bool isEngine = false;

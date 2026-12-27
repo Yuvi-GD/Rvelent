@@ -19,29 +19,29 @@ namespace Rvelent {
 
     void RegisterBuiltinModules(AddonRegistry& registry) {
         if (!registry.HasProvider("IJobSystem")) {
-            registry.RegisterFactory("Threading_Default", CreateThreadingModule);
+            registry.RegisterFactory("Threading", CreateThreadingModule);
         }
         if (!registry.HasProvider("IAssetImporter")) {
-            registry.RegisterFactory("Assets_glTF", CreateGltfImporterModule);
+            registry.RegisterFactory("Assets", CreateGltfImporterModule);
         }
 #ifdef RVELENT_RENDERER_DILIGENT
         if (!registry.HasProvider("IRenderer")) {
-            registry.RegisterFactory("Render_Diligent", CreateDiligentRenderModule);
+            registry.RegisterFactory("Renderer", CreateDiligentRenderModule);
         }
 #endif
 #ifdef RVELENT_HAS_TETHER
         if (!registry.HasProvider("IUISystem")) {
-            registry.RegisterFactory("UI_Tether", CreateTetherUIModule);
+            registry.RegisterFactory("GameUI", CreateTetherUIModule);
         }
 #endif
         if (!registry.HasProvider("IWorldService")) {
-            registry.RegisterFactory("Scene_EnTT", CreateSceneEnTTModule);
+            registry.RegisterFactory("Scene", CreateSceneEnTTModule);
         }
         if (!registry.HasProvider("IAudioService")) {
-            registry.RegisterFactory("Audio_SDL", CreateSDLAudioModule);
+            registry.RegisterFactory("Audio", CreateSDLAudioModule);
         }
         if (!registry.HasProvider("IPhysicsWorld")) {
-            registry.RegisterFactory("Physics_Jolt", CreateJoltPhysicsModule);
+            registry.RegisterFactory("Physics", CreateJoltPhysicsModule);
         }
     }
 

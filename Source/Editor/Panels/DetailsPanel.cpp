@@ -9,7 +9,7 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Interfaces/Assets/MeshData.h"
+#include "Core/Assets/MeshData.h"
 #include "Core/IO/VFS.h"
 #include "Core/Assets/AssetManager.h"
 
