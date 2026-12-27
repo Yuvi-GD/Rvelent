@@ -2,6 +2,8 @@
 #include "Interfaces/Editor/IEditorExtension.h"
 #include "Interfaces/Framework/IWorldService.h"
 #include "Kernel/Diagnostics/Log.h"
+#include "Kernel/Services/AddonSettings.h"
+#include "Kernel/Services/ServiceRegistry.h"
 
 namespace Rvelent {
 
@@ -21,12 +23,26 @@ namespace Rvelent {
             return kDesc;
         }
 
-        Result<void> Startup(IModuleHost& /*host*/) override {
+        Result<void> Startup(IModuleHost& host) override {
+            if (auto* settings = host.GetServices().TryGet<AddonSettingsRegistry>()) {
+                AddonSettingsSection section;
+                section.addonId = "Sample_SceneStats";
+                section.displayName = "Scene Stats Overlay";
+                section.kind = AddonKind::Extension;
+                section.category = "Scene";
+                section.fields = {
+                    {.key="showOverlayStats", .label="Show Overlay Stats", .type=AddonSettingType::Bool, .defaultBool=true, .boolValue=true}
+                };
+                settings->RegisterSection(std::move(section));
+            }
             RV_INFO("[Sample_SceneStats] Editor extension module initialized");
             return {};
         }
 
-        void Shutdown(IModuleHost& /*host*/) override {
+        void Shutdown(IModuleHost& host) override {
+            if (auto* settings = host.GetServices().TryGet<AddonSettingsRegistry>()) {
+                settings->UnregisterSection("Sample_SceneStats");
+            }
             RV_INFO("[Sample_SceneStats] Editor extension module shut down");
         }
     };

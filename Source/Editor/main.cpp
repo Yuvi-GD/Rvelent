@@ -7,7 +7,7 @@
 #include "Editor/Core/EditorLayer.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
-#include "Runtime/Simulation/SimulationSession.h"
+#include "Runtime/Project/ProjectSession.h"
 
 #if defined(_WIN32)
 extern "C" {
@@ -37,7 +37,7 @@ static void LoadStartupWindowConfig(Rvelent::WindowProps& props) {
 }
 
 int main(int argc, char** argv) {
-    Rvelent::WindowProps windowProps{.title = "Rvelent Editor", .width = 1600, .height = 900};
+    Rvelent::WindowProps windowProps{.title = "Rvelent Editor", .width = 1600, .height = 900, .borderless = true};
     LoadStartupWindowConfig(windowProps);
 
     Rvelent::RvelentEngine engine;
@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
         engine.SetExecutablePath(argv[0]);
     }
 
-    Rvelent::SimulationSession session;
+    Rvelent::ProjectSession session;
     session.BindKernel(engine);
 
     if (auto res = engine.Initialize(windowProps, true); !res) {

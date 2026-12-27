@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "Interfaces/Framework/IWorldService.h"
 #include "Kernel/InterfaceId.h"
@@ -10,15 +11,32 @@
 namespace Rvelent {
 
     /**
-     * @brief Detached runtime simulation session interface shared by Headless Tools,
-     *        Standalone Game, and Editor Play-In-Editor / Edit viewport.
+     * @brief Passive metadata parsed from a project's .rproj file.
      */
-    class ISimulationSession {
+    struct ProjectDescriptor {
+        std::string name;
+        std::string description;
+        std::string engineVersion = "0.1";
+        std::string startupLevel = "project://Levels/Main.rlevel";
+        std::string gameManagerClass = "GameManager";
+        std::vector<std::string> enabledPlugins;
+        std::filesystem::path projectDir;
+        std::filesystem::path projectFilePath;
+    };
+
+    /**
+     * @brief Detached runtime project & simulation session interface shared by
+     *        Headless Tools, Standalone Game, and Editor Play-In-Editor / Edit viewport.
+     */
+    class IProjectSession {
     public:
-        RV_INTERFACE_NAME(ISimulationSession)
-        virtual ~ISimulationSession() = default;
+        RV_INTERFACE_NAME(IProjectSession)
+        virtual ~IProjectSession() = default;
 
         virtual Result<void> OpenProject(const std::filesystem::path& rprojPath, bool editorMode = false) = 0;
+        virtual bool HasActiveProject() const = 0;
+        virtual const ProjectDescriptor& GetActiveProject() const = 0;
+        virtual ProjectDescriptor& GetActiveProjectMutable() = 0;
         virtual Result<void> LoadLevel(const std::filesystem::path& levelPath) = 0;
         virtual Result<std::filesystem::path> CreateLevelFromTemplate(
             const std::string& levelName,

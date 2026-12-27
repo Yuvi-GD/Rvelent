@@ -35,7 +35,9 @@ namespace Rvelent {
         Light,
         Camera,
         Rotator,
-        SceneSettings
+        SceneSettings,
+        RigidBody,
+        Collider
     };
 
     struct TransformData {
@@ -90,6 +92,24 @@ namespace Rvelent {
         std::string description;
     };
 
+    struct RigidBodyComponentData {
+        uint8_t motionType = 2; // 0=Static, 1=Kinematic, 2=Dynamic
+        float mass = 1.0f;
+        float friction = 0.6f;
+        float restitution = 0.0f;
+        float linearDamping = 0.0f;
+        float angularDamping = 0.0f;
+        glm::vec3 centerOfMassOffset{0.0f};
+    };
+
+    struct ColliderComponentData {
+        uint8_t shapeType = 0; // 0=Box, 1=Sphere, 2=Capsule
+        glm::vec3 halfExtents{0.5f, 0.5f, 0.5f};
+        float radius = 0.5f;
+        float halfHeight = 0.5f;
+        bool isSensor = false;
+    };
+
     struct HierarchyData {
         EntityId parent = kNullEntity;
         EntityId firstChild = kNullEntity;
@@ -105,6 +125,7 @@ namespace Rvelent {
         IInputSystem* input = nullptr;
         IUISystem* ui = nullptr;
         bool isPIE = false;
+        std::string projectStartupLevel;
 
         bool IsValid() const {
             return world != nullptr && events != nullptr;
@@ -123,6 +144,7 @@ namespace Rvelent {
         virtual void Clear() = 0;
         virtual void Update(float deltaTime, bool isPlaying) = 0;
         virtual void UpdateWorldTransforms() = 0;
+        virtual void SnapshotPreviousTransforms() = 0;
 
         virtual void BeginPlay(const WorldPlayContext& ctx) = 0;
         virtual void TickPlay(const WorldPlayContext& ctx, float deltaTime) = 0;
@@ -163,6 +185,11 @@ namespace Rvelent {
         virtual bool GetSceneSettings(EntityId entity, SceneSettingsData& out) const = 0;
         virtual void SetSceneSettings(EntityId entity, const SceneSettingsData& data) = 0;
 
+        virtual bool GetRigidBody(EntityId entity, RigidBodyComponentData& out) const = 0;
+        virtual void SetRigidBody(EntityId entity, const RigidBodyComponentData& data) = 0;
+        virtual bool GetCollider(EntityId entity, ColliderComponentData& out) const = 0;
+        virtual void SetCollider(EntityId entity, const ColliderComponentData& data) = 0;
+
         virtual EntityId GetPrimaryCameraEntity() const = 0;
 
         virtual void BuildFromTemplate(LevelTemplateKind kind, std::string_view rootName = "Scene Root") = 0;
@@ -171,7 +198,7 @@ namespace Rvelent {
         virtual Result<void> SaveToFile(const std::filesystem::path& path) const = 0;
         virtual Result<void> LoadFromFile(const std::filesystem::path& path) = 0;
 
-        virtual void BuildRenderView(RenderSceneView& outView) const = 0;
+        virtual void BuildRenderView(RenderSceneView& outView, float interpolationAlpha = 1.0f) const = 0;
     };
 
 }

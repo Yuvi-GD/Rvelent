@@ -13,7 +13,7 @@
 
 namespace Rvelent {
 
-    class ISimulationSession;
+    class IProjectSession;
     class RvelentEngine;
 
     struct EditorPreferences {
@@ -24,6 +24,7 @@ namespace Rvelent {
         bool showPluginContent = true;
         bool lockLayout = false;
         int32_t maxUndoSteps = 64;
+        int32_t maxRecentProjects = 10;
     };
 
     struct EngineLaunchConfig {
@@ -41,7 +42,7 @@ namespace Rvelent {
      */
     struct EditorContext {
         RvelentEngine* engine = nullptr;
-        ISimulationSession* simulation = nullptr;
+        IProjectSession* simulation = nullptr;
         IWorldService* world = nullptr;
         EntityId selectedEntity = kNullEntity;
 
@@ -61,7 +62,8 @@ namespace Rvelent {
         bool openNewLevelModal = false;
         bool openNewFolderModal = false;
         bool openProjectBrowserModal = false;
-        int requestedProjectTab = 0; // 0 = Projects, 1 = Templates
+        bool closeProjectBrowserModal = false;
+        int requestedProjectTab = 0; // 0 = Recent, 1 = All Projects, 2 = New Project
 
         EditorCommandHistory commandHistory;
         std::string activeSceneEditBaseline;
@@ -80,6 +82,7 @@ namespace Rvelent {
         std::function<void()> cancelRestartFn;
         std::function<void(const std::filesystem::path& targetDir, std::function<void(const std::filesystem::path&)> onImported)> importAssetDialogFn;
         std::function<void()> browseProjectDialogFn;
+        std::function<void(const std::filesystem::path& defaultDir, std::function<void(const std::filesystem::path&)> onPicked)> browseFolderDialogFn;
         std::function<void(const std::string& label, const std::string& beforeJson)> commitSceneUndoFn;
         std::function<void()> undoFn;
         std::function<void()> redoFn;

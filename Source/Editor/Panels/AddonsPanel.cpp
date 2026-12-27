@@ -9,12 +9,13 @@
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
+#include "Editor/Components/PropertyGrid.h"
 #include "Editor/Core/EditorWidgets.h"
+#include "Interfaces/Framework/IProjectSession.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/Services/AddonManifest.h"
 #include "Kernel/Services/AddonRegistry.h"
 #include "Kernel/KernelHost/RvelentEngine.h"
-#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 
@@ -88,19 +89,19 @@ namespace Rvelent {
             return out;
         }
 
-        bool IsPluginEnabledInProject(std::string_view id) {
-            if (!ProjectManager::HasActiveProject()) {
+        bool IsPluginEnabledInProject(const EditorContext& ctx, std::string_view id) {
+            if (!ctx.simulation || !ctx.simulation->HasActiveProject()) {
                 return false;
             }
-            const auto& enabled = ProjectManager::GetActiveProject().enabledPlugins;
+            const auto& enabled = ctx.simulation->GetActiveProject().enabledPlugins;
             return std::find(enabled.begin(), enabled.end(), id) != enabled.end();
         }
 
-        void SetPluginEnabledInProject(std::string_view id, bool enable) {
-            if (!ProjectManager::HasActiveProject()) {
+        void SetPluginEnabledInProject(EditorContext& ctx, std::string_view id, bool enable) {
+            if (!ctx.simulation || !ctx.simulation->HasActiveProject()) {
                 return;
             }
-            auto& enabled = ProjectManager::GetActiveProjectMutable().enabledPlugins;
+            auto& enabled = ctx.simulation->GetActiveProjectMutable().enabledPlugins;
             auto it = std::find(enabled.begin(), enabled.end(), id);
             if (enable && it == enabled.end()) {
                 enabled.emplace_back(id);
@@ -185,7 +186,7 @@ namespace Rvelent {
             return IsProviderSelected(m, ctx) || record.status == AddonStatus::Active;
         }
         if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project && !record.isBuiltin) {
-            return IsPluginEnabledInProject(m.id);
+            return IsPluginEnabledInProject(ctx, m.id);
         }
         if (!m.binaryStem.empty() && !record.isBuiltin) {
             return ctx.engine->GetAddons().GetTrustStore().IsTrusted(m.id);
@@ -193,7 +194,7 @@ namespace Rvelent {
         return record.status == AddonStatus::Active;
     }
 
-    bool AddonsPanel::CanToggleAddon(const AddonRecord& record) const {
+    bool AddonsPanel::CanToggleAddon(const AddonRecord& record, const EditorContext& ctx) const {
         const auto& m = record.manifest;
         if (record.status == AddonStatus::Untrusted) {
             return true;
@@ -205,7 +206,7 @@ namespace Rvelent {
             return true;
         }
         if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project && !record.isBuiltin) {
-            return ProjectManager::HasActiveProject();
+            return ctx.simulation && ctx.simulation->HasActiveProject();
         }
         return !m.binaryStem.empty() && !record.isBuiltin;
     }
@@ -242,7 +243,7 @@ namespace Rvelent {
         }
 
         if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project && !record.isBuiltin) {
-            SetPluginEnabledInProject(m.id, wantEnable);
+            SetPluginEnabledInProject(ctx, m.id, wantEnable);
             if (m.requiresRestart) {
                 ctx.restartRequired = true;
             }
@@ -258,111 +259,108 @@ namespace Rvelent {
     }
 
     void AddonsPanel::OnDraw(EditorContext& ctx) {
-        if (!m_Open || !ctx.engine) {
+        if (!ctx.engine) {
             return;
         }
 
         const auto& records = ctx.engine->GetAddons().GetAddonRecords();
 
-        if (ImGui::Begin("Add-ons", &m_Open)) {
-            const char* segmentNames[] = {"Interfaces", "Modules", "Frameworks", "Extensions", "Plugins"};
-            if (EditorWidgets::SegmentedTabs(segmentNames, 5, m_SegmentIdx)) {
-                m_SelectedCategory.clear();
-            }
-
-            const float searchW = 260.0f;
-            ImGui::SameLine();
-            const float rightX = ImGui::GetWindowContentRegionMax().x - searchW;
-            if (rightX > ImGui::GetCursorPosX() + 16.0f) {
-                ImGui::SetCursorPosX(rightX);
-            }
-            ImGui::SetNextItemWidth(searchW);
-            ImGui::InputTextWithHint("##AddonSearch", "Search add-ons...", m_Search, sizeof(m_Search));
-            ImGui::Separator();
-
-            std::vector<const AddonRecord*> segmentRecords;
-            std::map<std::string, std::vector<const AddonRecord*>> groupedByCategory;
-            for (const auto& rec : records) {
-                const bool matchesTab =
-                    (m_SegmentIdx == 0 && rec.manifest.kind == AddonKind::Interface) ||
-                    (m_SegmentIdx == 1 && rec.manifest.kind == AddonKind::Module) ||
-                    (m_SegmentIdx == 2 && rec.manifest.kind == AddonKind::Framework) ||
-                    (m_SegmentIdx == 3 && rec.manifest.kind == AddonKind::Extension) ||
-                    (m_SegmentIdx == 4 && rec.manifest.kind == AddonKind::Plugin);
-                if (!matchesTab) {
-                    continue;
-                }
-                if (!MatchesAddonSearch(rec.manifest, m_Search)) {
-                    continue;
-                }
-                segmentRecords.push_back(&rec);
-                const std::string cat = rec.manifest.category.empty() ? "General" : rec.manifest.category;
-                groupedByCategory[cat].push_back(&rec);
-            }
-
-            if (!m_SelectedCategory.empty() && !groupedByCategory.contains(m_SelectedCategory)) {
-                m_SelectedCategory.clear();
-            }
-
-            if (ImGui::BeginTable("AddonsSplit", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
-                ImGui::TableSetupColumn("Categories", ImGuiTableColumnFlags_WidthFixed, 210.0f);
-                ImGui::TableSetupColumn("AddonsList", ImGuiTableColumnFlags_WidthStretch);
-                ImGui::TableNextRow();
-
-                // Left Category Sidebar
-                ImGui::TableSetColumnIndex(0);
-                ImGui::BeginChild("AddonCategories", ImVec2(0.0f, 0.0f));
-                if (EditorWidgets::SidebarItem("All Categories", m_SelectedCategory.empty(),
-                                               static_cast<int>(segmentRecords.size()), 26.0f)) {
-                    m_SelectedCategory.clear();
-                }
-                ImGui::Spacing();
-
-                const char* groupHeader =
-                    m_SegmentIdx == 0 ? "INTERFACES" :
-                    m_SegmentIdx == 1 ? "MODULES" :
-                    m_SegmentIdx == 2 ? "FRAMEWORKS" :
-                    m_SegmentIdx == 3 ? "EXTENSIONS" :
-                                        "PLUGINS";
-                ImGui::Separator();
-                ImGui::TextDisabled("%s", groupHeader);
-
-                for (const auto& [catName, catList] : groupedByCategory) {
-                    ImGui::Indent(8.0f);
-                    const bool isSelected = (m_SelectedCategory == catName);
-                    if (EditorWidgets::SidebarItem(catName.c_str(), isSelected,
-                                                   static_cast<int>(catList.size()), 24.0f)) {
-                        m_SelectedCategory = catName;
-                    }
-                    ImGui::Unindent(8.0f);
-                }
-                ImGui::EndChild();
-
-                // Right Main Area (Sectioned Cards)
-                ImGui::TableSetColumnIndex(1);
-                ImGui::BeginChild("AddonsBody", ImVec2(0.0f, 0.0f));
-
-                if (segmentRecords.empty()) {
-                    ImGui::TextDisabled("No %s add-ons match your filter.", segmentNames[m_SegmentIdx]);
-                } else {
-                    for (const auto& [catName, catList] : groupedByCategory) {
-                        if (!m_SelectedCategory.empty() && m_SelectedCategory != catName) {
-                            continue;
-                        }
-                        if (EditorWidgets::BeginSection(catName.c_str(), true)) {
-                            for (const auto* rec : catList) {
-                                DrawAddonCard(ctx, *rec);
-                            }
-                        }
-                        ImGui::Spacing();
-                    }
-                }
-
-                ImGui::EndChild();
-                ImGui::EndTable();
-            }
+        const char* segmentNames[] = {"Interfaces", "Modules", "Frameworks", "Extensions", "Plugins"};
+        if (EditorWidgets::SegmentedTabs(segmentNames, 5, m_SegmentIdx)) {
+            m_SelectedCategory.clear();
         }
-        ImGui::End();
+
+        const float searchW = 260.0f;
+        ImGui::SameLine();
+        const float rightX = ImGui::GetWindowContentRegionMax().x - searchW;
+        if (rightX > ImGui::GetCursorPosX() + 16.0f) {
+            ImGui::SetCursorPosX(rightX);
+        }
+        ImGui::SetNextItemWidth(searchW);
+        ImGui::InputTextWithHint("##AddonSearch", "Search add-ons...", m_Search, sizeof(m_Search));
+        ImGui::Separator();
+
+        std::vector<const AddonRecord*> segmentRecords;
+        std::map<std::string, std::vector<const AddonRecord*>> groupedByCategory;
+        for (const auto& rec : records) {
+            const bool matchesTab =
+                (m_SegmentIdx == 0 && rec.manifest.kind == AddonKind::Interface) ||
+                (m_SegmentIdx == 1 && rec.manifest.kind == AddonKind::Module) ||
+                (m_SegmentIdx == 2 && rec.manifest.kind == AddonKind::Framework) ||
+                (m_SegmentIdx == 3 && rec.manifest.kind == AddonKind::Extension) ||
+                (m_SegmentIdx == 4 && rec.manifest.kind == AddonKind::Plugin);
+            if (!matchesTab) {
+                continue;
+            }
+            if (!MatchesAddonSearch(rec.manifest, m_Search)) {
+                continue;
+            }
+            segmentRecords.push_back(&rec);
+            const std::string cat = rec.manifest.category.empty() ? "General" : rec.manifest.category;
+            groupedByCategory[cat].push_back(&rec);
+        }
+
+        if (!m_SelectedCategory.empty() && !groupedByCategory.contains(m_SelectedCategory)) {
+            m_SelectedCategory.clear();
+        }
+
+        if (ImGui::BeginTable("AddonsSplit", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
+            ImGui::TableSetupColumn("Categories", ImGuiTableColumnFlags_WidthFixed, 210.0f);
+            ImGui::TableSetupColumn("AddonsList", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableNextRow();
+
+            // Left Category Sidebar
+            ImGui::TableSetColumnIndex(0);
+            ImGui::BeginChild("AddonCategories", ImVec2(0.0f, 0.0f));
+            if (EditorWidgets::SidebarItem("All Categories", m_SelectedCategory.empty(),
+                                           static_cast<int>(segmentRecords.size()), 26.0f)) {
+                m_SelectedCategory.clear();
+            }
+            ImGui::Spacing();
+
+            const char* groupHeader =
+                m_SegmentIdx == 0 ? "INTERFACES" :
+                m_SegmentIdx == 1 ? "MODULES" :
+                m_SegmentIdx == 2 ? "FRAMEWORKS" :
+                m_SegmentIdx == 3 ? "EXTENSIONS" :
+                                    "PLUGINS";
+            ImGui::Separator();
+            ImGui::TextDisabled("%s", groupHeader);
+
+            for (const auto& [catName, catList] : groupedByCategory) {
+                ImGui::Indent(8.0f);
+                const bool isSelected = (m_SelectedCategory == catName);
+                if (EditorWidgets::SidebarItem(catName.c_str(), isSelected,
+                                               static_cast<int>(catList.size()), 24.0f)) {
+                    m_SelectedCategory = catName;
+                }
+                ImGui::Unindent(8.0f);
+            }
+            ImGui::EndChild();
+
+            // Right Main Area (Sectioned Cards)
+            ImGui::TableSetColumnIndex(1);
+            ImGui::BeginChild("AddonsBody", ImVec2(0.0f, 0.0f));
+
+            if (segmentRecords.empty()) {
+                ImGui::TextDisabled("No %s add-ons match your filter.", segmentNames[m_SegmentIdx]);
+            } else {
+                for (const auto& [catName, catList] : groupedByCategory) {
+                    if (!m_SelectedCategory.empty() && m_SelectedCategory != catName) {
+                        continue;
+                    }
+                    if (EditorComponents::BeginCategorySection(catName.c_str(), true)) {
+                        for (const auto* rec : catList) {
+                            DrawAddonCard(ctx, *rec);
+                        }
+                    }
+                    ImGui::Spacing();
+                }
+            }
+
+            ImGui::EndChild();
+            ImGui::EndTable();
+        }
 
         DrawTrustModal(ctx);
     }
@@ -404,7 +402,7 @@ namespace Rvelent {
                 const float checkH = ImGui::GetFrameHeight();
                 ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (iconSize - checkH) * 0.5f));
                 bool checked = IsAddonChecked(record, ctx);
-                const bool canToggle = CanToggleAddon(record);
+                const bool canToggle = CanToggleAddon(record, ctx);
                 if (!canToggle) {
                     ImGui::BeginDisabled();
                     ImGui::Checkbox("##Enabled", &checked);
@@ -482,24 +480,24 @@ namespace Rvelent {
                     ImGui::TextColored(StatusColor(record.status, pal), "%s", record.statusMessage.c_str());
                     ImGui::Spacing();
                 }
-                if (EditorWidgets::BeginPropertyTable("AddonDetailsTbl", 150.0f)) {
-                    EditorWidgets::PropertyLabel("Add-on ID");
+                if (EditorComponents::BeginKeyValueTable("AddonDetailsTbl", 150.0f)) {
+                    EditorComponents::KeyValueLabel("Add-on ID");
                     ImGui::TextUnformatted(m.id.c_str());
 
-                    EditorWidgets::PropertyLabel("Type / Origin");
+                    EditorComponents::KeyValueLabel("Type / Origin");
                     ImGui::Text("%s  (%s)", KindLabel(m.kind),
                                 m.origin == AddonOrigin::Project ? "Project" : "Engine");
 
-                    EditorWidgets::PropertyLabel("Requires Add-ons");
+                    EditorComponents::KeyValueLabel("Requires Add-ons");
                     ImGui::TextWrapped("%s", JoinList(m.requiresAddons).c_str());
 
-                    EditorWidgets::PropertyLabel("Requires Interfaces");
+                    EditorComponents::KeyValueLabel("Requires Interfaces");
                     ImGui::TextWrapped("%s", JoinList(m.requiresInterfaces).c_str());
 
-                    EditorWidgets::PropertyLabel("Restart Policy");
+                    EditorComponents::KeyValueLabel("Restart Policy");
                     ImGui::TextUnformatted(m.requiresRestart ? "Requires restart" : "Hot-apply (no restart)");
 
-                    EditorWidgets::PropertyLabel("Binary");
+                    EditorComponents::KeyValueLabel("Binary");
                     if (m.kind == AddonKind::Interface) {
                         ImGui::TextUnformatted("Interface Contract (Header Pack)");
                     } else {
@@ -507,14 +505,14 @@ namespace Rvelent {
                     }
 
                     if (m.kind == AddonKind::Interface && !m.exportedHeaders.empty()) {
-                        EditorWidgets::PropertyLabel("Headers");
+                        EditorComponents::KeyValueLabel("Headers");
                         ImGui::TextWrapped("%s", JoinList(m.exportedHeaders).c_str());
                     }
 
-                    EditorWidgets::PropertyLabel("Manifest");
+                    EditorComponents::KeyValueLabel("Manifest");
                     ImGui::TextWrapped("%s", m.manifestPath.string().c_str());
 
-                    EditorWidgets::EndPropertyTable();
+                    EditorComponents::EndKeyValueTable();
                 }
             }
 
@@ -566,23 +564,23 @@ namespace Rvelent {
                                "Only trust add-ons from sources you verify.");
             ImGui::Separator();
 
-            if (EditorWidgets::BeginPropertyTable("TrustProps", 130.0f)) {
-                EditorWidgets::PropertyLabel("Add-on");
+            if (EditorComponents::BeginKeyValueTable("TrustProps", 130.0f)) {
+                EditorComponents::KeyValueLabel("Add-on");
                 ImGui::Text("%s (%s)", m.displayName.c_str(), m.id.c_str());
 
-                EditorWidgets::PropertyLabel("Type / Version");
+                EditorComponents::KeyValueLabel("Type / Version");
                 ImGui::Text("%s  v%s", KindLabel(m.kind), m.version.c_str());
 
-                EditorWidgets::PropertyLabel("Author");
+                EditorComponents::KeyValueLabel("Author");
                 ImGui::TextUnformatted(m.author.c_str());
 
-                EditorWidgets::PropertyLabel("Binary Stem");
+                EditorComponents::KeyValueLabel("Binary Stem");
                 ImGui::TextUnformatted(m.binaryStem.c_str());
 
-                EditorWidgets::PropertyLabel("Manifest Path");
+                EditorComponents::KeyValueLabel("Manifest Path");
                 ImGui::TextWrapped("%s", m.manifestPath.string().c_str());
 
-                EditorWidgets::EndPropertyTable();
+                EditorComponents::EndKeyValueTable();
             }
 
             ImGui::Spacing();
@@ -594,7 +592,7 @@ namespace Rvelent {
                         ctx.engineConfig.activeModules[iface] = m.id;
                     }
                 } else if (m.kind == AddonKind::Plugin && m.origin == AddonOrigin::Project) {
-                    SetPluginEnabledInProject(m.id, true);
+                    SetPluginEnabledInProject(ctx, m.id, true);
                 }
                 if (m.requiresRestart) {
                     ctx.restartRequired = true;

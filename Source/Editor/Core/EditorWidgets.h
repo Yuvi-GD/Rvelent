@@ -7,6 +7,7 @@
 #include <vector>
 #include <imgui.h>
 
+#include "Editor/Components/PropertyGrid.h"
 #include "Editor/Core/EditorTheme.h"
 
 namespace Rvelent::EditorWidgets {
@@ -41,61 +42,13 @@ namespace Rvelent::EditorWidgets {
         return clicked;
     }
 
-    // Neutral UE-style slate grey collapsible section header (never bright blue)
-    inline bool BeginSection(const char* label, bool defaultOpen = true) {
-        const auto& pal = EditorTheme::GetPalette();
-        ImGui::PushStyleColor(ImGuiCol_Header, pal.sectionHeader);
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, pal.sectionHeaderHover);
-        ImGui::PushStyleColor(ImGuiCol_HeaderActive, pal.sectionHeaderActive);
-        const ImGuiTreeNodeFlags flags = defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
-        const bool opened = ImGui::CollapsingHeader(label, flags);
-        ImGui::PopStyleColor(3);
-        return opened;
-    }
-
-    inline bool BeginPropertyTable(const char* id, float labelWidth = 128.0f) {
-        if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV)) {
-            return false;
-        }
-        ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, labelWidth);
-        ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
-        return true;
-    }
-
-    inline void PropertyLabel(const char* label) {
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(label);
-        ImGui::TableSetColumnIndex(1);
-        ImGui::SetNextItemWidth(-1.0f);
-    }
-
-    inline void EndPropertyTable() {
-        ImGui::EndTable();
-    }
-
-    inline bool ResetPropertyButton(const char* id, bool show) {
-        if (!show) {
-            return false;
-        }
-        ImGui::SameLine(0.0f, 4.0f);
-        ImGui::PushID(id);
-        const bool clicked = ImGui::SmallButton("Undo");
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Reset property to default");
-        }
-        ImGui::PopID();
-        return clicked;
-    }
-
     inline bool PropertyVec3(const char* label, float* values, float resetValue = 0.0f, float speed = 0.05f, bool* outDeactivated = nullptr) {
         bool changed = false;
         bool deactivated = false;
         const auto& pal = EditorTheme::GetPalette();
 
         ImGui::PushID(label);
-        PropertyLabel(label);
+        EditorComponents::KeyValueLabel(label);
 
         const float avail = ImGui::GetContentRegionAvail().x;
         const float lineH = ImGui::GetFrameHeight();
@@ -138,7 +91,7 @@ namespace Rvelent::EditorWidgets {
     }
 
     /**
-     * @brief Searchable Unreal-style asset / class picker dropdown with inline "+ Create / Import" action.
+     * @brief Searchable asset / class picker dropdown with inline "+ Create / Import" action.
      */
     inline bool SearchablePickerCombo(
         const char* id,

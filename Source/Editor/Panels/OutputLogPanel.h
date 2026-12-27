@@ -1,12 +1,12 @@
 #pragma once
 
-#include "Interfaces/Editor/IEditorPanel.h"
+#include "Editor/Core/Panel.h"
 
 namespace Rvelent {
 
-    class OutputLogPanel final : public IEditorPanel {
+    class OutputLogPanel final : public Panel {
     public:
-        std::string_view GetTitle() const override { return "Output Log"; }
+        OutputLogPanel() : Panel("Output Log") {}
         void OnDraw(EditorContext& ctx) override;
 
     private:

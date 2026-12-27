@@ -1,4 +1,5 @@
 #include "Editor/Core/EditorLayer.h"
+#include "Editor/Core/Window.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,8 +20,9 @@
 #include "Editor/Panels/SettingsPanel.h"
 #include "Editor/Panels/UndoHistoryPanel.h"
 #include "Editor/Panels/ViewportPanel.h"
+#include "Editor/Project/ProjectManager.h"
 #include "Interfaces/Assets/IAssetImporter.h"
-#include "Interfaces/Framework/ISimulationSession.h"
+#include "Interfaces/Framework/IProjectSession.h"
 #include "Interfaces/Platform/IInputSystem.h"
 #include "Interfaces/Platform/IWindow.h"
 #include "Interfaces/Render/IEditorRenderBridge.h"
@@ -32,7 +34,6 @@
 #include "Kernel/Platform/OSProcess.h"
 #include "Kernel/Services/EventBus.h"
 #include "Runtime/Assets/AssetManager.h"
-#include "Runtime/Project/Project.h"
 
 namespace Rvelent {
 
@@ -46,7 +47,7 @@ namespace Rvelent {
 
     void EditorLayer::RegisterPanel(Scope<IEditorPanel> panel) {
         if (panel) {
-            m_Panels.push_back(std::move(panel));
+            m_ExtensionPanels.push_back(std::move(panel));
         }
     }
 
@@ -125,9 +126,13 @@ namespace Rvelent {
 
     void EditorLayer::OnAttach(RvelentEngine& engine) {
         m_Context.engine = &engine;
-        m_Context.simulation = engine.GetServices().TryGet<ISimulationSession>();
+        m_Context.simulation = engine.GetServices().TryGet<IProjectSession>();
         m_Context.world = engine.GetServices().TryGet<IWorldService>();
         SettingsPanel::LoadAllConfigs(m_Context);
+        if (m_Context.simulation && m_Context.simulation->HasActiveProject() &&
+            !m_Context.simulation->GetActiveProject().projectFilePath.empty()) {
+            ProjectManager::RecordProjectOpened(m_Context.simulation->GetActiveProject().projectFilePath);
+        }
         m_EngineConfigBeforeRestart = m_Context.engineConfig;
         m_TrustedAddonsBeforeRestart = engine.GetAddons().GetTrustStore().GetTrustedIds();
 
@@ -156,8 +161,8 @@ namespace Rvelent {
             SettingsPanel::SavePreferences(m_Context);
             SettingsPanel::SaveEngineConfig(m_Context);
             m_Context.engine->GetAddons().GetTrustStore().Save();
-            if (ProjectManager::HasActiveProject()) {
-                if (auto saveRes = ProjectManager::SaveActiveProject(); !saveRes) {
+            if (m_Context.simulation && m_Context.simulation->HasActiveProject()) {
+                if (auto saveRes = ProjectManager::SaveProject(m_Context.simulation->GetActiveProject()); !saveRes) {
                     RV_ERROR("Failed to save active project before restart: {}", saveRes.error().message);
                 }
             }
@@ -170,9 +175,10 @@ namespace Rvelent {
                 exePath = VFS::GetEngineRoot() / "Bin" / "Debug" / "RvelentEditor.exe";
             }
             std::vector<std::string> launchArgs;
-            if (ProjectManager::HasActiveProject() && !ProjectManager::GetActiveProject().projectFilePath.empty()) {
+            if (m_Context.simulation && m_Context.simulation->HasActiveProject() &&
+                !m_Context.simulation->GetActiveProject().projectFilePath.empty()) {
                 launchArgs.push_back("--project");
-                launchArgs.push_back(ProjectManager::GetActiveProject().projectFilePath.string());
+                launchArgs.push_back(m_Context.simulation->GetActiveProject().projectFilePath.string());
             }
 
             std::string launchErr;
@@ -185,8 +191,8 @@ namespace Rvelent {
         };
         m_Context.cancelRestartFn = [this]() {
             m_Context.engineConfig = m_EngineConfigBeforeRestart;
-            if (ProjectManager::HasActiveProject()) {
-                ProjectManager::GetActiveProjectMutable().enabledPlugins = m_ProjectPluginsBeforeRestart;
+            if (m_Context.simulation && m_Context.simulation->HasActiveProject()) {
+                m_Context.simulation->GetActiveProjectMutable().enabledPlugins = m_ProjectPluginsBeforeRestart;
             }
             auto& trust = m_Context.engine->GetAddons().GetTrustStore();
             const auto currentTrusted = trust.GetTrustedIds();
@@ -301,14 +307,32 @@ namespace Rvelent {
                 return;
             }
             std::vector<FileDialogFilter> filters{{"Rvelent Project", "rproj"}};
-            const auto startDir = std::filesystem::exists(VFS::GetEngineRoot() / "Projects")
-                ? (VFS::GetEngineRoot() / "Projects")
-                : VFS::GetEngineRoot();
+            const auto projectsRoot = VFS::GetProjectsRoot();
+            const auto startDir = std::filesystem::exists(projectsRoot)
+                ? projectsRoot
+                : projectsRoot.parent_path();
 
             m_Context.engine->GetWindow().OpenFileDialog(filters, startDir, false,
                 [this](const std::vector<std::filesystem::path>& selectedFiles) {
                     if (!selectedFiles.empty()) {
                         OpenProjectAndLoadStartup(selectedFiles.front());
+                    }
+                });
+        };
+        m_Context.browseFolderDialogFn = [this](const std::filesystem::path& defaultDir, std::function<void(const std::filesystem::path&)> onPicked) {
+            if (!m_Context.engine || !onPicked) {
+                return;
+            }
+            std::filesystem::path startDir = defaultDir;
+            std::error_code ec;
+            if (startDir.empty() || !std::filesystem::exists(startDir, ec)) {
+                const auto projectsRoot = VFS::GetProjectsRoot();
+                startDir = std::filesystem::exists(projectsRoot, ec) ? projectsRoot : projectsRoot.parent_path();
+            }
+            m_Context.engine->GetWindow().OpenFolderDialog(startDir,
+                [onPicked = std::move(onPicked)](const std::vector<std::filesystem::path>& selectedFolders) {
+                    if (!selectedFolders.empty()) {
+                        onPicked(selectedFolders.front());
                     }
                 });
         };
@@ -345,27 +369,40 @@ namespace Rvelent {
             RV_ERROR("Failed to initialize IEditorRenderBridge");
         }
 
-        // Register modular Editor panels
-        m_Panels.push_back(CreateScope<OutlinerPanel>());
-        m_Panels.push_back(CreateScope<DetailsPanel>());
-        m_Panels.push_back(CreateScope<ContentBrowserPanel>());
-        m_Panels.push_back(CreateScope<OutputLogPanel>());
-        auto undoPanel = CreateScope<UndoHistoryPanel>();
-        m_UndoHistoryPanel = undoPanel.get();
-        m_Panels.push_back(std::move(undoPanel));
-        m_Panels.push_back(CreateScope<ViewportPanel>());
-        auto settings = CreateScope<SettingsPanel>();
-        m_SettingsPanel = settings.get();
-        m_Panels.push_back(std::move(settings));
-        auto addons = CreateScope<AddonsPanel>();
-        m_AddonsPanel = addons.get();
-        m_Panels.push_back(std::move(addons));
+        // Register modular Editor panels with the main editor window.
+        auto addPanel = [this](Scope<Panel> panel) -> Panel* {
+            Panel* raw = panel.get();
+            m_MainWindow.RegisterPanel(raw);
+            m_Panels.push_back(std::move(panel));
+            return raw;
+        };
+        addPanel(CreateScope<OutlinerPanel>());
+        addPanel(CreateScope<DetailsPanel>());
+        addPanel(CreateScope<ContentBrowserPanel>());
+        addPanel(CreateScope<OutputLogPanel>());
+        m_UndoHistoryPanel = static_cast<UndoHistoryPanel*>(addPanel(CreateScope<UndoHistoryPanel>()));
+        addPanel(CreateScope<ViewportPanel>());
+        m_SettingsPanel = static_cast<SettingsPanel*>(addPanel(CreateScope<SettingsPanel>()));
+        m_AddonsPanel = static_cast<AddonsPanel*>(addPanel(CreateScope<AddonsPanel>()));
 
-        if (ProjectManager::HasActiveProject()) {
+        // Main editor window owns its dock layout directly.
+        m_MainWindow.SetLayout([this](EditorContext& ctx) {
+            ImGuiDockNodeFlags dockFlags = ImGuiDockNodeFlags_PassthruCentralNode;
+            if (ctx.preferences.lockLayout) {
+                dockFlags |= ImGuiDockNodeFlags_NoResize | ImGuiDockNodeFlags_NoUndocking;
+            }
+            const ImGuiID dockspaceId = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), dockFlags);
+            if (ctx.resetLayoutRequested || ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
+                BuildDefaultDockLayout(dockspaceId);
+                ctx.resetLayoutRequested = false;
+            }
+        });
+
+        if (m_Context.simulation && m_Context.simulation->HasActiveProject()) {
             m_Context.contentActiveRoot = VFS::GetProjectContentRoot();
             m_Context.contentCurrentDir = m_Context.contentActiveRoot;
             m_Context.preferences.showEngineContent = false;
-            m_Context.currentLevelPath = VFS::Resolve(ProjectManager::GetActiveProject().startupLevel);
+            m_Context.currentLevelPath = VFS::Resolve(m_Context.simulation->GetActiveProject().startupLevel);
             if (std::filesystem::exists(m_Context.currentLevelPath)) {
                 OpenLevel(m_Context.currentLevelPath);
             } else if (m_Context.world) {
@@ -403,7 +440,10 @@ namespace Rvelent {
             m_Context.engine->GetEventBus().Sink<KeyPressedEvent>().disconnect<&EditorLayer::OnKeyPressed>(this);
             m_Context.engine->GetEventBus().Sink<EntitySelectedEvent>().disconnect<&EditorLayer::OnEntitySelected>(this);
         }
+        m_MainWindow.ClearPanels();
+        m_MainWindow.SetLayout(nullptr);
         m_Panels.clear();
+        m_ExtensionPanels.clear();
         m_AddonsPanel = nullptr;
         m_SettingsPanel = nullptr;
         m_UndoHistoryPanel = nullptr;
@@ -427,9 +467,11 @@ namespace Rvelent {
             RV_ERROR("Failed to open project: {}", res.error().message);
             return;
         }
+        m_Context.closeProjectBrowserModal = true;
+        ProjectManager::RecordProjectOpened(m_Context.simulation->GetActiveProject().projectFilePath);
         BindLoadedEditorExtensions();
         m_Context.world = m_Context.simulation->GetWorld();
-        const auto& proj = ProjectManager::GetActiveProject();
+        const auto& proj = m_Context.simulation->GetActiveProject();
         m_ProjectPluginsBeforeRestart = proj.enabledPlugins;
 
         m_Context.contentActiveRoot = VFS::GetProjectContentRoot();
@@ -707,8 +749,8 @@ namespace Rvelent {
         const auto& window = m_Context.engine->GetWindow();
         m_RenderBridge->NewFrame(window.GetWidth(), window.GetHeight());
 
-        if (!ProjectManager::HasActiveProject()) {
-            m_Modals.DrawProjectBrowser(m_Context, true);
+        if (!m_Context.simulation || !m_Context.simulation->HasActiveProject()) {
+            m_ProjectModal.DrawProjectBrowser(m_Context, true);
             DrawRestartPrompt();
             ImGui::Render();
             m_RenderBridge->Render(m_Context.engine->GetRenderer());
@@ -717,22 +759,15 @@ namespace Rvelent {
 
         DrawMainMenuBar();
         DrawBottomStatusBar();
+        m_MainWindow.DrawBorder();
 
-        ImGuiDockNodeFlags dockFlags = ImGuiDockNodeFlags_PassthruCentralNode;
-        if (m_Context.preferences.lockLayout) {
-            dockFlags |= ImGuiDockNodeFlags_NoResize | ImGuiDockNodeFlags_NoUndocking;
-        }
-
-        const ImGuiID dockspaceId = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), dockFlags);
-        if (m_Context.resetLayoutRequested || ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
-            BuildDefaultDockLayout(dockspaceId);
-            m_Context.resetLayoutRequested = false;
-        }
-
-        for (auto& panel : m_Panels) {
+        m_MainWindow.DrawLayout(m_Context);
+        m_MainWindow.DrawPanels(m_Context);
+        for (auto& panel : m_ExtensionPanels) {
             panel->OnDraw(m_Context);
         }
-        m_Modals.Draw(m_Context);
+        m_EditorModals.Draw(m_Context);
+        m_ProjectModal.Draw(m_Context);
         DrawRestartPrompt();
 
         if (m_FocusContentTabOnce) {
@@ -761,7 +796,7 @@ namespace Rvelent {
         if (ImGui::BeginMainMenuBar()) {
             if (ImGui::BeginMenu("File")) {
                 if (ImGui::MenuItem("New Project...")) {
-                    m_Context.requestedProjectTab = 1;
+                    m_Context.requestedProjectTab = 2;
                     m_Context.openProjectBrowserModal = true;
                 }
                 if (ImGui::MenuItem("Open Project Browser...")) {
@@ -825,13 +860,20 @@ namespace Rvelent {
                         continue;
                     }
                     bool open = panel->IsOpen();
-                    if (ImGui::MenuItem(panel->GetTitle().data(), nullptr, &open)) {
+                    if (ImGui::MenuItem(panel->GetTitle().c_str(), nullptr, &open)) {
                         panel->SetOpen(open);
                         if (open && panel.get() == m_SettingsPanel) {
                             m_FocusSettingsTabOnce = true;
                         } else if (open && panel.get() == m_AddonsPanel) {
                             m_FocusAddonsOnce = true;
                         }
+                    }
+                }
+                for (auto& panel : m_ExtensionPanels) {
+                    bool open = panel->IsOpen();
+                    const std::string title(panel->GetTitle());
+                    if (ImGui::MenuItem(title.c_str(), nullptr, &open)) {
+                        panel->SetOpen(open);
                     }
                 }
                 ImGui::EndMenu();
@@ -846,8 +888,11 @@ namespace Rvelent {
                 ImGui::EndMenu();
             }
 
-            const std::string projLabel = ProjectManager::HasActiveProject()
-                ? ProjectManager::GetActiveProject().name
+            const float leftMenusEnd = ImGui::GetCursorPosX() + 12.0f;
+            const float controlsW = Window::DrawControls(m_Context.engine, ImGui::GetWindowHeight(), leftMenusEnd);
+
+            const std::string projLabel = (m_Context.simulation && m_Context.simulation->HasActiveProject())
+                ? m_Context.simulation->GetActiveProject().name
                 : "EngineMode";
 
             char rightText[192]{};
@@ -857,11 +902,11 @@ namespace Rvelent {
                           static_cast<int>(m_Context.engine->GetRenderer().GetBackendName().size()),
                           m_Context.engine->GetRenderer().GetBackendName().data());
             const float textW = ImGui::CalcTextSize(rightText).x;
-            const float targetX = ImGui::GetWindowWidth() - textW - 16.0f;
-            if (targetX > ImGui::GetCursorPosX() + 12.0f) {
+            const float targetX = ImGui::GetWindowWidth() - controlsW - textW - 16.0f;
+            if (targetX > leftMenusEnd) {
                 ImGui::SetCursorPosX(targetX);
+                ImGui::TextDisabled("%s", rightText);
             }
-            ImGui::TextDisabled("%s", rightText);
 
             ImGui::EndMainMenuBar();
         }

@@ -1,13 +1,13 @@
 #pragma once
 
-#include "Interfaces/Editor/IEditorPanel.h"
+#include "Editor/Core/Panel.h"
 #include "Interfaces/Framework/IWorldService.h"
 
 namespace Rvelent {
 
-    class DetailsPanel final : public IEditorPanel {
+    class DetailsPanel final : public Panel {
     public:
-        std::string_view GetTitle() const override { return "Details"; }
+        DetailsPanel() : Panel("Details") {}
         void OnDraw(EditorContext& ctx) override;
 
     private:
@@ -17,7 +17,9 @@ namespace Rvelent {
             Mesh,
             Light,
             Camera,
-            Rotator
+            Rotator,
+            RigidBody,
+            Collider
         };
 
         EntityId m_LastEntity = kNullEntity;

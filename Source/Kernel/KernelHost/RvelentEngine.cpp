@@ -1,7 +1,12 @@
 #include "Kernel/KernelHost/RvelentEngine.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <fstream>
+#include <sstream>
 #include <thread>
+#include <nlohmann/json.hpp>
 #include "Kernel/Diagnostics/CrashGuard.h"
 #include "Kernel/Diagnostics/Log.h"
 #include "Kernel/IO/VFS.h"
@@ -49,6 +54,17 @@ namespace Rvelent {
         m_IsSimulationActive = std::move(fn);
     }
 
+    void RvelentEngine::SetPreFixedStepCallback(PreFixedStepFn fn) {
+        m_PreFixedStepFn = std::move(fn);
+    }
+
+    void RvelentEngine::SetFixedTickRate(float hz) {
+        if (!std::isfinite(hz)) {
+            return;
+        }
+        m_FixedTickRateHz = std::clamp(hz, 10.0f, 480.0f);
+    }
+
     Result<void> RvelentEngine::Initialize(const WindowProps& windowProps, bool editorMode) {
         BootSpec spec;
         spec.role = editorMode ? WorkspaceRole::Editor : WorkspaceRole::Game;
@@ -61,6 +77,20 @@ namespace Rvelent {
 
     Result<void> RvelentEngine::Initialize(const BootSpec& spec) {
         m_BootSpec = spec;
+        if (!std::isfinite(m_BootSpec.fixedTickRateHz)) {
+            m_BootSpec.fixedTickRateHz = 60.0f;
+        }
+        m_BootSpec.fixedTickRateHz = std::clamp(m_BootSpec.fixedTickRateHz, 10.0f, 480.0f);
+        if (!std::isfinite(m_BootSpec.maxFrameDeltaSeconds) || m_BootSpec.maxFrameDeltaSeconds <= 0.0f) {
+            m_BootSpec.maxFrameDeltaSeconds = 0.10f;
+        }
+        if (m_BootSpec.maxFixedStepsPerFrame == 0) {
+            m_BootSpec.maxFixedStepsPerFrame = 1;
+        }
+        m_MaxFixedStepsPerFrame = m_BootSpec.maxFixedStepsPerFrame;
+        m_FixedTickRateHz = m_BootSpec.fixedTickRateHz;
+        m_FixedAccumulator = 0.0f;
+        m_SimulationAlpha = 1.0f;
         m_BootWindowProps = spec.windowProps;
         m_EditorMode = (spec.role == WorkspaceRole::Editor);
 
@@ -81,6 +111,23 @@ namespace Rvelent {
                      IsShippingBuild() ? "Shipping" : "Dev");
         VFS::Initialize();
         m_BootStage = BootStage::CoreReady;
+        if (std::abs(m_BootSpec.fixedTickRateHz - 60.0f) < 1e-4f) {
+            const auto cfgPath = VFS::GetEngineRoot() / "Config" / "EngineConfig.json";
+            std::ifstream in(cfgPath, std::ios::binary);
+            if (in) {
+                try {
+                    std::ostringstream ss;
+                    ss << in.rdbuf();
+                    const auto root = nlohmann::json::parse(ss.str());
+                    if (root.contains("fixedTickRateHz") && root["fixedTickRateHz"].is_number()) {
+                        const float cfgHz = root["fixedTickRateHz"].get<float>();
+                        if (std::isfinite(cfgHz)) {
+                            m_FixedTickRateHz = std::clamp(cfgHz, 10.0f, 480.0f);
+                        }
+                    }
+                } catch (...) {}
+            }
+        }
         m_BootStage = BootStage::ConfigReady;
 
         if (!m_BootSpec.stackProfile.empty()) {
@@ -98,6 +145,9 @@ namespace Rvelent {
                          m_BootSpec.stackProfile, m_BootSpec.allowedAddons.size(), m_BootSpec.requiredAddons.size());
         }
         m_Addons.SetStackAllowlist(m_BootSpec.allowedAddons);
+
+        // Register AddonSettingsRegistry before add-on discovery so add-ons can register their settings
+        m_Services.RegisterExternal<AddonSettingsRegistry>(&m_AddonSettings);
 
         if (m_BuiltinRegistrar) {
             m_BuiltinRegistrar(m_Addons);
@@ -187,7 +237,7 @@ namespace Rvelent {
 
         RenderSceneView sceneView;
         if (m_RenderViewBuilder) {
-            m_RenderViewBuilder(sceneView);
+            m_RenderViewBuilder(sceneView, m_SimulationAlpha);
         }
 
         renderer->BeginFrame();
@@ -250,10 +300,27 @@ namespace Rvelent {
             }
 
             const bool isSimulating = m_IsSimulationActive ? m_IsSimulationActive() : false;
+            const float clampedDt = std::min(dt, m_BootSpec.maxFrameDeltaSeconds);
             if (isSimulating) {
-                m_Scheduler.DispatchStage(UpdateStage::FixedSimulation, dt);
+                const float fixedDt = GetFixedDeltaTime();
+                m_FixedAccumulator += clampedDt;
+                uint32_t steps = 0;
+                while (m_FixedAccumulator >= fixedDt && steps < m_MaxFixedStepsPerFrame) {
+                    if (m_PreFixedStepFn) {
+                        m_PreFixedStepFn();
+                    }
+                    m_Scheduler.DispatchStage(UpdateStage::FixedSimulation, fixedDt);
+                    m_FixedAccumulator -= fixedDt;
+                    ++steps;
+                }
+                if (m_FixedAccumulator >= fixedDt) {
+                    m_FixedAccumulator = std::fmod(m_FixedAccumulator, fixedDt);
+                }
+                m_SimulationAlpha = std::clamp(m_FixedAccumulator / fixedDt, 0.0f, 1.0f);
             } else {
-                m_Scheduler.DispatchStage(UpdateStage::Paused, dt);
+                m_FixedAccumulator = 0.0f;
+                m_SimulationAlpha = 1.0f;
+                m_Scheduler.DispatchStage(UpdateStage::Paused, clampedDt);
             }
 
             m_Scheduler.DispatchStage(UpdateStage::Update, dt);
@@ -285,6 +352,7 @@ namespace Rvelent {
 
         m_Scheduler.Clear();
         m_Addons.ShutdownAll(*this);
+        m_Services.Unregister<AddonSettingsRegistry>();
         m_Services.Clear();
         Log::Shutdown();
 

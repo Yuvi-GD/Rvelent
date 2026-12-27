@@ -1,14 +1,17 @@
 {
   "name": "Stack_HeadlessSim",
   "description": "Headless simulation stack (zero windowing, GPU, or Editor add-ons).",
+  "fixedTickRateHz": 60.0,
   "allowedAddons": [
     "Threading_Default",
     "Assets_glTF",
+    "Physics_Jolt",
     "Scene_EnTT",
     "Sample_GameFramework"
   ],
   "requiredAddons": [
     "Threading_Default",
+    "Physics_Jolt",
     "Scene_EnTT"
   ]
 }

@@ -1,5 +1,6 @@
 #include "Kernel/IO/VFS.h"
 #include "Kernel/Diagnostics/Log.h"
+#include "Kernel/Platform/OSProcess.h"
 
 #include <algorithm>
 #include <cctype>
@@ -75,7 +76,8 @@ namespace Rvelent {
 
         s_EngineContentRoot = s_EngineRoot / "Content";
         s_TemplatesRoot = s_EngineRoot / "Templates";
-        s_ProjectsRoot = s_EngineRoot / "Projects";
+        const auto docsDir = OSProcess::GetUserDocumentsDir();
+        s_ProjectsRoot = docsDir / "Rvelent Projects";
 
         std::error_code ec;
         std::filesystem::create_directories(s_EngineContentRoot, ec);
