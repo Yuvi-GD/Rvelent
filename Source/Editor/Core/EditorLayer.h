@@ -6,6 +6,7 @@
 
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/ImGuiEditorUI.h"
+#include "Editor/Core/Window.h"
 #include "Editor/Modals/EditorModals.h"
 #include "Editor/Project/ProjectModal.h"
 #include "Interfaces/Editor/IEditorExtension.h"
@@ -71,9 +72,11 @@ namespace Rvelent {
         void OnEntitySelected(const EntitySelectedEvent& e);
 
         EditorContext m_Context;
+        Window m_MainWindow;
         ImGuiEditorUI m_EditorUI;
         IEditorRenderBridge* m_RenderBridge = nullptr;
-        std::vector<Scope<IEditorPanel>> m_Panels;
+        std::vector<Scope<Panel>> m_Panels;
+        std::vector<Scope<IEditorPanel>> m_ExtensionPanels;
         std::vector<CustomMenuAction> m_ExtensionMenus;
         std::vector<BoundEditorExtension> m_BoundExtensions;
         AddonsPanel* m_AddonsPanel = nullptr;

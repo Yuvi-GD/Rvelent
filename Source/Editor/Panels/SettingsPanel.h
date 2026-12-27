@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Interfaces/Editor/IEditorPanel.h"
+#include "Editor/Core/Panel.h"
 #include "Kernel/Services/AddonManifest.h"
 
 namespace Rvelent {
@@ -8,11 +8,9 @@ namespace Rvelent {
     class AddonSettingsRegistry;
     struct AddonSettingsSection;
 
-    class SettingsPanel final : public IEditorPanel {
+    class SettingsPanel final : public Panel {
     public:
-        SettingsPanel() { m_Open = false; }
-
-        std::string_view GetTitle() const override { return "Settings"; }
+        SettingsPanel() : Panel("Settings", false) {}
         void OnDraw(EditorContext& ctx) override;
 
         static void LoadAllConfigs(EditorContext& ctx);

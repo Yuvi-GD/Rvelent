@@ -2,17 +2,15 @@
 
 #include <string>
 
-#include "Interfaces/Editor/IEditorPanel.h"
+#include "Editor/Core/Panel.h"
 
 namespace Rvelent {
 
     struct AddonRecord;
 
-    class AddonsPanel final : public IEditorPanel {
+    class AddonsPanel final : public Panel {
     public:
-        AddonsPanel() { m_Open = false; }
-
-        std::string_view GetTitle() const override { return "Add-ons"; }
+        AddonsPanel() : Panel("Add-ons", false) {}
         void OnDraw(EditorContext& ctx) override;
 
     private:

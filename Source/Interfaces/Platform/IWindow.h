@@ -16,6 +16,7 @@ namespace Rvelent {
         uint32_t width = 1600;
         uint32_t height = 900;
         bool vsync = true;
+        bool borderless = false;
     };
 
     struct FileDialogFilter {
@@ -59,6 +60,10 @@ namespace Rvelent {
         virtual bool IsVSync() const = 0;
         virtual void RequestClose() = 0;
         virtual bool IsCloseRequested() const = 0;
+        virtual void Minimize() = 0;
+        virtual void ToggleMaximize() = 0;
+        virtual bool IsMaximized() const = 0;
+        virtual void SetTitleBarHitTest(float heightPx, float leftExcludePx, float rightExcludePx) = 0;
         virtual bool WasResized() const = 0;
         virtual void ClearResizedFlag() = 0;
     };

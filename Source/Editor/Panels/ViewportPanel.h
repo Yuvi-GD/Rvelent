@@ -1,13 +1,14 @@
 #pragma once
 
-#include "Interfaces/Editor/IEditorPanel.h"
+#include "Editor/Core/Panel.h"
 
 namespace Rvelent {
 
-    class ViewportPanel final : public IEditorPanel {
+    class ViewportPanel final : public Panel {
     public:
-        std::string_view GetTitle() const override { return "Viewport"; }
+        ViewportPanel() : Panel("Viewport", true, false, 0.0f) {}
         void OnDraw(EditorContext& ctx) override;
+        void OnHidden(EditorContext& ctx) override;
     };
 
 }

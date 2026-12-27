@@ -3,13 +3,13 @@
 #include <filesystem>
 #include <string>
 #include <vector>
-#include "Interfaces/Editor/IEditorPanel.h"
+#include "Editor/Core/Panel.h"
 
 namespace Rvelent {
 
-    class ContentBrowserPanel final : public IEditorPanel {
+    class ContentBrowserPanel final : public Panel {
     public:
-        std::string_view GetTitle() const override { return "Content Browser"; }
+        ContentBrowserPanel() : Panel("Content Browser") {}
         void OnDraw(EditorContext& ctx) override;
 
     private:

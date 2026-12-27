@@ -1,13 +1,13 @@
 #pragma once
 
-#include "Interfaces/Editor/IEditorPanel.h"
+#include "Editor/Core/Panel.h"
 #include "Interfaces/Framework/IWorldService.h"
 
 namespace Rvelent {
 
-    class OutlinerPanel final : public IEditorPanel {
+    class OutlinerPanel final : public Panel {
     public:
-        std::string_view GetTitle() const override { return "Outliner"; }
+        OutlinerPanel() : Panel("Outliner") {}
         void OnDraw(EditorContext& ctx) override;
 
     private:
