@@ -9,9 +9,9 @@
 #include "Editor/Core/Window.h"
 #include "Editor/Modals/EditorModals.h"
 #include "Editor/Project/ProjectModal.h"
-#include "Interfaces/Editor/IEditorExtension.h"
-#include "Interfaces/Editor/IEditorPanel.h"
-#include "Kernel/KernelHost/Layer.h"
+#include "Editor/Core/IEditorExtension.h"
+#include "Editor/Core/IEditorPanel.h"
+#include "Core/KernelHost/Layer.h"
 
 namespace Rvelent {
 

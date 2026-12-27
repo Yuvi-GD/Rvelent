@@ -1,0 +1,20 @@
+{
+  "abiVersion": 2,
+  "id": "Scene",
+  "name": "Scene",
+  "kind": "Framework",
+  "backend": "EnTT",
+  "availableBackends": ["EnTT"],
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Gameplay",
+  "tags": ["ECS", "Scene", "Hierarchy", "Serialization"],
+  "binary": "Scene",
+  "requiresRestart": true,
+  "description": "Entity component registry, Z-Up scene graph, GameManager, and SceneSerializer.",
+  "scope": "EngineRuntime",
+  "editorOnly": false,
+  "provides": ["IWorldService"],
+  "dependsOn": [],
+  "capabilities": ["ECS", "SceneGraph", "Serialization"]
+}

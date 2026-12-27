@@ -11,24 +11,17 @@
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Components/PropertyGrid.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Interfaces/Framework/IProjectSession.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/Services/AddonManifest.h"
-#include "Kernel/Services/AddonRegistry.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
+#include "Core/Project/ProjectSession.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/Services/AddonManifest.h"
+#include "Core/Services/AddonRegistry.h"
+#include "Core/KernelHost/RvelentEngine.h"
 
 namespace Rvelent {
 
     namespace {
         const char* KindLabel(AddonKind k) {
-            switch (k) {
-                case AddonKind::Interface: return "Interface";
-                case AddonKind::Module:    return "Module";
-                case AddonKind::Framework: return "Framework";
-                case AddonKind::Plugin:    return "Plugin";
-                case AddonKind::Extension: return "Extension";
-            }
-            return "Add-on";
+            return AddonKindToString(k);
         }
 
         const char* StatusLabel(AddonStatus s) {
@@ -46,7 +39,6 @@ namespace Rvelent {
 
         ImVec4 KindColor(AddonKind kind) {
             switch (kind) {
-                case AddonKind::Interface: return ImVec4(0.32f, 0.78f, 0.88f, 1.0f);
                 case AddonKind::Module:    return ImVec4(0.28f, 0.58f, 0.92f, 1.0f);
                 case AddonKind::Framework: return ImVec4(0.24f, 0.72f, 0.86f, 1.0f);
                 case AddonKind::Plugin:    return ImVec4(0.27f, 0.72f, 0.55f, 1.0f);
@@ -179,9 +171,6 @@ namespace Rvelent {
         if (IsAddonDisabledInConfig(ctx, m.id)) {
             return false;
         }
-        if (m.kind == AddonKind::Interface) {
-            return record.status == AddonStatus::Active;
-        }
         if ((m.kind == AddonKind::Module || m.kind == AddonKind::Framework) && !m.provides.empty()) {
             return IsProviderSelected(m, ctx) || record.status == AddonStatus::Active;
         }
@@ -197,9 +186,6 @@ namespace Rvelent {
     bool AddonsPanel::CanToggleAddon(const AddonRecord& record, const EditorContext& ctx) const {
         const auto& m = record.manifest;
         if (record.status == AddonStatus::Untrusted) {
-            return true;
-        }
-        if (m.kind == AddonKind::Interface) {
             return true;
         }
         if (m.kind == AddonKind::Module || m.kind == AddonKind::Framework) {
@@ -218,14 +204,6 @@ namespace Rvelent {
         if (wantEnable && record.status == AddonStatus::Untrusted && !trust.IsTrusted(m.id)) {
             m_PendingTrustId = m.id;
             m_OpenTrustModal = true;
-            return;
-        }
-
-        if (m.kind == AddonKind::Interface) {
-            SetAddonDisabledInConfig(ctx, m.id, !wantEnable);
-            if (m.requiresRestart) {
-                ctx.restartRequired = true;
-            }
             return;
         }
 
@@ -265,8 +243,8 @@ namespace Rvelent {
 
         const auto& records = ctx.engine->GetAddons().GetAddonRecords();
 
-        const char* segmentNames[] = {"Interfaces", "Modules", "Frameworks", "Extensions", "Plugins"};
-        if (EditorWidgets::SegmentedTabs(segmentNames, 5, m_SegmentIdx)) {
+        const char* segmentNames[] = {"Modules", "Frameworks", "Extensions", "Plugins"};
+        if (EditorWidgets::SegmentedTabs(segmentNames, 4, m_SegmentIdx)) {
             m_SelectedCategory.clear();
         }
 
@@ -284,11 +262,10 @@ namespace Rvelent {
         std::map<std::string, std::vector<const AddonRecord*>> groupedByCategory;
         for (const auto& rec : records) {
             const bool matchesTab =
-                (m_SegmentIdx == 0 && rec.manifest.kind == AddonKind::Interface) ||
-                (m_SegmentIdx == 1 && rec.manifest.kind == AddonKind::Module) ||
-                (m_SegmentIdx == 2 && rec.manifest.kind == AddonKind::Framework) ||
-                (m_SegmentIdx == 3 && rec.manifest.kind == AddonKind::Extension) ||
-                (m_SegmentIdx == 4 && rec.manifest.kind == AddonKind::Plugin);
+                (m_SegmentIdx == 0 && rec.manifest.kind == AddonKind::Module) ||
+                (m_SegmentIdx == 1 && rec.manifest.kind == AddonKind::Framework) ||
+                (m_SegmentIdx == 2 && rec.manifest.kind == AddonKind::Extension) ||
+                (m_SegmentIdx == 3 && rec.manifest.kind == AddonKind::Plugin);
             if (!matchesTab) {
                 continue;
             }
@@ -319,10 +296,9 @@ namespace Rvelent {
             ImGui::Spacing();
 
             const char* groupHeader =
-                m_SegmentIdx == 0 ? "INTERFACES" :
-                m_SegmentIdx == 1 ? "MODULES" :
-                m_SegmentIdx == 2 ? "FRAMEWORKS" :
-                m_SegmentIdx == 3 ? "EXTENSIONS" :
+                m_SegmentIdx == 0 ? "MODULES" :
+                m_SegmentIdx == 1 ? "FRAMEWORKS" :
+                m_SegmentIdx == 2 ? "EXTENSIONS" :
                                     "PLUGINS";
             ImGui::Separator();
             ImGui::TextDisabled("%s", groupHeader);
@@ -488,26 +464,37 @@ namespace Rvelent {
                     ImGui::Text("%s  (%s)", KindLabel(m.kind),
                                 m.origin == AddonOrigin::Project ? "Project" : "Engine");
 
-                    EditorComponents::KeyValueLabel("Requires Add-ons");
-                    ImGui::TextWrapped("%s", JoinList(m.requiresAddons).c_str());
+                    EditorComponents::KeyValueLabel("Depends On");
+                    ImGui::TextWrapped("%s", JoinList(m.dependsOn).c_str());
 
-                    EditorComponents::KeyValueLabel("Requires Interfaces");
-                    ImGui::TextWrapped("%s", JoinList(m.requiresInterfaces).c_str());
+                    if (!m.backend.empty() || !m.availableBackends.empty()) {
+                        EditorComponents::KeyValueLabel("Backend");
+                        if (m.availableBackends.size() > 1) {
+                            auto it = ctx.engineConfig.addonBackends.find(m.id);
+                            const std::string activeBackend = (it != ctx.engineConfig.addonBackends.end() && !it->second.empty())
+                                ? it->second
+                                : (m.backend.empty() ? m.availableBackends[0] : m.backend);
+                            if (ImGui::BeginCombo("##AddonBackend", activeBackend.c_str())) {
+                                for (const auto& candidate : m.availableBackends) {
+                                    const bool selected = (candidate == activeBackend);
+                                    if (ImGui::Selectable(candidate.c_str(), selected) && candidate != activeBackend) {
+                                        ctx.engineConfig.addonBackends[m.id] = candidate;
+                                        ctx.restartRequired = true;
+                                    }
+                                    if (selected) ImGui::SetItemDefaultFocus();
+                                }
+                                ImGui::EndCombo();
+                            }
+                        } else {
+                            ImGui::TextUnformatted(m.backend.empty() ? m.availableBackends[0].c_str() : m.backend.c_str());
+                        }
+                    }
 
                     EditorComponents::KeyValueLabel("Restart Policy");
                     ImGui::TextUnformatted(m.requiresRestart ? "Requires restart" : "Hot-apply (no restart)");
 
                     EditorComponents::KeyValueLabel("Binary");
-                    if (m.kind == AddonKind::Interface) {
-                        ImGui::TextUnformatted("Interface Contract (Header Pack)");
-                    } else {
-                        ImGui::TextUnformatted(m.binaryStem.empty() ? "(Built-in / Content only)" : m.binaryStem.c_str());
-                    }
-
-                    if (m.kind == AddonKind::Interface && !m.exportedHeaders.empty()) {
-                        EditorComponents::KeyValueLabel("Headers");
-                        ImGui::TextWrapped("%s", JoinList(m.exportedHeaders).c_str());
-                    }
+                    ImGui::TextUnformatted(m.binaryStem.empty() ? "(Built-in / Content only)" : m.binaryStem.c_str());
 
                     EditorComponents::KeyValueLabel("Manifest");
                     ImGui::TextWrapped("%s", m.manifestPath.string().c_str());

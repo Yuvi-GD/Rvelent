@@ -1,0 +1,20 @@
+{
+  "abiVersion": 2,
+  "id": "Audio",
+  "name": "Audio",
+  "kind": "Module",
+  "backend": "SDL",
+  "availableBackends": ["SDL"],
+  "version": "0.1.0",
+  "author": "Rvelent",
+  "category": "Audio",
+  "tags": ["Audio", "Spatial", "WAV"],
+  "binary": "Audio",
+  "requiresRestart": true,
+  "description": "Playback device, WAV loader, procedural tone generator, and Z-Up spatial audio.",
+  "scope": "EngineRuntime",
+  "editorOnly": false,
+  "provides": ["IAudioService"],
+  "dependsOn": [],
+  "capabilities": ["AudioPlayback", "SpatialAudio"]
+}

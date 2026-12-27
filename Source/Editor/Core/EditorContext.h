@@ -8,12 +8,12 @@
 #include <vector>
 
 #include "Editor/Core/EditorCommandHistory.h"
-#include "Interfaces/Editor/IEditorExtension.h"
-#include "Interfaces/Framework/IWorldService.h"
+#include "Editor/Core/IEditorExtension.h"
+#include "Scene/WorldService.h"
 
 namespace Rvelent {
 
-    class IProjectSession;
+    class ProjectSession;
     class RvelentEngine;
 
     struct EditorPreferences {
@@ -34,6 +34,7 @@ namespace Rvelent {
         bool defaultVSync = true;
         int32_t workerThreadCount = 0; // 0 = Auto
         std::map<std::string, std::string> activeModules;
+        std::map<std::string, std::string> addonBackends;
         std::vector<std::string> disabledAddons;
     };
 
@@ -42,7 +43,7 @@ namespace Rvelent {
      */
     struct EditorContext {
         RvelentEngine* engine = nullptr;
-        IProjectSession* simulation = nullptr;
+        ProjectSession* simulation = nullptr;
         IWorldService* world = nullptr;
         EntityId selectedEntity = kNullEntity;
 

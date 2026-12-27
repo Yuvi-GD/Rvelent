@@ -21,19 +21,19 @@
 #include "Editor/Panels/UndoHistoryPanel.h"
 #include "Editor/Panels/ViewportPanel.h"
 #include "Editor/Project/ProjectManager.h"
-#include "Interfaces/Assets/IAssetImporter.h"
-#include "Interfaces/Framework/IProjectSession.h"
-#include "Interfaces/Platform/IInputSystem.h"
-#include "Interfaces/Platform/IWindow.h"
-#include "Interfaces/Render/IEditorRenderBridge.h"
-#include "Interfaces/Render/IRenderer.h"
-#include "Interfaces/UI/IUISystem.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/IO/VFS.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Kernel/Platform/OSProcess.h"
-#include "Kernel/Services/EventBus.h"
-#include "Runtime/Assets/AssetManager.h"
+#include "Assets/Assets.h"
+#include "Core/Project/ProjectSession.h"
+#include "Core/Platform/PlatformInput.h"
+#include "Core/Platform/PlatformWindow.h"
+#include "Renderer/EditorRenderBridge.h"
+#include "Renderer/Renderer.h"
+#include "GameUI/GameUI.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/IO/VFS.h"
+#include "Core/KernelHost/RvelentEngine.h"
+#include "Core/Platform/OSProcess.h"
+#include "Core/Services/EventBus.h"
+#include "Core/Assets/AssetManager.h"
 
 namespace Rvelent {
 
@@ -126,7 +126,7 @@ namespace Rvelent {
 
     void EditorLayer::OnAttach(RvelentEngine& engine) {
         m_Context.engine = &engine;
-        m_Context.simulation = engine.GetServices().TryGet<IProjectSession>();
+        m_Context.simulation = engine.GetServices().TryGet<ProjectSession>();
         m_Context.world = engine.GetServices().TryGet<IWorldService>();
         SettingsPanel::LoadAllConfigs(m_Context);
         if (m_Context.simulation && m_Context.simulation->HasActiveProject() &&
@@ -731,6 +731,7 @@ namespace Rvelent {
 
         ImGui::DockBuilderDockWindow("Outliner", dockLeft);
         ImGui::DockBuilderDockWindow("Details", dockRight);
+        ImGui::DockBuilderDockWindow("Undo History", dockRight);
         ImGui::DockBuilderDockWindow("Content Browser", dockBottom);
         ImGui::DockBuilderDockWindow("Output Log", dockBottom);
         ImGui::DockBuilderDockWindow("Viewport", dockMain);
@@ -792,8 +793,15 @@ namespace Rvelent {
     }
 
     void EditorLayer::DrawMainMenuBar() {
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 8.0f));
+        const auto& pal = EditorTheme::GetPalette();
+        ImGui::PushStyleColor(ImGuiCol_MenuBarBg, ImVec4(0.067f, 0.070f, 0.078f, 1.00f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 9.0f));
         if (ImGui::BeginMainMenuBar()) {
+            ImGui::TextColored(pal.accentHover, "Rvelent");
+            ImGui::SameLine(0.0f, 10.0f);
+            ImGui::TextDisabled("|");
+            ImGui::SameLine(0.0f, 8.0f);
+
             if (ImGui::BeginMenu("File")) {
                 if (ImGui::MenuItem("New Project...")) {
                     m_Context.requestedProjectTab = 2;
@@ -893,14 +901,15 @@ namespace Rvelent {
 
             const std::string projLabel = (m_Context.simulation && m_Context.simulation->HasActiveProject())
                 ? m_Context.simulation->GetActiveProject().name
-                : "EngineMode";
+                : "Rvelent";
+            const std::string levelLabel = m_Context.currentLevelPath.filename().string();
 
             char rightText[192]{};
-            std::snprintf(rightText, sizeof(rightText), "%s  |  %s  |  %.*s",
-                          projLabel.c_str(),
-                          m_Context.currentLevelPath.filename().string().c_str(),
-                          static_cast<int>(m_Context.engine->GetRenderer().GetBackendName().size()),
-                          m_Context.engine->GetRenderer().GetBackendName().data());
+            if (!levelLabel.empty()) {
+                std::snprintf(rightText, sizeof(rightText), "%s  |  %s", projLabel.c_str(), levelLabel.c_str());
+            } else {
+                std::snprintf(rightText, sizeof(rightText), "%s", projLabel.c_str());
+            }
             const float textW = ImGui::CalcTextSize(rightText).x;
             const float targetX = ImGui::GetWindowWidth() - controlsW - textW - 16.0f;
             if (targetX > leftMenusEnd) {
@@ -911,6 +920,7 @@ namespace Rvelent {
             ImGui::EndMainMenuBar();
         }
         ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
     }
 
     void EditorLayer::DrawRestartPrompt() {
@@ -992,7 +1002,7 @@ namespace Rvelent {
                                     m_Context.preferences.lockLayout ? "Locked" : "Unlocked");
 
                 char rightStatus[96]{};
-                std::snprintf(rightStatus, sizeof(rightStatus), "D3D12   |   %.0f FPS", ImGui::GetIO().Framerate);
+                std::snprintf(rightStatus, sizeof(rightStatus), "Rvelent   |   %.0f FPS", ImGui::GetIO().Framerate);
                 const float textW = ImGui::CalcTextSize(rightStatus).x;
                 const float targetX = ImGui::GetWindowWidth() - textW - 16.0f;
                 if (targetX > ImGui::GetCursorPosX() + 12.0f) {

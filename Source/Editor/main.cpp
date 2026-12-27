@@ -5,9 +5,9 @@
 
 #include <nlohmann/json.hpp>
 #include "Editor/Core/EditorLayer.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Runtime/Project/ProjectSession.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/KernelHost/RvelentEngine.h"
+#include "Core/Project/ProjectSession.h"
 
 #if defined(_WIN32)
 extern "C" {

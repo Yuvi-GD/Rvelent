@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Editor/Core/Panel.h"
-#include "Kernel/Services/AddonManifest.h"
+#include "Core/Services/AddonManifest.h"
 
 namespace Rvelent {
 

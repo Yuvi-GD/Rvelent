@@ -6,12 +6,12 @@
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
-#include "Interfaces/Framework/IWorldService.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/IO/VFS.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Kernel/Services/EventBus.h"
-#include "Runtime/Assets/AssetManager.h"
+#include "Scene/WorldService.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/IO/VFS.h"
+#include "Core/KernelHost/RvelentEngine.h"
+#include "Core/Services/EventBus.h"
+#include "Core/Assets/AssetManager.h"
 
 namespace Rvelent {
 

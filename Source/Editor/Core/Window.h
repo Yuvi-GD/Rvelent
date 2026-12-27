@@ -37,7 +37,7 @@ namespace Rvelent {
      *  - a window drawing content directly (SetDirectDraw/DrawDirect).
      *
      * Platform window access stays an implementation detail; callers use this
-     * header rather than the platform IWindow contract for editor windows.
+     * header rather than the platform PlatformWindow contract for editor windows.
      */
     class Window {
     public:

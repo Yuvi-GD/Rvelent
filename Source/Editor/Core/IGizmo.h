@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <glm/glm.hpp>
 
-#include "Interfaces/Framework/IWorldService.h"
+#include "Scene/WorldService.h"
 
 namespace Rvelent {
 

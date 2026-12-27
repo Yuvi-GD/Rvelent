@@ -14,12 +14,12 @@
 #include "Editor/Core/EditorTheme.h"
 #include "Editor/Core/EditorWidgets.h"
 #include "Editor/Project/ProjectManager.h"
-#include "Interfaces/Framework/IProjectSession.h"
-#include "Kernel/Diagnostics/Log.h"
-#include "Kernel/IO/VFS.h"
-#include "Kernel/KernelHost/RvelentEngine.h"
-#include "Kernel/Services/AddonSettings.h"
-#include "Runtime/Assets/AssetManager.h"
+#include "Core/Project/ProjectSession.h"
+#include "Core/Diagnostics/Log.h"
+#include "Core/IO/VFS.h"
+#include "Core/KernelHost/RvelentEngine.h"
+#include "Core/Services/AddonSettings.h"
+#include "Core/Assets/AssetManager.h"
 
 namespace Rvelent {
 
@@ -128,6 +128,14 @@ namespace Rvelent {
                         }
                     }
                 }
+                if (j.contains("addonBackends") && j["addonBackends"].is_object()) {
+                    ctx.engineConfig.addonBackends.clear();
+                    for (auto it = j["addonBackends"].begin(); it != j["addonBackends"].end(); ++it) {
+                        if (it.value().is_string()) {
+                            ctx.engineConfig.addonBackends[it.key()] = it.value().get<std::string>();
+                        }
+                    }
+                }
                 if (j.contains("disabledAddons") && j["disabledAddons"].is_array()) {
                     ctx.engineConfig.disabledAddons.clear();
                     for (const auto& item : j["disabledAddons"]) {
@@ -179,6 +187,13 @@ namespace Rvelent {
                 activeObj[iface] = modId;
             }
             j["activeModules"] = std::move(activeObj);
+        }
+        if (!ctx.engineConfig.addonBackends.empty()) {
+            nlohmann::json backendObj = nlohmann::json::object();
+            for (const auto& [addonId, backend] : ctx.engineConfig.addonBackends) {
+                backendObj[addonId] = backend;
+            }
+            j["addonBackends"] = std::move(backendObj);
         }
         if (!ctx.engineConfig.disabledAddons.empty()) {
             j["disabledAddons"] = ctx.engineConfig.disabledAddons;
