@@ -40,11 +40,20 @@ namespace Rvelent {
         bool IsVSync() const override { return m_VSync; }
         void RequestClose() override { m_CloseRequested = true; }
         bool IsCloseRequested() const override { return m_CloseRequested; }
+        void Minimize() override;
+        void ToggleMaximize() override;
+        bool IsMaximized() const override;
+        void SetTitleBarHitTest(float heightPx, float leftExcludePx, float rightExcludePx) override {
+            m_HitTestHeight = heightPx;
+            m_HitTestLeftExclude = leftExcludePx;
+            m_HitTestRightExclude = rightExcludePx;
+        }
         bool WasResized() const override { return m_Resized; }
         void ClearResizedFlag() override { m_Resized = false; }
 
     private:
         static bool SDLCALL OnEventWatch(void* userdata, SDL_Event* event);
+        static SDL_HitTestResult SDLCALL OnHitTest(SDL_Window* win, const SDL_Point* area, void* data);
         static void SDLCALL OnFileDialogFinished(void* userdata, const char* const* filelist, int filter);
         void EnqueueMainCallback(std::function<void()> fn);
 
@@ -56,6 +65,10 @@ namespace Rvelent {
         bool m_CloseRequested = false;
         bool m_Resized = false;
         bool m_InPollEvents = false;
+        bool m_Borderless = false;
+        float m_HitTestHeight = 0.0f;
+        float m_HitTestLeftExclude = 0.0f;
+        float m_HitTestRightExclude = 0.0f;
         LiveResizeCallback m_LiveResizeCallback;
 
         std::mutex m_DialogMutex;

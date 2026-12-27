@@ -136,14 +136,50 @@ namespace Rvelent {
         return true;
     }
 
+    SDL_HitTestResult SDLCALL SDLWindow::OnHitTest(SDL_Window* win, const SDL_Point* area, void* data) {
+        auto* self = static_cast<SDLWindow*>(data);
+        if (!self || !win || !area || !self->m_Borderless) {
+            return SDL_HITTEST_NORMAL;
+        }
+        int w = 0, h = 0;
+        SDL_GetWindowSize(win, &w, &h);
+        constexpr int kBorder = 6;
+        const bool left = area->x < kBorder;
+        const bool right = area->x >= w - kBorder;
+        const bool top = area->y < kBorder;
+        const bool bottom = area->y >= h - kBorder;
+
+        if (!self->IsMaximized()) {
+            if (top && left) return SDL_HITTEST_RESIZE_TOPLEFT;
+            if (top && right) return SDL_HITTEST_RESIZE_TOPRIGHT;
+            if (bottom && left) return SDL_HITTEST_RESIZE_BOTTOMLEFT;
+            if (bottom && right) return SDL_HITTEST_RESIZE_BOTTOMRIGHT;
+            if (top) return SDL_HITTEST_RESIZE_TOP;
+            if (bottom) return SDL_HITTEST_RESIZE_BOTTOM;
+            if (left) return SDL_HITTEST_RESIZE_LEFT;
+            if (right) return SDL_HITTEST_RESIZE_RIGHT;
+        }
+
+        if (self->m_HitTestHeight > 0.0f &&
+            area->y >= 0 && area->y < static_cast<int>(self->m_HitTestHeight) &&
+            area->x >= static_cast<int>(self->m_HitTestLeftExclude) &&
+            area->x < w - static_cast<int>(self->m_HitTestRightExclude)) {
+            return SDL_HITTEST_DRAGGABLE;
+        }
+        return SDL_HITTEST_NORMAL;
+    }
+
     SDLWindow::SDLWindow(const WindowProps& props)
-        : m_Width(props.width), m_Height(props.height), m_VSync(props.vsync) {
+        : m_Width(props.width), m_Height(props.height), m_VSync(props.vsync), m_Borderless(props.borderless) {
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
             RV_CORE_ERROR("SDL_InitSubSystem failed: {}", SDL_GetError());
             return;
         }
 
-        const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        if (m_Borderless) {
+            flags |= SDL_WINDOW_BORDERLESS;
+        }
         m_Window = SDL_CreateWindow(props.title.c_str(), static_cast<int>(m_Width), static_cast<int>(m_Height), flags);
         if (!m_Window) {
             RV_CORE_ERROR("SDL_CreateWindow failed: {}", SDL_GetError());
@@ -151,6 +187,9 @@ namespace Rvelent {
         }
 
         m_WindowId = SDL_GetWindowID(m_Window);
+        if (m_Borderless) {
+            SDL_SetWindowHitTest(m_Window, OnHitTest, this);
+        }
         SDL_AddEventWatch(OnEventWatch, this);
         RV_CORE_INFO("Created SDL3 Window '{}' ({}x{})", props.title, m_Width, m_Height);
     }
@@ -201,6 +240,27 @@ namespace Rvelent {
             }
         }
         m_InPollEvents = false;
+    }
+
+    void SDLWindow::Minimize() {
+        if (m_Window) {
+            SDL_MinimizeWindow(m_Window);
+        }
+    }
+
+    void SDLWindow::ToggleMaximize() {
+        if (!m_Window) {
+            return;
+        }
+        if (IsMaximized()) {
+            SDL_RestoreWindow(m_Window);
+        } else {
+            SDL_MaximizeWindow(m_Window);
+        }
+    }
+
+    bool SDLWindow::IsMaximized() const {
+        return m_Window && ((SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MAXIMIZED) != 0);
     }
 
     void* SDLWindow::GetNativeHandle() const {

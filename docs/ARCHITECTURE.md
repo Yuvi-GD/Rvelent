@@ -41,7 +41,7 @@ flowchart TD
 | **ECS & Scene** | **EnTT (`3.14.0`)** | Entity registry, intrusive `HierarchyComponent`, `SceneSystem` |
 | **Math** | **GLM (`1.0.1`)** | Vectors, quaternions, matrices, Z-Up world transforms |
 | **Logging** | **spdlog (`1.15.0`)** | Structured logging (`RV_CORE_*`, `RV_*`) with DLL-safe singletons |
-| **Editor UI** | **Dear ImGui (`docking`)** | Dockable Outliner, Details, Content Browser, Output Log, Undo History, Settings, Add-ons |
+| **Editor UI** | **Dear ImGui (`docking`)** | Editor window ownership through `Editor/Core/Window.h` (owned windows, direct layout, tabs, panels, direct draw) with platform `IWindow` window-control handling isolated in `Window.cpp`; borderless chrome and dockable Outliner, Details, Content Browser, Output Log, Undo History, Settings, Add-ons |
 | **Runtime UI** | **Tether UI (`0.0.4`)** | C99 ECS-driven runtime UI behind `IUISystem` |
 
 ---

@@ -5,6 +5,7 @@
 #include <vector>
 #include <imgui.h>
 
+#include "Editor/Core/Window.h"
 #include "Editor/Project/ProjectManager.h"
 
 namespace Rvelent {
@@ -32,6 +33,7 @@ namespace Rvelent {
         void OpenProject(EditorContext& ctx, const std::filesystem::path& rprojPath, bool insidePopup);
         void CreateProject(EditorContext& ctx, bool insidePopup);
 
+        Window m_StartupWindow;
         int m_BrowserTabIdx = 0; // 0 = Recent Projects, 1 = All Projects, 2 = New Project (Templates)
         int m_SelectedRecentIdx = 0;
         int m_SelectedTrackedIdx = 0;

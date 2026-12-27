@@ -1,4 +1,5 @@
 #include "Editor/Core/EditorLayer.h"
+#include "Editor/Core/Window.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,7 +47,7 @@ namespace Rvelent {
 
     void EditorLayer::RegisterPanel(Scope<IEditorPanel> panel) {
         if (panel) {
-            m_Panels.push_back(std::move(panel));
+            m_ExtensionPanels.push_back(std::move(panel));
         }
     }
 
@@ -368,21 +369,34 @@ namespace Rvelent {
             RV_ERROR("Failed to initialize IEditorRenderBridge");
         }
 
-        // Register modular Editor panels
-        m_Panels.push_back(CreateScope<OutlinerPanel>());
-        m_Panels.push_back(CreateScope<DetailsPanel>());
-        m_Panels.push_back(CreateScope<ContentBrowserPanel>());
-        m_Panels.push_back(CreateScope<OutputLogPanel>());
-        auto undoPanel = CreateScope<UndoHistoryPanel>();
-        m_UndoHistoryPanel = undoPanel.get();
-        m_Panels.push_back(std::move(undoPanel));
-        m_Panels.push_back(CreateScope<ViewportPanel>());
-        auto settings = CreateScope<SettingsPanel>();
-        m_SettingsPanel = settings.get();
-        m_Panels.push_back(std::move(settings));
-        auto addons = CreateScope<AddonsPanel>();
-        m_AddonsPanel = addons.get();
-        m_Panels.push_back(std::move(addons));
+        // Register modular Editor panels with the main editor window.
+        auto addPanel = [this](Scope<Panel> panel) -> Panel* {
+            Panel* raw = panel.get();
+            m_MainWindow.RegisterPanel(raw);
+            m_Panels.push_back(std::move(panel));
+            return raw;
+        };
+        addPanel(CreateScope<OutlinerPanel>());
+        addPanel(CreateScope<DetailsPanel>());
+        addPanel(CreateScope<ContentBrowserPanel>());
+        addPanel(CreateScope<OutputLogPanel>());
+        m_UndoHistoryPanel = static_cast<UndoHistoryPanel*>(addPanel(CreateScope<UndoHistoryPanel>()));
+        addPanel(CreateScope<ViewportPanel>());
+        m_SettingsPanel = static_cast<SettingsPanel*>(addPanel(CreateScope<SettingsPanel>()));
+        m_AddonsPanel = static_cast<AddonsPanel*>(addPanel(CreateScope<AddonsPanel>()));
+
+        // Main editor window owns its dock layout directly.
+        m_MainWindow.SetLayout([this](EditorContext& ctx) {
+            ImGuiDockNodeFlags dockFlags = ImGuiDockNodeFlags_PassthruCentralNode;
+            if (ctx.preferences.lockLayout) {
+                dockFlags |= ImGuiDockNodeFlags_NoResize | ImGuiDockNodeFlags_NoUndocking;
+            }
+            const ImGuiID dockspaceId = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), dockFlags);
+            if (ctx.resetLayoutRequested || ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
+                BuildDefaultDockLayout(dockspaceId);
+                ctx.resetLayoutRequested = false;
+            }
+        });
 
         if (m_Context.simulation && m_Context.simulation->HasActiveProject()) {
             m_Context.contentActiveRoot = VFS::GetProjectContentRoot();
@@ -426,7 +440,10 @@ namespace Rvelent {
             m_Context.engine->GetEventBus().Sink<KeyPressedEvent>().disconnect<&EditorLayer::OnKeyPressed>(this);
             m_Context.engine->GetEventBus().Sink<EntitySelectedEvent>().disconnect<&EditorLayer::OnEntitySelected>(this);
         }
+        m_MainWindow.ClearPanels();
+        m_MainWindow.SetLayout(nullptr);
         m_Panels.clear();
+        m_ExtensionPanels.clear();
         m_AddonsPanel = nullptr;
         m_SettingsPanel = nullptr;
         m_UndoHistoryPanel = nullptr;
@@ -742,19 +759,11 @@ namespace Rvelent {
 
         DrawMainMenuBar();
         DrawBottomStatusBar();
+        m_MainWindow.DrawBorder();
 
-        ImGuiDockNodeFlags dockFlags = ImGuiDockNodeFlags_PassthruCentralNode;
-        if (m_Context.preferences.lockLayout) {
-            dockFlags |= ImGuiDockNodeFlags_NoResize | ImGuiDockNodeFlags_NoUndocking;
-        }
-
-        const ImGuiID dockspaceId = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), dockFlags);
-        if (m_Context.resetLayoutRequested || ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
-            BuildDefaultDockLayout(dockspaceId);
-            m_Context.resetLayoutRequested = false;
-        }
-
-        for (auto& panel : m_Panels) {
+        m_MainWindow.DrawLayout(m_Context);
+        m_MainWindow.DrawPanels(m_Context);
+        for (auto& panel : m_ExtensionPanels) {
             panel->OnDraw(m_Context);
         }
         m_EditorModals.Draw(m_Context);
@@ -851,13 +860,20 @@ namespace Rvelent {
                         continue;
                     }
                     bool open = panel->IsOpen();
-                    if (ImGui::MenuItem(panel->GetTitle().data(), nullptr, &open)) {
+                    if (ImGui::MenuItem(panel->GetTitle().c_str(), nullptr, &open)) {
                         panel->SetOpen(open);
                         if (open && panel.get() == m_SettingsPanel) {
                             m_FocusSettingsTabOnce = true;
                         } else if (open && panel.get() == m_AddonsPanel) {
                             m_FocusAddonsOnce = true;
                         }
+                    }
+                }
+                for (auto& panel : m_ExtensionPanels) {
+                    bool open = panel->IsOpen();
+                    const std::string title(panel->GetTitle());
+                    if (ImGui::MenuItem(title.c_str(), nullptr, &open)) {
+                        panel->SetOpen(open);
                     }
                 }
                 ImGui::EndMenu();
@@ -872,6 +888,9 @@ namespace Rvelent {
                 ImGui::EndMenu();
             }
 
+            const float leftMenusEnd = ImGui::GetCursorPosX() + 12.0f;
+            const float controlsW = Window::DrawControls(m_Context.engine, ImGui::GetWindowHeight(), leftMenusEnd);
+
             const std::string projLabel = (m_Context.simulation && m_Context.simulation->HasActiveProject())
                 ? m_Context.simulation->GetActiveProject().name
                 : "EngineMode";
@@ -883,11 +902,11 @@ namespace Rvelent {
                           static_cast<int>(m_Context.engine->GetRenderer().GetBackendName().size()),
                           m_Context.engine->GetRenderer().GetBackendName().data());
             const float textW = ImGui::CalcTextSize(rightText).x;
-            const float targetX = ImGui::GetWindowWidth() - textW - 16.0f;
-            if (targetX > ImGui::GetCursorPosX() + 12.0f) {
+            const float targetX = ImGui::GetWindowWidth() - controlsW - textW - 16.0f;
+            if (targetX > leftMenusEnd) {
                 ImGui::SetCursorPosX(targetX);
+                ImGui::TextDisabled("%s", rightText);
             }
-            ImGui::TextDisabled("%s", rightText);
 
             ImGui::EndMainMenuBar();
         }

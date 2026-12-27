@@ -51,8 +51,8 @@ Rvelent is a modular **C++23** 3D engine designed around thin kernel orchestrati
 
 ## 3. Editor UI & Code Style Rules
 
-- **Theme & Naming**: Inspired by modern Unreal-style dark workflows without mentioning Unreal or UE5 in UI labels, code comments, or docs. Use neutral slate headers (`EditorWidgets::BeginSection`), dark theme tokens (`EditorTheme::GetPalette()`), and a single close button next to panel titles.
-- **Widgets**: Always place **labels before controls** (`EditorWidgets::BeginPropertyTable` + `PropertyLabel`), provide per-property Reset/Undo hooks, and use `EditorWidgets::GreenAddButton` for `+ Add` actions.
+- **Theme & Naming**: Use modern dark DCC workflow styling; never reference third-party engine or product names in UI labels, code comments, or docs. Use neutral slate headers (`EditorComponents::BeginCategorySection`), dark theme tokens (`EditorTheme::GetPalette()`), and a single close button next to panel titles.
+- **Widgets**: Always place **labels before controls** (`EditorComponents::BeginKeyValueTable` + `EditorComponents::KeyValueLabel`), provide per-property Reset/Undo hooks, and use `EditorWidgets::GreenAddButton` for `+ Add` actions.
 - **Clean Code & Comments**: Keep functions small, avoid duplicating widget/scene boilerplate, avoid hardcoded demo data, and do not add tutorial narration comments.
 - **Documentation Rule**: **Never include repository directory/folder-tree layouts** in `README.md` or `docs/` markdown files.
 

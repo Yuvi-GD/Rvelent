@@ -11,8 +11,10 @@
 #include <vector>
 #include <imgui.h>
 
+#include "Editor/Core/Window.h"
 #include "Editor/Core/EditorContext.h"
 #include "Editor/Core/EditorTheme.h"
+#include "Editor/Components/PropertyGrid.h"
 #include "Editor/Core/EditorWidgets.h"
 #include "Editor/Project/ProjectManager.h"
 #include "Kernel/Diagnostics/Log.h"
@@ -751,8 +753,8 @@ namespace Rvelent {
                 ImVec2(wp.x, wp.y + 0.5f), ImVec2(wp.x + ws.x, wp.y + 0.5f),
                 EditorTheme::ToCol32(pal.border));
 
-            if (EditorWidgets::BeginPropertyTable("PBNewProjTbl", 128.0f)) {
-                EditorWidgets::PropertyLabel("Location");
+            if (EditorComponents::BeginKeyValueTable("PBNewProjTbl", 128.0f)) {
+                EditorComponents::KeyValueLabel("Location");
                 const bool hasFolderPicker = static_cast<bool>(ctx.browseFolderDialogFn);
                 ImGui::SetNextItemWidth(hasFolderPicker ? -98.0f : -1.0f);
                 if (ImGui::InputTextWithHint("##NewProjLocation", "Projects parent folder", m_NewProjectLocation, sizeof(m_NewProjectLocation))) {
@@ -768,13 +770,13 @@ namespace Rvelent {
                     }
                 }
 
-                EditorWidgets::PropertyLabel("Project Name");
+                EditorComponents::KeyValueLabel("Project Name");
                 ImGui::SetNextItemWidth(-1.0f);
                 if (ImGui::InputTextWithHint("##NewProjName", "MyRvelentGame", m_NewProjectName, sizeof(m_NewProjectName))) {
                     m_LastError.clear();
                 }
 
-                EditorWidgets::EndPropertyTable();
+                EditorComponents::EndKeyValueTable();
             }
 
             const std::string trimmedName = TrimCopy(m_NewProjectName);
@@ -959,10 +961,13 @@ namespace Rvelent {
         const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus;
-        if (ImGui::Begin("##RvelentProjectBrowserStartup", nullptr, flags)) {
-            DrawBrowserLayout(ctx, startupMode, false);
+        if (m_StartupWindow.Begin("##RvelentProjectBrowserStartup", flags)) {
+            m_StartupWindow.DrawDirect(ctx, [this, startupMode](EditorContext& browserCtx) {
+                DrawBrowserLayout(browserCtx, startupMode, false);
+                Window::DrawControls(browserCtx, 36.0f, 0.0f);
+            });
         }
-        ImGui::End();
+        m_StartupWindow.End();
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
     }

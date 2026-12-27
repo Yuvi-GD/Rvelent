@@ -1,14 +1,12 @@
 #pragma once
 
-#include "Interfaces/Editor/IEditorPanel.h"
+#include "Editor/Core/Panel.h"
 
 namespace Rvelent {
 
-    class UndoHistoryPanel final : public IEditorPanel {
+    class UndoHistoryPanel final : public Panel {
     public:
-        UndoHistoryPanel() { m_Open = false; }
-
-        std::string_view GetTitle() const override { return "Undo History"; }
+        UndoHistoryPanel() : Panel("Undo History", false) {}
         void OnDraw(EditorContext& ctx) override;
     };
 

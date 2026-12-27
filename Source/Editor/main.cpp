@@ -37,7 +37,7 @@ static void LoadStartupWindowConfig(Rvelent::WindowProps& props) {
 }
 
 int main(int argc, char** argv) {
-    Rvelent::WindowProps windowProps{.title = "Rvelent Editor", .width = 1600, .height = 900};
+    Rvelent::WindowProps windowProps{.title = "Rvelent Editor", .width = 1600, .height = 900, .borderless = true};
     LoadStartupWindowConfig(windowProps);
 
     Rvelent::RvelentEngine engine;
