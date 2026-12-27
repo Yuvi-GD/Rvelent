@@ -9,9 +9,14 @@ namespace Rvelent {
     struct PlatformWindowImpl {
         static bool SDLCALL OnEventWatch(void* userdata, SDL_Event* event) {
             auto* self = static_cast<PlatformWindow*>(userdata);
-            if (!self || !event || self->m_InPollEvents || !self->m_Window) {
+            if (!self || !event || self->m_InLiveResize || !self->m_Window) {
                 return true;
             }
+            struct LiveResizeGuard {
+                bool& flag;
+                explicit LiveResizeGuard(bool& f) : flag(f) { flag = true; }
+                ~LiveResizeGuard() { flag = false; }
+            };
             if (event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED &&
                 event->window.windowID == self->m_WindowId) {
                 const uint32_t w = static_cast<uint32_t>(event->window.data1);
@@ -20,12 +25,14 @@ namespace Rvelent {
                     self->m_Width = w;
                     self->m_Height = h;
                     if (self->m_LiveResizeCallback) {
+                        LiveResizeGuard guard(self->m_InLiveResize);
                         self->m_LiveResizeCallback(w, h);
                     }
                 }
             } else if (event->type == SDL_EVENT_WINDOW_EXPOSED &&
                        event->window.windowID == self->m_WindowId) {
                 if (self->m_LiveResizeCallback && self->m_Width > 0 && self->m_Height > 0) {
+                    LiveResizeGuard guard(self->m_InLiveResize);
                     self->m_LiveResizeCallback(self->m_Width, self->m_Height);
                 }
             }
@@ -219,7 +226,6 @@ namespace Rvelent {
             }
         }
 
-        m_InPollEvents = true;
         SDL_Event event{};
         while (SDL_PollEvent(&event)) {
             if (hook) {
@@ -232,12 +238,15 @@ namespace Rvelent {
                 m_CloseRequested = true;
             } else if (event.type == SDL_EVENT_WINDOW_RESIZED &&
                        event.window.windowID == m_WindowId) {
-                m_Width = static_cast<uint32_t>(event.window.data1);
-                m_Height = static_cast<uint32_t>(event.window.data2);
-                m_Resized = true;
+                const uint32_t w = static_cast<uint32_t>(event.window.data1);
+                const uint32_t h = static_cast<uint32_t>(event.window.data2);
+                if (w != m_Width || h != m_Height) {
+                    m_Width = w;
+                    m_Height = h;
+                    m_Resized = true;
+                }
             }
         }
-        m_InPollEvents = false;
     }
 
     float PlatformWindow::GetDisplayScale() const {

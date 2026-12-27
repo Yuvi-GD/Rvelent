@@ -1,6 +1,6 @@
 # Rvelent Roadmap & Capability Status
 
-This document tracks what is implemented today and which tracks come next. Check [CHANGELOG.md](../CHANGELOG.md) for recent engineering changes and handoffs before starting work.
+This document tracks what is implemented today and which tracks come next. Check recent `git log` entries for change history before starting work.
 
 ---
 

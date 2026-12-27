@@ -8,6 +8,10 @@ namespace Rvelent {
         if (!m_Open) {
             return;
         }
+        if (const ImGuiViewport* vp = ImGui::GetMainViewport()) {
+            ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+        }
+        ImGui::SetNextWindowSize(ImVec2(400.0f, 460.0f), ImGuiCond_FirstUseEver);
         const bool customPadding = m_WindowPadding >= 0.0f;
         if (customPadding) {
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(m_WindowPadding, m_WindowPadding));

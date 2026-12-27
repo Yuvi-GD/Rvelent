@@ -1,6 +1,6 @@
 # Rvelent Engineering & Agent Guide
 
-Rvelent is a modular **C++23** 3D engine designed around one lean `RvelentCore` library, role-based capability modules and frameworks owning their own clean public headers, and one unified `.raddon` manifest pipeline. Read the latest entries in [CHANGELOG.md](CHANGELOG.md) and [docs/ROADMAP.md](docs/ROADMAP.md) before starting non-trivial changes, and update them before handing off work.
+Rvelent is a modular **C++23** 3D engine designed around one lean `RvelentCore` library, role-based capability modules and frameworks owning their own clean public headers, and one unified `.raddon` manifest pipeline. Read [docs/ROADMAP.md](docs/ROADMAP.md) and recent `git log` entries before starting non-trivial changes.
 
 ---
 
@@ -68,8 +68,8 @@ Every add-on uses a single **`.raddon`** manifest format under `Addons/` (and pr
 
 ## 5. Self-Updating Context & Handoff Protocol
 
-1. **Before Starting**: Read top entries in [CHANGELOG.md](CHANGELOG.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+1. **Before Starting**: Read [docs/ROADMAP.md](docs/ROADMAP.md) and recent `git log` entries.
 2. **Before Finishing**:
-   - Prepend a dated entry to [CHANGELOG.md](CHANGELOG.md) with verified changes, caveats, and exact build/smoke results.
+   - Write a clear, concise commit message summarizing verified changes, caveats, and exact build/smoke results.
    - Update [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) if contracts, targets, or status changed (no folder structure trees).
    - Never commit `Config/TrustedAddons.json`, `Config/TrustedPackages.json`, `Config/Projects.json`, `imgui.ini`, or local test projects.

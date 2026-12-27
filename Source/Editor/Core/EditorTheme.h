@@ -9,19 +9,19 @@
 namespace Rvelent::EditorTheme {
 
     struct Palette {
-        ImVec4 windowBg           {0.115f, 0.118f, 0.125f, 1.00f};
-        ImVec4 panelBg            {0.130f, 0.134f, 0.145f, 1.00f};
-        ImVec4 subPanelBg         {0.094f, 0.098f, 0.106f, 1.00f};
-        ImVec4 inputBg            {0.072f, 0.075f, 0.082f, 1.00f};
+        ImVec4 windowBg           {0.090f, 0.094f, 0.104f, 1.00f};
+        ImVec4 panelBg            {0.114f, 0.118f, 0.130f, 1.00f};
+        ImVec4 subPanelBg         {0.082f, 0.086f, 0.095f, 1.00f};
+        ImVec4 inputBg            {0.058f, 0.061f, 0.068f, 1.00f};
 
-        ImVec4 sectionHeader      {0.178f, 0.184f, 0.200f, 1.00f};
-        ImVec4 sectionHeaderHover {0.228f, 0.236f, 0.256f, 1.00f};
-        ImVec4 sectionHeaderActive{0.265f, 0.275f, 0.300f, 1.00f};
+        ImVec4 sectionHeader      {0.158f, 0.164f, 0.180f, 1.00f};
+        ImVec4 sectionHeaderHover {0.205f, 0.214f, 0.236f, 1.00f};
+        ImVec4 sectionHeaderActive{0.242f, 0.252f, 0.278f, 1.00f};
 
-        ImVec4 cardBg             {0.116f, 0.120f, 0.132f, 1.00f};
-        ImVec4 cardHover          {0.168f, 0.175f, 0.192f, 1.00f};
-        ImVec4 cardSelectedBg     {0.142f, 0.245f, 0.388f, 1.00f};
-        ImVec4 cardBorder         {0.220f, 0.228f, 0.245f, 1.00f};
+        ImVec4 cardBg             {0.104f, 0.108f, 0.120f, 1.00f};
+        ImVec4 cardHover          {0.152f, 0.158f, 0.175f, 1.00f};
+        ImVec4 cardSelectedBg     {0.125f, 0.232f, 0.378f, 1.00f};
+        ImVec4 cardBorder         {0.195f, 0.204f, 0.224f, 1.00f};
 
         ImVec4 accentPrimary      {0.140f, 0.505f, 0.900f, 1.00f};
         ImVec4 accentHover        {0.225f, 0.590f, 0.975f, 1.00f};

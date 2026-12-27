@@ -54,11 +54,11 @@ namespace Rvelent::EditorTheme {
         c[ImGuiCol_FrameBg]              = pal.inputBg;
         c[ImGuiCol_FrameBgHovered]       = ImVec4(0.165f, 0.172f, 0.188f, 1.00f);
         c[ImGuiCol_FrameBgActive]        = ImVec4(0.200f, 0.210f, 0.232f, 1.00f);
-        c[ImGuiCol_TitleBg]              = ImVec4(0.085f, 0.088f, 0.095f, 1.00f);
-        c[ImGuiCol_TitleBgActive]        = ImVec4(0.135f, 0.138f, 0.150f, 1.00f);
-        c[ImGuiCol_TitleBgCollapsed]     = ImVec4(0.085f, 0.088f, 0.095f, 0.85f);
-        c[ImGuiCol_MenuBarBg]            = ImVec4(0.088f, 0.090f, 0.100f, 1.00f);
-        c[ImGuiCol_ScrollbarBg]          = ImVec4(0.085f, 0.088f, 0.095f, 1.00f);
+        c[ImGuiCol_TitleBg]              = ImVec4(0.067f, 0.070f, 0.078f, 1.00f);
+        c[ImGuiCol_TitleBgActive]        = ImVec4(0.114f, 0.118f, 0.130f, 1.00f);
+        c[ImGuiCol_TitleBgCollapsed]     = ImVec4(0.067f, 0.070f, 0.078f, 0.85f);
+        c[ImGuiCol_MenuBarBg]            = ImVec4(0.067f, 0.070f, 0.078f, 1.00f);
+        c[ImGuiCol_ScrollbarBg]          = ImVec4(0.067f, 0.070f, 0.078f, 1.00f);
         c[ImGuiCol_ScrollbarGrab]        = ImVec4(0.270f, 0.280f, 0.310f, 1.00f);
         c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.370f, 0.380f, 0.420f, 1.00f);
         c[ImGuiCol_CheckMark]            = pal.accentHover;

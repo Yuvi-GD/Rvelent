@@ -85,7 +85,7 @@ namespace Rvelent {
         bool m_VSync = true;
         bool m_CloseRequested = false;
         bool m_Resized = false;
-        bool m_InPollEvents = false;
+        bool m_InLiveResize = false;
         bool m_Borderless = false;
         float m_HitTestHeight = 0.0f;
         float m_HitTestLeftExclude = 0.0f;

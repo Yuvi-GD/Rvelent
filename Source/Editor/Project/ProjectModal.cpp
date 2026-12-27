@@ -179,7 +179,7 @@ namespace Rvelent {
             dl->AddCircleFilled(ImVec2(pMin.x + w - 14.0f, pMax.y + 4.0f), std::min(w, h) * 0.42f, sheen);
 
             const std::string mono = Monogram(name);
-            const float monoSize = ImGui::GetFontSize() * 1.9f;
+            const float monoSize = ImGui::GetFontSize() * 2.35f;
             const float approxW = static_cast<float>(mono.size()) * monoSize * 0.60f;
             dl->AddText(
                 ImGui::GetFont(), monoSize,
@@ -210,7 +210,7 @@ namespace Rvelent {
 
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const float rounding = 6.0f;
-            const float thumbH = std::min(76.0f, size.y * 0.48f);
+            const float thumbH = std::clamp(size.y * 0.50f, 108.0f, 128.0f);
 
             const ImVec4 bg = selected ? pal.cardSelectedBg : (hovered ? pal.cardHover : pal.cardBg);
             dl->AddRectFilled(pMin, pMax, EditorTheme::ToCol32(bg), rounding);
@@ -223,18 +223,21 @@ namespace Rvelent {
 
             const float padX = 12.0f;
             const float textW = (pMax.x - pMin.x) - padX * 2.0f;
+            const float bottomY = pMax.y - 24.0f;
 
             const std::string title = Ellipsize(item.name, textW);
-            dl->AddText(ImVec2(pMin.x + padX, pMin.y + thumbH + 9.0f),
+            dl->AddText(ImVec2(pMin.x + padX, pMin.y + thumbH + 10.0f),
                         EditorTheme::ToCol32(item.missing ? pal.textMuted : pal.textPrimary), title.c_str());
 
             if (!item.description.empty()) {
-                const std::string desc = Ellipsize(item.description, textW);
-                dl->AddText(ImVec2(pMin.x + padX, pMin.y + thumbH + 30.0f),
-                            EditorTheme::ToCol32(pal.textMuted), desc.c_str());
+                const ImVec2 descPos(pMin.x + padX, pMin.y + thumbH + 34.0f);
+                dl->PushClipRect(descPos, ImVec2(pMax.x - padX, bottomY - 6.0f), true);
+                dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), descPos,
+                            EditorTheme::ToCol32(pal.textMuted),
+                            item.description.c_str(), item.description.c_str() + item.description.size(), textW);
+                dl->PopClipRect();
             }
 
-            const float bottomY = pMax.y - 22.0f;
             const float footerW = item.footerRight.empty() ? 0.0f : ImGui::CalcTextSize(item.footerRight.c_str()).x;
             const float locMaxW = textW - (footerW > 0.0f ? footerW + 10.0f : 0.0f);
             const std::string loc = Ellipsize(item.location, locMaxW);
@@ -274,7 +277,7 @@ namespace Rvelent {
 
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const float rounding = 6.0f;
-            const float thumbH = std::min(68.0f, size.y * 0.46f);
+            const float thumbH = std::clamp(size.y * 0.50f, 96.0f, 118.0f);
 
             const ImVec4 bg = selected ? pal.cardSelectedBg : (hovered ? pal.cardHover : pal.cardBg);
             dl->AddRectFilled(pMin, pMax, EditorTheme::ToCol32(bg), rounding);
@@ -293,9 +296,13 @@ namespace Rvelent {
             const std::string title = Ellipsize(tpl.name, textW);
             dl->AddText(ImVec2(pMin.x + padX, pMin.y + thumbH + 10.0f),
                         EditorTheme::ToCol32(pal.textPrimary), title.c_str());
-            const std::string desc = Ellipsize(tpl.description.empty() ? "Starter project template." : tpl.description, textW);
-            dl->AddText(ImVec2(pMin.x + padX, pMin.y + thumbH + 32.0f),
-                        EditorTheme::ToCol32(pal.textMuted), desc.c_str());
+            const std::string desc = tpl.description.empty() ? "Starter project template." : tpl.description;
+            const ImVec2 descPos(pMin.x + padX, pMin.y + thumbH + 34.0f);
+            dl->PushClipRect(descPos, ImVec2(pMax.x - padX, pMax.y - 12.0f), true);
+            dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), descPos,
+                        EditorTheme::ToCol32(pal.textMuted),
+                        desc.c_str(), desc.c_str() + desc.size(), textW);
+            dl->PopClipRect();
 
             const ImVec4 borderColor = selected ? pal.selectionBorder : (hovered ? ImVec4(0.33f, 0.35f, 0.40f, 1.0f) : pal.cardBorder);
             dl->AddRect(pMin, pMax, EditorTheme::ToCol32(borderColor), rounding, 0, selected ? 2.0f : 1.0f);
@@ -631,11 +638,11 @@ namespace Rvelent {
                 }
             } else {
                 const float availW = ImGui::GetContentRegionAvail().x;
-                const float gap = 14.0f;
-                const float minCardW = 228.0f;
+                const float gap = 16.0f;
+                const float minCardW = 280.0f;
                 const int cols = std::max(1, static_cast<int>((availW + gap) / (minCardW + gap)));
                 const float cardW = (availW - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
-                const float cardH = 148.0f;
+                const float cardH = 228.0f;
                 const int total = static_cast<int>(cards.size());
                 const int rows = (total + cols - 1) / cols;
                 const float totalH = static_cast<float>(rows) * cardH + static_cast<float>(std::max(0, rows - 1)) * gap;
@@ -713,11 +720,11 @@ namespace Rvelent {
                 ImGui::TextWrapped("No project templates were found in the engine Templates directory.");
             } else {
                 const float availW = ImGui::GetContentRegionAvail().x;
-                const float gap = 14.0f;
-                const float minCardW = 228.0f;
+                const float gap = 16.0f;
+                const float minCardW = 280.0f;
                 const int cols = std::max(1, static_cast<int>((availW + gap) / (minCardW + gap)));
                 const float cardW = (availW - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
-                const float cardH = 138.0f;
+                const float cardH = 204.0f;
                 const int total = static_cast<int>(m_Templates.size());
                 const int rows = (total + cols - 1) / cols;
                 const float totalH = static_cast<float>(rows) * cardH + static_cast<float>(std::max(0, rows - 1)) * gap;
@@ -953,7 +960,7 @@ namespace Rvelent {
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(vp->WorkPos, ImGuiCond_Always);
         ImGui::SetNextWindowSize(vp->WorkSize, ImGuiCond_Always);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 14.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
         ImGui::PushStyleColor(ImGuiCol_WindowBg, pal.windowBg);
@@ -962,9 +969,39 @@ namespace Rvelent {
             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus;
         if (m_StartupWindow.Begin("##RvelentProjectBrowserStartup", flags)) {
-            m_StartupWindow.DrawDirect(ctx, [this, startupMode](EditorContext& browserCtx) {
-                DrawBrowserLayout(browserCtx, startupMode, false);
-                Window::DrawControls(browserCtx, 36.0f, 0.0f);
+            m_StartupWindow.DrawDirect(ctx, [this, startupMode, &pal](EditorContext& browserCtx) {
+                constexpr float kTitleBarH = 36.0f;
+                const float winW = ImGui::GetWindowWidth();
+                const float winH = ImGui::GetWindowHeight();
+                const ImVec2 winPos = ImGui::GetWindowPos();
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+
+                // Dedicated top titlebar strip so window controls never overlap Project Browser content.
+                dl->AddRectFilled(winPos, ImVec2(winPos.x + winW, winPos.y + kTitleBarH),
+                                  EditorTheme::ToCol32(ImVec4(0.067f, 0.070f, 0.078f, 1.00f)));
+                dl->AddLine(ImVec2(winPos.x, winPos.y + kTitleBarH - 1.0f),
+                            ImVec2(winPos.x + winW, winPos.y + kTitleBarH - 1.0f),
+                            EditorTheme::ToCol32(pal.border), 1.0f);
+
+                ImGui::SetCursorPos(ImVec2(14.0f, 0.0f));
+                ImGui::AlignTextToFramePadding();
+                ImGui::SetCursorPosY((kTitleBarH - ImGui::GetTextLineHeight()) * 0.5f);
+                ImGui::TextColored(pal.accentHover, "Rvelent");
+                ImGui::SameLine(0.0f, 8.0f);
+                ImGui::TextDisabled("—  Project Browser");
+
+                Window::DrawControls(browserCtx, kTitleBarH, 0.0f);
+
+                ImGui::SetCursorPos(ImVec2(0.0f, kTitleBarH));
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 14.0f));
+                if (ImGui::BeginChild("##PBStartupBody", ImVec2(winW, std::max(1.0f, winH - kTitleBarH)),
+                                      ImGuiChildFlags_AlwaysUseWindowPadding,
+                                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                    DrawBrowserLayout(browserCtx, startupMode, false);
+                }
+                ImGui::EndChild();
+                ImGui::PopStyleVar();
+                Window::DrawBorder();
             });
         }
         m_StartupWindow.End();

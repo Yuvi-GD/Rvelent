@@ -1217,9 +1217,14 @@ void main(in PSInput PSIn, out PSOutput PSOut) {
     }
 
     void DiligentRenderer::Resize(uint32_t width, uint32_t height) {
-        if (m_SwapChain && width > 0 && height > 0) {
-            m_SwapChain->Resize(width, height);
+        if (!m_SwapChain || width == 0 || height == 0) {
+            return;
         }
+        const auto& desc = m_SwapChain->GetDesc();
+        if (desc.Width == width && desc.Height == height) {
+            return;
+        }
+        m_SwapChain->Resize(width, height);
     }
 
     void DiligentRenderer::ResizeViewport(uint32_t width, uint32_t height) {
